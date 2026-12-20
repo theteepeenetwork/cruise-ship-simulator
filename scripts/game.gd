@@ -170,6 +170,9 @@ var career_panel = null
 var menu_panel: Panel
 var menu_rows: Array = []
 var v_profit := 0.0
+var loading := false
+var menu_bg: ColorRect
+var v_gone := {"walkouts": 0, "casino": 0.0, "shop": 0.0}   # figures from rooms bulldozed mid-cruise
 var hull_w := GW             # columns of deck the hull has (Dry Dock extends it)
 var btn_tours: Button
 var btn_dock: Button
@@ -327,7 +330,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	if lbl_tannoy != null:
-		var over: float = lbl_tannoy.get_minimum_size().x - 330.0
+		var over: float = lbl_tannoy.get_minimum_size().x - 315.0
 		if over > 0.0:
 			tannoy_t += delta
 			lbl_tannoy.position.x = -clampf((tannoy_t - 2.0) * 45.0, 0.0, over)
@@ -342,7 +345,7 @@ func _process(delta: float) -> void:
 			sim_step(0.05)      # fast-forward to the moment we want a picture of
 	else:
 		var dt: float = minf(delta, 0.05)
-		if not event_popup.visible and not prices_panel.visible:      # the world holds its breath while you decide
+		if not event_popup.visible and not prices_panel.visible and not menu_bg.visible:      # the world holds its breath while you decide
 			for i in speed:
 				sim_step(dt)
 	if shot_mode and shot_ready():
@@ -547,6 +550,11 @@ func demolish(r) -> void:
 		announce_text("Those cabins are sold. Wait until we're back in port.")
 		return
 	r.dead = true
+	v_gone["walkouts"] = int(v_gone["walkouts"]) + int(r.giveups)
+	if r.type == "casino":
+		v_gone["casino"] = float(v_gone["casino"]) + float(r.income)
+	elif r.type == "shop" or r.type == "boutique":
+		v_gone["shop"] = float(v_gone["shop"]) + float(r.income)
 	for p in r.inside:
 		p.pos = centre(r.entry)
 		p.state = ST_IDLE
@@ -654,6 +662,7 @@ func start_voyage() -> void:
 		c.pos = centre(GANGWAY + Vector2i(1, 0)) + c.offset
 	v_wages = 0.0
 	v_refunds = 0.0
+	v_gone = {"walkouts": 0, "casino": 0.0, "shop": 0.0}
 	v_furious = 0
 	voyage += 1
 	pax.clear()
@@ -1572,8 +1581,8 @@ func build_hud() -> void:
 	lbl_status.add_theme_font_size_override("font_size", 13)
 	top.add_child(lbl_status)
 	var tclip := Control.new()      # long announcements scroll inside this window
-	tclip.position = Vector2(605, 10)
-	tclip.size = Vector2(330, 24)
+	tclip.position = Vector2(620, 10)
+	tclip.size = Vector2(315, 24)
 	tclip.clip_contents = true
 	tclip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(tclip)
@@ -1841,7 +1850,7 @@ func update_hud() -> void:
 		if p.state == ST_ASHORE:
 			ashore += 1
 	var shore_txt: String = "" if ashore == 0 else "  (%d ashore)" % ashore
-	lbl_status.text = "$%d   |   %s   |   Aboard %d / %d beds%s   |   Mood %s" % [int(money), ph, aboard, total_beds(), shore_txt, mood]
+	lbl_status.text = "%s   |   %s   |   Aboard %d / %d beds%s   |   Mood %s" % [cash(money), ph, aboard, total_beds(), shore_txt, mood]
 	btn_board.disabled = phase != PH_PORT
 	btn_shows.disabled = phase != PH_PORT or count_rooms("theatre") == 0
 	btn_tours.disabled = phase != PH_PORT
@@ -1882,7 +1891,7 @@ func update_hud() -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
-	if (planner != null and planner.visible) or (prov_panel != null and prov_panel.visible) or (event_popup != null and event_popup.visible) or (ent_panel != null and ent_panel.visible) or (exc_panel != null and exc_panel.visible) or (prices_panel != null and prices_panel.visible) or (refit_panel != null and refit_panel.visible) or (career_panel != null and career_panel.visible) or (menu_panel != null and menu_panel.visible):
+	if (planner != null and planner.visible) or (prov_panel != null and prov_panel.visible) or (event_popup != null and event_popup.visible) or (ent_panel != null and ent_panel.visible) or (exc_panel != null and exc_panel.visible) or (prices_panel != null and prices_panel.visible) or (refit_panel != null and refit_panel.visible) or (career_panel != null and career_panel.visible) or (menu_panel != null and menu_bg.visible):
 		return      # the planner has the screen
 	if e is InputEventMouseButton and e.pressed:
 		if e.button_index == MOUSE_BUTTON_RIGHT:
@@ -2832,9 +2841,9 @@ func career_stats(at_end: bool) -> Dictionary:
 	var counts := {}
 	for t in BUILD_ORDER:
 		counts[t] = count_rooms(t)
-	var walkouts := 0
-	var casino := 0.0
-	var shop := 0.0
+	var walkouts: int = int(v_gone["walkouts"])
+	var casino: float = float(v_gone["casino"])
+	var shop: float = float(v_gone["shop"])
 	for r in rooms:
 		walkouts += int(r.giveups)
 		if r.type == "casino":
@@ -2872,7 +2881,7 @@ func pay_goals(done: Array) -> void:
 
 func career_check() -> void:
 	# Building, hiring and refitting can tick off a goal on the spot.
-	if career == null or lbl_tannoy == null:
+	if career == null or lbl_tannoy == null or loading:
 		return
 	var done: Array = career.check(career_stats(false))
 	if done.is_empty():
@@ -2899,7 +2908,7 @@ func save_data() -> Dictionary:
 		"ticket_price": ticket_price, "rating": rating, "unlocked": unlocked, "stops": stops, "rooms": rs,
 		"walls": SaveGame.cells_to(walls.keys()), "carpets": SaveGame.cells_to(carpets.keys()),
 		"stewards": count_crew("steward"), "cleaners": count_crew("cleaner"),
-		"signed_acts": signed_acts, "learned_rate": learned_rate,
+		"signed_acts": signed_acts, "learned_rate": learned_rate, "v_prov": v_prov,
 		"exc": exc.save_state(), "prices": prices.save_state(), "refit": refit.save_state(),
 		"prov": prov.save_state(), "ent": ent.save_state(), "career": career.save_state()}
 
@@ -2920,9 +2929,14 @@ func load_game(slot: int) -> bool:
 		announce_text("Finish this cruise before loading another life.")
 		return false
 	var d: Dictionary = SaveGame.read(slot)
-	if d.is_empty() or not d.has("rooms"):
+	if d.is_empty() or not (d.get("rooms") is Array):
 		announce_text("There is nothing saved in that slot.")
 		return false
+	loading = true
+	for panel in [planner, prov_panel, ent_panel, exc_panel, prices_panel, refit_panel, career_panel]:
+		if panel != null:
+			panel.visible = false
+	var refund := 0.0
 	rooms.clear()
 	grid_room.clear()
 	walls.clear()
@@ -2943,52 +2957,62 @@ func load_game(slot: int) -> bool:
 	prov = Provisions.new(Provisions.DEFAULT_CAPACITY)
 	ent = Entertainment.new()
 	career = Career.new()
-	exc.load_state(d.get("exc", {}))
-	prices.load_state(d.get("prices", {}))
-	refit.load_state(d.get("refit", {}))
+	exc.load_state(save_dict(d, "exc"))
+	prices.load_state(save_dict(d, "prices"))
+	refit.load_state(save_dict(d, "refit"))
 	apply_refit()      # sets the hold size, so before the hold is filled
-	prov.load_state(d.get("prov", {}))
-	ent.load_state(d.get("ent", {}))
-	career.load_state(d.get("career", {}))
+	prov.load_state(save_dict(d, "prov"))
+	ent.load_state(save_dict(d, "ent"))
+	career.load_state(save_dict(d, "career"))
 	unlocked = []
-	for u in d.get("unlocked", Ports.free_ports()):
+	for u in Ports.free_ports():
 		unlocked.append(str(u))
+	for u in save_arr(d, "unlocked"):
+		if not Ports.get_port(str(u)).is_empty() and not unlocked.has(str(u)):
+			unlocked.append(str(u))
 	stops = []
-	for s in d.get("stops", []):
-		stops.append(str(s))
+	for s in save_arr(d, "stops"):
+		if unlocked.has(str(s)):
+			stops.append(str(s))
 	signed_acts = []
-	for a in d.get("signed_acts", []):
+	for a in save_arr(d, "signed_acts"):
 		signed_acts.append(a)
 	learned_rate = {}
-	var lr: Dictionary = d.get("learned_rate", {})
+	var lr: Dictionary = save_dict(d, "learned_rate")
 	for k in lr.keys():
 		learned_rate[str(k)] = float(lr[k])
-	for item in d.get("rooms", []):
+	for item in save_arr(d, "rooms"):
+		if not (item is Dictionary):
+			continue
 		var it: Dictionary = item
 		var ty: String = str(it.get("type", ""))
 		if not DEFS.has(ty):
 			continue
 		if place_room(ty, SaveGame.cell_from(it.get("cell", [0, 0])), int(it.get("door", 0)), true) == null:
-			money += float(DEFS[ty]["cost"])      # a room that no longer fits is refunded, not lost
-	for c in SaveGame.cells_from(d.get("walls", [])):
+			refund += float(DEFS[ty]["cost"])      # a room that no longer fits is refunded, not lost
+	for c in SaveGame.cells_from(save_arr(d, "walls")):
 		if walkable(c) and not reserved(c):
 			walls[c] = true
-	for c in SaveGame.cells_from(d.get("carpets", [])):
+	for c in SaveGame.cells_from(save_arr(d, "carpets")):
 		if walkable(c):
 			carpets[c] = true
 	rebuild_nav()
 	for r in rooms:
 		compute_spots(r)
-	for i in int(d.get("stewards", 0)):
+	for i in clampi(int(save_num(d, "stewards", 0.0)), 0, 60):
 		hire("steward")
-	for i in int(d.get("cleaners", 0)):
+	for i in clampi(int(save_num(d, "cleaners", 0.0)), 0, 60):
 		hire("cleaner")
-	money = float(d.get("money", START_MONEY))
-	voyage = int(d.get("voyage", 0))
-	demand = float(d.get("demand", 0.8))
-	reputation = float(d.get("reputation", 60.0))
-	ticket_price = float(d.get("ticket_price", 192.0))
-	rating = float(d.get("rating", -1.0))
+	money = save_num(d, "money", START_MONEY) + refund
+	voyage = int(save_num(d, "voyage", 0.0))
+	demand = clampf(save_num(d, "demand", 0.8), 0.2, 1.0)
+	reputation = clampf(save_num(d, "reputation", 60.0), 0.0, 100.0)
+	ticket_price = save_num(d, "ticket_price", 192.0)
+	rating = save_num(d, "rating", -1.0)
+	v_prov = save_num(d, "v_prov", 0.0)
+	v_tickets = 0.0
+	crew_warned = false
+	loading = false
 	phase = PH_PORT
 	game_over = false
 	tune_recommendation(false)
@@ -2996,23 +3020,27 @@ func load_game(slot: int) -> bool:
 	prov_warned = false
 	report_panel.visible = false
 	btn_next.text = "Back to port"
-	menu_panel.visible = false
+	menu_bg.visible = false
 	announce_text("Welcome back, Captain. Cruise %d awaits." % (voyage + 1))
 	return true
 
 
 func build_menu(layer: CanvasLayer) -> void:
+	menu_bg = ColorRect.new()
+	menu_bg.color = Color(0.0, 0.0, 0.0, 0.55)
+	menu_bg.size = Vector2(1280, 764)
+	menu_bg.visible = false
+	layer.add_child(menu_bg)
 	menu_panel = Panel.new()
-	menu_panel.position = Vector2(390, 180)
-	menu_panel.size = Vector2(500, 330)
+	menu_panel.position = Vector2(350, 180)
+	menu_panel.size = Vector2(580, 330)
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.09, 0.12, 0.17, 0.98)
 	sb.border_color = Color(0.95, 0.85, 0.5)
 	sb.set_border_width_all(2)
 	sb.set_corner_radius_all(6)
 	menu_panel.add_theme_stylebox_override("panel", sb)
-	menu_panel.visible = false
-	layer.add_child(menu_panel)
+	menu_bg.add_child(menu_panel)
 	var title := Label.new()
 	title.text = "SHIP'S LOG"
 	title.position = Vector2(20, 12)
@@ -3023,7 +3051,7 @@ func build_menu(layer: CanvasLayer) -> void:
 	for slot in [0, 1, 2, 3]:
 		var l := Label.new()
 		l.position = Vector2(20, y + 6)
-		l.size = Vector2(300, 22)
+		l.size = Vector2(380, 22)
 		l.clip_text = true
 		l.add_theme_font_size_override("font_size", 13)
 		menu_panel.add_child(l)
@@ -3031,14 +3059,14 @@ func build_menu(layer: CanvasLayer) -> void:
 		if slot != 0:
 			sv = Button.new()
 			sv.text = "Save"
-			sv.position = Vector2(330, y)
+			sv.position = Vector2(410, y)
 			sv.size = Vector2(70, 32)
 			sv.focus_mode = Control.FOCUS_NONE
 			sv.pressed.connect(save_game.bind(slot))
 			menu_panel.add_child(sv)
 		var ld := Button.new()
 		ld.text = "Load"
-		ld.position = Vector2(410, y)
+		ld.position = Vector2(490, y)
 		ld.size = Vector2(70, 32)
 		ld.focus_mode = Control.FOCUS_NONE
 		ld.pressed.connect(load_game.bind(slot))
@@ -3054,16 +3082,20 @@ func build_menu(layer: CanvasLayer) -> void:
 	var ng := Button.new()
 	ng.text = "New game"
 	ng.position = Vector2(20, 284)
-	ng.size = Vector2(110, 34)
+	ng.size = Vector2(150, 34)
 	ng.focus_mode = Control.FOCUS_NONE
-	ng.pressed.connect(func(): get_tree().reload_current_scene())
+	ng.pressed.connect(func():
+		if ng.text == "New game":
+			ng.text = "Sure? Click again"
+		else:
+			get_tree().reload_current_scene())
 	menu_panel.add_child(ng)
 	var cl := Button.new()
 	cl.text = "Close"
-	cl.position = Vector2(370, 284)
+	cl.position = Vector2(450, 284)
 	cl.size = Vector2(110, 34)
 	cl.focus_mode = Control.FOCUS_NONE
-	cl.pressed.connect(func(): menu_panel.visible = false)
+	cl.pressed.connect(func(): menu_bg.visible = false)
 	menu_panel.add_child(cl)
 
 
@@ -3080,7 +3112,7 @@ func refresh_menu() -> void:
 func open_menu() -> void:
 	tool = ""
 	refresh_menu()
-	menu_panel.visible = not menu_panel.visible
+	menu_bg.visible = not menu_bg.visible
 
 
 func save_self_test() -> void:
@@ -3102,3 +3134,24 @@ func save_self_test() -> void:
 	var after := [rooms.size(), total_beds(), crew.size(), walls.size(), carpets.size(), int(money), voyage, prices.level("bar"), refit.level("engines"), hull_w, unlocked.size(), stops.size()]
 	SaveGame.remove(96)
 	print("SAVE SELF-TEST: ", "PASS" if ok and before == after else "FAIL", "  ", before, " -> ", after)
+
+
+func save_arr(d: Dictionary, key: String) -> Array:
+	var v = d.get(key)
+	if v is Array:
+		return v
+	return []
+
+
+func save_dict(d: Dictionary, key: String) -> Dictionary:
+	var v = d.get(key)
+	if v is Dictionary:
+		return v
+	return {}
+
+
+func save_num(d: Dictionary, key: String, fallback: float) -> float:
+	var v = d.get(key)
+	if v is float or v is int:
+		return float(v)
+	return fallback
