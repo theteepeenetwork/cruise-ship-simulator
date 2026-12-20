@@ -59,7 +59,7 @@ func show_event(event: Dictionary, ctx: Dictionary) -> void:
 	var choices: Array = event.get("choices", [])
 	for i in choices.size():
 		var c: Dictionary = choices[i]
-		var affordable: bool = Events.can_afford(event_id, i, money)
+		var affordable: bool = Events.can_afford(event_id, i, money, ctx)
 		var b := Button.new()
 		b.text = str(c["label"])
 		b.custom_minimum_size = Vector2(TEXT_W, 36)

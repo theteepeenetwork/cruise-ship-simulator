@@ -14,6 +14,8 @@ You need the free [Godot 4](https://godotengine.org/download) editor (made with 
 ## What is in it
 
 - Ship building on a tile grid: rooms, walls and corridors, with congestion-aware passenger pathfinding and a jam map
+- A second deck joined by stairs, which are bottlenecks you have to plan around (Tab swaps decks)
+- Click any passenger to see their mood, needs and where they are going
 - Crew: stewards who run the rooms and cleaners, both of whom need breaks
 - Voyage planner with twelve ports, provisions, theatre bookings, random events and six passenger types
 - Excursions sold through a Tour Desk, a price list for the fare and every outlet, a Casino and Duty Free

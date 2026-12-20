@@ -298,6 +298,13 @@ func test_entertainment() -> void:
 
 
 # ---------------------------------------------------------------- the save file
+# Put this exact text in the test slot, behind SaveGame's back.
+func raw_file(text: String) -> void:
+	var f := FileAccess.open(SaveGame.path(SLOT), FileAccess.WRITE)
+	f.store_string(text)
+	f.close()
+
+
 func test_files() -> void:
 	check(SaveGame.VERSION == 1, "savegame: VERSION is 1")
 	check(SaveGame.path(SLOT) == "user://save_97.json" and SaveGame.path(1) == "user://save_1.json", "savegame: path() is user://save_<slot>.json")
@@ -360,6 +367,47 @@ func test_files() -> void:
 		f.store_string(junk)
 		f.close()
 		check(SaveGame.exists(SLOT) and SaveGame.read(SLOT).is_empty() and SaveGame.summary(SLOT) == "Empty", "savegame: an unusable file reads as {} and \"Empty\" (%s)" % junk)
+
+	# The version stamp: this version reads, anything newer, missing or not a number does not.
+	var raw_ok := true
+	for good in ["{\"version\": 1, \"money\": 5}", "{\"version\": 1.0, \"money\": 5}", "{\"version\": %d, \"money\": 5}" % SaveGame.VERSION]:
+		raw_file(good)
+		var dg: Dictionary = SaveGame.read(SLOT)
+		if dg.is_empty() or int(dg.get("money", 0)) != 5 or SaveGame.summary(SLOT) != "$5":
+			raw_ok = false
+	check(raw_ok, "savegame: a save stamped with the current version is read")
+	for bad in ["{\"version\": %d, \"money\": 5}" % (SaveGame.VERSION + 1), "{\"version\": 1.5, \"money\": 5}", "{\"version\": 99, \"money\": 5}",
+			"{\"money\": 5}", "{\"version\": \"1\", \"money\": 5}", "{\"version\": true, \"money\": 5}", "{\"version\": null, \"money\": 5}",
+			"{\"version\": [1], \"money\": 5}", "{}"]:
+		raw_file(bad)
+		check(SaveGame.exists(SLOT) and SaveGame.read(SLOT).is_empty() and SaveGame.summary(SLOT) == "Empty",
+			"savegame: a newer, missing or non-numeric version reads as {} and \"Empty\" (%s)" % bad)
+	check(SaveGame.write(SLOT, {"version": 99, "money": 7.0}) and int(SaveGame.read(SLOT)["version"]) == SaveGame.VERSION,
+		"savegame: write() always stamps its own version, so what it writes can be read back")
+
+	# Atomic writes: the new save is built beside the old one and swapped in whole.
+	var tmp: String = SaveGame.path(SLOT) + ".tmp"
+	check(not FileAccess.file_exists(tmp) and not DirAccess.dir_exists_absolute(tmp), "savegame: write() leaves no temporary file behind")
+	var stale := FileAccess.open(tmp, FileAccess.WRITE)
+	stale.store_string("{ half a save from a crash last ti")
+	stale.close()
+	check(int(SaveGame.read(SLOT)["money"]) == 7, "savegame: a half-written temporary file does not affect the save that is there")
+	check(SaveGame.write(SLOT, {"money": 8.0}) and int(SaveGame.read(SLOT)["money"]) == 8 and not FileAccess.file_exists(tmp),
+		"savegame: the next write replaces a stale temporary file and cleans up")
+	var listed := 0
+	for name in DirAccess.get_files_at("user://"):
+		if str(name).begins_with("save_97"):
+			listed += 1
+	check(listed == 1, "savegame: the slot is exactly one file on disk (%d)" % listed)
+	# Make the write fail part-way (the temporary file cannot be created): the old save must survive.
+	DirAccess.make_dir_absolute(tmp)
+	var before: String = FileAccess.get_file_as_string(SaveGame.path(SLOT))
+	check(not SaveGame.write(SLOT, {"money": 9.0}), "savegame: write() returns false when it cannot write")
+	check(FileAccess.get_file_as_string(SaveGame.path(SLOT)) == before and int(SaveGame.read(SLOT)["money"]) == 8,
+		"savegame: a failed write leaves the existing save untouched")
+	DirAccess.remove_absolute(tmp)
+	check(not DirAccess.dir_exists_absolute(tmp) and SaveGame.write(SLOT, {"money": 9.0}) and int(SaveGame.read(SLOT)["money"]) == 9,
+		"savegame: and writing works again afterwards")
 
 	SaveGame.remove(SLOT)
 	check(not SaveGame.exists(SLOT) and not FileAccess.file_exists("user://save_97.json"), "savegame: remove() deletes the file")

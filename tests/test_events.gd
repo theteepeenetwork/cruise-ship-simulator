@@ -282,13 +282,19 @@ func _init() -> void:
 				for dirt in [0.0, 50.0, 100.0]:
 					var ctx := make_ctx(e["day_type"] if e["day_type"] != "" else "sea")
 					ctx["pax"] = pax
+					var scale: float = Events.money_scale(ctx)
+					var paid: float = Events.choice_cost(id, i, ctx)
+					if (cost > 0.0) != (paid > 0.0) or (pax == 40 and paid != cost):
+						afford_ok = false
+					if paid > 0.0 and (Events.can_afford(id, i, paid - 1.0, ctx) or not Events.can_afford(id, i, paid, ctx)):
+						afford_ok = false
 					ctx["avg_dirt"] = dirt
 					ctx["avg_happy"] = 100.0 - dirt
 					var summary: String = Events.choice_summary(id, i, ctx)
 					if summary.length() < 8 or summary.length() > 170 or summary.contains("\n"):
 						summary_ok = false
 						res_problems.append("%s[%d]: summary length %d: %s" % [id, i, summary.length(), summary])
-					if cost > 0.0 and not summary.contains(Events.money_text(cost)):
+					if cost > 0.0 and not summary.contains("Costs %s." % Events.money_text(paid)):
 						summary_ok = false
 					if cost <= 0.0 and not summary.begins_with("Free."):
 						summary_ok = false
@@ -323,15 +329,15 @@ func _init() -> void:
 								continue
 							if f["type"] == "money" and float(f["amount"]) < 0.0:
 								spent -= float(f["amount"])
-							if f["type"] == "money" and float(f["amount"]) > MAX_COST:
+							if f["type"] == "money" and float(f["amount"]) > MAX_COST * scale:
 								bound_ok = false
 							if f["type"] == "happy":
 								happy += float(f["amount"])
 							if f["type"] == "reputation" and absf(float(f["amount"])) > 8.0:
 								bound_ok = false
-						if cost > 0.0 and (fx.is_empty() or fx[0]["type"] != "money" or float(fx[0]["amount"]) != -cost):
+						if cost > 0.0 and (fx.is_empty() or fx[0]["type"] != "money" or float(fx[0]["amount"]) != -paid):
 							res_ok = false
-						if spent > MAX_COST or absf(happy) > MAX_HAPPY:
+						if spent > MAX_COST * scale or absf(happy) > MAX_HAPPY:
 							bound_ok = false
 							res_problems.append("%s[%d]: costs %d, happiness %d" % [id, i, int(spent), int(happy)])
 						if str(res["result_text"]).length() < 20:
@@ -340,7 +346,7 @@ func _init() -> void:
 		print("      ", p)
 	check(res_ok, "resolve() is deterministic and only returns documented, concrete effects")
 	check(branch_ok, "both branches of every gamble are reachable, and the stated odds are the real odds")
-	check(bound_ok, "no choice costs more than $%d or swings happiness by more than %d" % [int(MAX_COST), int(MAX_HAPPY)])
+	check(bound_ok, "no choice costs more than $%d (x the ship-size scale) or swings happiness by more than %d" % [int(MAX_COST), int(MAX_HAPPY)])
 	check(afford_ok, "can_afford() follows the up-front cost; free choices are always available")
 	check(summary_ok, "every choice summary is one line and states its cost")
 	var bad: Dictionary = Events.resolve("kraken", 0, make_ctx(), 0.5)
@@ -351,6 +357,86 @@ func _init() -> void:
 	check(Events.money_text(1234567.0) == "$1,234,567" and Events.money_text(-900.0) == "-$900", "money_text formats dollars")
 	print("      sample: ", Events.choice_summary("engine", 2, make_ctx()))
 	print("      sample: ", Events.resolve("storm", 0, make_ctx(), 0.5)["result_text"].replace("\n\n", " | "))
+
+	# ---------------------------------------------------------------- money scales with the ship
+	var c16 := make_ctx()
+	c16["pax"] = 16
+	var c40 := make_ctx()
+	var c80 := make_ctx()
+	c80["pax"] = 80
+	var s16: float = Events.money_scale(c16)
+	var s80: float = Events.money_scale(c80)
+	print("      money scale: 8 pax x%.2f, 16 x%.2f, 40 x%.2f, 80 x%.2f, 400 x%.2f" % [
+		Events.money_scale({"pax": 8}), s16, Events.money_scale(c40), s80, Events.money_scale({"pax": 400})])
+	check(Events.money_scale(c40) == 1.0 and Events.money_scale({}) == 1.0, "a 40-passenger ship (or a ctx with no pax) pays the table price")
+	check(s16 >= 0.47 and s16 <= 0.55 and s80 >= 1.55 and s80 <= 1.7, "16 passengers pay about half (x%.2f), 80 about 1.6x (x%.2f)" % [s16, s80])
+	check(Events.money_scale({"pax": 1}) == 0.45 and Events.money_scale({"pax": 0}) == 0.45 and Events.money_scale({"pax": 400}) == 2.0
+		and Events.money_scale({"pax": 5000}) == 2.0, "the scale is clamped to 0.45-2.0")
+	var smooth := true
+	var prev: float = Events.money_scale({"pax": 1})
+	for n in range(2, 301):
+		var s: float = Events.money_scale({"pax": n})
+		if s < prev or s - prev > 0.05:
+			smooth = false
+		prev = s
+	check(smooth, "the scale never falls as the ship grows, and never jumps")
+	check(Events.scale_money(900.0, c16) == 470.0 and Events.scale_money(-900.0, c16) == -470.0 and Events.scale_money(900.0, c80) == 1480.0
+		and Events.scale_money(0.0, c80) == 0.0 and Events.scale_money(10.0, {"pax": 1}) == 10.0, "scale_money keeps the sign, rounds to $10 and never rounds a price away")
+	var tidy := true
+	var same40 := true
+	var ordered := true
+	for id in ids:
+		var e: Dictionary = Events.get_event(id)
+		var choices: Array = e["choices"]
+		for i in choices.size():
+			var by_size: Array = []
+			for pax in [3, 16, 27, 40, 61, 80, 133, 400]:
+				var ctx := make_ctx(e["day_type"] if e["day_type"] != "" else "sea")
+				ctx["pax"] = pax
+				var total := 0.0
+				for roll in [0.0, 0.9999]:
+					var res: Dictionary = Events.resolve(id, i, ctx, roll)
+					var plain: Dictionary = Events.resolve(id, i, {"avg_dirt": 25.0, "avg_happy": 60.0}, roll)
+					for k in res["effects"].size():
+						var f: Dictionary = res["effects"][k]
+						if f["type"] != "money":
+							if str(f) != str(plain["effects"][k]):
+								same40 = false      # only money may change with the size of the ship
+							continue
+						var amount: float = f["amount"]
+						total += absf(amount)
+						if fmod(absf(amount), 10.0) != 0.0 and not str(Events.get_event(id)).contains("per_pax"):
+							tidy = false
+						if pax == 40 and not str(e).contains("per_pax") and amount != float(plain["effects"][k]["amount"]):
+							same40 = false
+				by_size.append(total)
+			for k in range(1, by_size.size()):
+				if float(by_size[k]) < float(by_size[k - 1]):
+					ordered = false
+	check(tidy, "every scaled cost, fine and windfall is a multiple of $10")
+	check(same40, "at 40 passengers every amount is the table's; at any size only the money changes")
+	check(ordered, "no choice gets cheaper on a bigger ship")
+	var tug16: Dictionary = Events.resolve("engine", 0, c16, 0.5)
+	var tug80: Dictionary = Events.resolve("engine", 0, c80, 0.5)
+	check(float(tug16["effects"][0]["amount"]) == -780.0 and float(Events.resolve("engine", 0, c40, 0.5)["effects"][0]["amount"]) == -1500.0
+		and float(tug80["effects"][0]["amount"]) == -2470.0, "the $1,500 tug costs $780 for 16 passengers and $2,470 for 80")
+	check(Events.choice_cost("engine", 0) == 1500.0 and Events.choice_cost("engine", 0, c16) == 780.0 and Events.choice_cost("engine", 1, c80) == 0.0,
+		"choice_cost() gives the table price without a ctx and the ship's price with one; free stays free")
+	check(Events.can_afford("engine", 0, 800.0, c16) and not Events.can_afford("engine", 0, 800.0) and not Events.can_afford("engine", 0, 2000.0, c80)
+		and Events.can_afford("engine", 0, 2000.0), "can_afford() with a ctx follows the scaled price")
+	check(Events.choice_summary("engine", 0, c16).begins_with("Costs $780.") and Events.choice_summary("engine", 0, c80).begins_with("Costs $2,470."),
+		"the choice summary quotes the scaled cost")
+	check(str(tug16["result_text"]).contains("Outcome: -$780") and str(tug80["result_text"]).contains("Outcome: -$2,470"), "the result text quotes the scaled cost")
+	var fine16: Dictionary = Events.resolve("inspection", 2, c16, 0.9999)
+	check(float(fine16["effects"][0]["amount"]) == -520.0 and float(fine16["effects"][1]["amount"]) == -1290.0
+		and str(fine16["result_text"]).contains("-$1,810") and Events.choice_summary("inspection", 2, c16).contains("otherwise -$1,290"),
+		"fines scale too ($1,000 bribe + $2,500 fine is $520 + $1,290 for 16 passengers) and the text says so")
+	var gary16: Dictionary = Events.resolve("stowaway", 1, c16, 0.5)
+	var gary80: Dictionary = Events.resolve("stowaway", 1, c80, 0.5)
+	check(float(gary16["effects"][0]["amount"]) == 180.0 and float(gary80["effects"][0]["amount"]) == 580.0
+		and Events.choice_summary("stowaway", 1, c80).contains("+$580"), "windfalls scale as well (Gary's $350 ticket: $180 / $580)")
+	check(float(Events.resolve("celebrity", 2, c16, 0.5)["effects"][0]["amount"]) == 144.0 and float(Events.resolve("celebrity", 2, c80, 0.5)["effects"][0]["amount"]) == 720.0,
+		"per-head income already follows the passenger count and is not scaled twice")
 
 	# ---------------------------------------------------------------- the popup
 	var pop: Control = EventPopup.new()

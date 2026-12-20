@@ -14,22 +14,39 @@ static func path(slot: int) -> String:
 	return "user://save_%d.json" % slot
 
 
+# Where write() puts the new save before it replaces the old one.
+static func _tmp_path(slot: int) -> String:
+	return path(slot) + ".tmp"
+
+
 # Writes a copy of `data` plus "version" and "saved_at" ("2026-12-19 14:02:33").
 # False if the file could not be written.
+# Atomic: the text goes to a temporary file beside the save, which is renamed over the save
+# only once it is complete, so a crash or a full disk part-way cannot spoil the save that
+# is already there.
 static func write(slot: int, data: Dictionary) -> bool:
 	var out: Dictionary = data.duplicate(true)
 	out["version"] = VERSION
 	out["saved_at"] = Time.get_datetime_string_from_system(false, true)
 	var text: String = JSON.stringify(out, "\t")
-	var f := FileAccess.open(path(slot), FileAccess.WRITE)
+	var tmp: String = _tmp_path(slot)
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
 		return false
 	var ok: bool = f.store_string(text)
+	f.flush()
+	if f.get_error() != OK:
+		ok = false
 	f.close()
+	if ok:
+		ok = DirAccess.rename_absolute(tmp, path(slot)) == OK
+	if not ok and FileAccess.file_exists(tmp):
+		DirAccess.remove_absolute(tmp)
 	return ok
 
 
-# The saved Dictionary, or {} if there is no file, it is not JSON, or it is not a Dictionary.
+# The saved Dictionary, or {} if there is no file, it is not JSON, it is not a Dictionary, or
+# its "version" is missing, not a number, or newer than this game understands (> VERSION).
 static func read(slot: int) -> Dictionary:
 	if not exists(slot):
 		return {}
@@ -44,6 +61,11 @@ static func read(slot: int) -> Dictionary:
 	var v = json.data
 	if v is Dictionary:
 		var d: Dictionary = v
+		var version = d.get("version")
+		if not (version is float or version is int):
+			return {}
+		if float(version) > float(VERSION):
+			return {}
 		return d
 	return {}
 

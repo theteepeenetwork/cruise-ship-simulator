@@ -29,3 +29,5 @@ var type := "regular"    # passenger type id, see passenger_types.gd
 var T := {}              # cached type modifiers
 var show := {}           # what was on stage when they took their theatre seat
 var show_slot := -1
+
+var climb := 0.0         # seconds spent on the current flight of stairs

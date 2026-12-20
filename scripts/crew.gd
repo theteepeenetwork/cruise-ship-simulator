@@ -14,3 +14,5 @@ var repath_t := 0.0
 var offset := Vector2()
 var speed := 70.0
 var energy := 100.0
+
+var climb := 0.0

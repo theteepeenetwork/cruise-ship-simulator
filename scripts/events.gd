@@ -58,11 +58,28 @@ extends RefCounted
 # In the event TABLE below a money effect may say "per_pax": X instead of "amount";
 # resolve() turns it into a plain amount (X x ctx.pax, capped at +/- PER_PAX_CAP).
 # The game only ever sees the eleven concrete forms above.
+#
+# ============================================================== MONEY SCALES WITH THE SHIP
+# The dollar figures in the TABLE (every choice "cost" and every fixed money "amount", fines
+# and windfalls alike) are what a ship carrying SCALE_REF_PAX passengers pays. For any other
+# ship they are multiplied by money_scale(ctx):
+#     clamp((ctx.pax / SCALE_REF_PAX) ^ SCALE_POWER, SCALE_MIN, SCALE_MAX)
+# (16 passengers x0.52, 40 x1.00, 80 x1.65; floor x0.45 below 14, ceiling x2.00 above 104)
+# and rounded to the nearest MONEY_STEP dollars. A ctx with no "pax" key is not scaled.
+# "per_pax" amounts already follow the passenger count and are left alone.
+# choice_cost(), can_afford(), choice_summary() and resolve() all quote the scaled figure
+# when they are given the ctx.
 
 const ILL_HAPPY := 12.0
 const ILL_LOO := 5.0
 const ILL_REST := 25.0
 const PER_PAX_CAP := 3000.0
+
+const SCALE_REF_PAX := 40.0
+const SCALE_POWER := 0.72
+const SCALE_MIN := 0.45
+const SCALE_MAX := 2.0
+const MONEY_STEP := 10.0
 
 const NEEDS := ["food", "loo", "fun", "rest", "shop"]
 const ROOMS := ["buffet", "toilet", "bar", "theatre", "shop", "pool"]
@@ -425,16 +442,36 @@ static func is_gamble(event_id: String, choice_index: int) -> bool:
 	return c.has("win")
 
 
-static func choice_cost(event_id: String, choice_index: int) -> float:
+# How much bigger or smaller the money is on this ship than on a SCALE_REF_PAX-passenger one.
+# 1.0 when the ctx has no "pax" (so callers that pass no ctx get the table figures).
+static func money_scale(ctx: Dictionary) -> float:
+	if not ctx.has("pax"):
+		return 1.0
+	var pax := float(ctx["pax"])
+	if pax <= 0.0:
+		return SCALE_MIN
+	return clampf(pow(pax / SCALE_REF_PAX, SCALE_POWER), SCALE_MIN, SCALE_MAX)
+
+
+# A table dollar figure as this ship pays it: scaled, then rounded to MONEY_STEP (never to nothing).
+static func scale_money(amount: float, ctx: Dictionary) -> float:
+	if amount == 0.0:
+		return 0.0
+	var v := maxf(MONEY_STEP, round(absf(amount) * money_scale(ctx) / MONEY_STEP) * MONEY_STEP)
+	return -v if amount < 0.0 else v
+
+
+# The up-front price of a choice. Pass the ctx to get what THIS ship pays.
+static func choice_cost(event_id: String, choice_index: int, ctx: Dictionary = {}) -> float:
 	var c: Dictionary = _choice(event_id, choice_index)
-	return float(c.get("cost", 0))
+	return scale_money(float(c.get("cost", 0)), ctx)
 
 
-static func can_afford(event_id: String, choice_index: int, money: float) -> bool:
+static func can_afford(event_id: String, choice_index: int, money: float, ctx: Dictionary = {}) -> bool:
 	var c: Dictionary = _choice(event_id, choice_index)
 	if c.is_empty():
 		return false
-	var cost := float(c.get("cost", 0))
+	var cost := scale_money(float(c.get("cost", 0)), ctx)
 	return cost <= 0.0 or money >= cost
 
 
@@ -537,6 +574,8 @@ static func _concrete(effects: Array, ctx: Dictionary) -> Array:
 			var amount := float(e["per_pax"]) * float(ctx.get("pax", 0))
 			e.erase("per_pax")
 			e["amount"] = clampf(round(amount), -PER_PAX_CAP, PER_PAX_CAP)
+		elif str(e.get("type", "")) == "money" and e.has("amount"):
+			e["amount"] = scale_money(float(e["amount"]), ctx)
 		out.append(e)
 	return out
 
@@ -551,7 +590,7 @@ static func resolve(event_id: String, choice_index: int, ctx: Dictionary, roll: 
 	if c.is_empty():
 		return {"effects": [], "result_text": "", "gamble": false, "won": false}
 	var effects: Array = []
-	var cost := float(c.get("cost", 0))
+	var cost := scale_money(float(c.get("cost", 0)), ctx)
 	if cost > 0.0:
 		effects.append({"type": "money", "amount": -cost})
 	var gamble := c.has("win")
@@ -637,7 +676,7 @@ static func choice_summary(event_id: String, choice_index: int, ctx: Dictionary)
 	var c: Dictionary = _choice(event_id, choice_index)
 	if c.is_empty():
 		return ""
-	var cost := float(c.get("cost", 0))
+	var cost := scale_money(float(c.get("cost", 0)), ctx)
 	var lead := ("Costs %s. " % money_text(cost)) if cost > 0.0 else "Free. "
 	if not c.has("win"):
 		var fx: Array = c["effects"]
