@@ -34,7 +34,13 @@ const GANGWAY := Vector2i(0, 10)
 const DECK_OFF := 22          # the upper deck lives this many rows further down the same grid
 const GT := DECK_OFF + GH     # rows in the whole grid, both decks
 const STAIR_COST := 300.0
-const STAIR_TIME := 1.4       # seconds to climb a flight with nobody in the way
+const STAIR_TIME := 2.0       # seconds to climb a flight with nobody in the way
+const STAIR_GAP := 1.2        # stairs are single file: one person may set off each way this often
+const STAIR_TIRE := 8.0       # rest a passenger loses on every flight
+const LIFT_COST := 1000.0
+const LIFT_CAP := 8           # people in the car
+const LIFT_TIME := 1.2        # seconds between decks
+const LIFT_DWELL := 0.6       # seconds the doors stay open
 const STAIR_WALK := 8.0       # a flight counts as this many tiles when people choose where to go
 const UPPER_COST := 6000.0
 
@@ -66,6 +72,8 @@ const CASINO_WIN := 0.3     # chance they walk away up
 const BOARD_GAP := 1.2       # seconds between passengers arriving at the gangway
 const DAY_LEN := 80.0        # seconds of sim time per sea day
 const SEA_DAYS := 3
+const GONG_AT := 0.55        # share of the day gone when the dinner gong sounds
+const GONG_BELOW := 65.0     # anyone less full than this answers it
 const SEEK := 45.0           # go and fix a need when it drops below this
 const CRITICAL := 15.0       # need this low makes people miserable
 const PATIENCE := 22.0       # seconds in a queue before storming off
@@ -182,6 +190,17 @@ var v_gone := {"walkouts": 0, "casino": 0.0, "shop": 0.0}   # figures from rooms
 var upper_deck := false      # bought once, in port
 var view_deck := 0           # which deck is on screen: 0 main, 1 upper
 var stairs := {}             # Vector2i -> the tile at the other end of the flight (both ends are keys)
+var lifts := {}              # main-deck tile -> {deck, t, moving, riders, carried}; the shaft is in stairs too
+var stair_wait := {}         # tile -> who is queueing at the foot of the stairs there this tick
+var v_lift_trips := 0
+var lift_wait := {}          # tile -> who stood waiting for the lift there this tick
+var stair_next := {}         # tile -> the clock time the next person may set off from it
+var clock := 0.0
+var gong_on := true
+var v_gong := 0
+var v_climbs := 0            # flights of stairs passengers took this cruise
+var v_stair_wait := 0.0      # longest anyone queued at the foot of the stairs
+var v_lift_wait := 0.0       # longest anyone stood waiting for a lift
 var btn_deck: Button
 var deck_ask := false
 var stairs_warned := false
@@ -486,6 +505,12 @@ func find_path(from: Vector2i, to: Vector2i) -> Array:
 			var o: Vector2i = stairs[s]
 			var cost: float = absf(from.x - s.x) + absf(from.y - s.y) + absf(o.x - to.x) + absf(o.y - to.y)
 			cost += 2.5 * float(int(occ.get(s, 0)) + int(occ.get(o, 0)))
+			if is_lift(s):
+				var L: Dictionary = lifts[lift_foot(s)]
+				if L["moving"] or int(L["deck"]) != deck_of(s):
+					cost += 3.0
+			else:
+				cost += 2.0      # nobody takes the stairs for fun
 			cands.append([cost, s])
 	cands.sort_custom(func(x, y): return float(x[0]) < float(y[0]))
 	for cnd in cands:
@@ -503,15 +528,105 @@ func find_path(from: Vector2i, to: Vector2i) -> Array:
 	return []
 
 
+func lift_foot(c: Vector2i) -> Vector2i:
+	return Vector2i(c.x, c.y - deck_of(c) * DECK_OFF)
+
+
+func is_lift(c: Vector2i) -> bool:
+	return lifts.has(lift_foot(c))
+
+
+func new_lift() -> Dictionary:
+	return {"deck": 0, "t": 0.0, "moving": false, "riders": [], "carried": 0}
+
+
+func reset_lifts() -> void:
+	for lo in lifts:
+		for p in lifts[lo]["riders"]:
+			p.riding = false
+		lifts[lo] = new_lift()
+	for c in crew:
+		c.riding = false
+		c.lift_t = 0.0
+		c.climb = 0.0
+	v_lift_trips = 0
+	stair_wait.clear()
+	lift_wait.clear()
+	stair_next.clear()
+	v_climbs = 0
+	v_stair_wait = 0.0
+	v_lift_wait = 0.0
+
+
+func update_lifts(dt: float) -> void:
+	# Stairs first: whoever has waited longest at each foot sets off, one every STAIR_GAP.
+	for foot in stair_wait:
+		if clock < float(stair_next.get(foot, 0.0)):
+			continue
+		var first = null
+		for p in stair_wait[foot]:
+			if p.state == ST_WALK and (first == null or p.lift_t > first.lift_t):
+				first = p
+		if first != null:
+			first.climb = 0.001
+			first.lift_t = 0.0
+			stair_next[foot] = clock + STAIR_GAP
+	stair_wait.clear()
+	# Each lift is one car: doors open, up to LIFT_CAP step in, it travels, they step out.
+	for lo in lifts:
+		var L: Dictionary = lifts[lo]
+		var riders: Array = L["riders"]
+		var here: Vector2i = lo + Vector2i(0, int(L["deck"]) * DECK_OFF)
+		var there: Vector2i = lo + Vector2i(0, (1 - int(L["deck"])) * DECK_OFF)
+		if L["moving"]:
+			L["t"] = float(L["t"]) - dt
+			if float(L["t"]) <= 0.0:
+				L["moving"] = false
+				L["deck"] = 1 - int(L["deck"])
+				L["t"] = LIFT_DWELL
+				for p in riders:
+					p.riding = false
+					p.climb = 0.0
+					p.lift_t = 0.0
+					if "needs" in p:
+						v_lift_trips += 1
+					p.pos = centre(there) + p.offset
+					if p.state == ST_WALK and p.path_i < p.path.size() and p.path[p.path_i] == there:
+						p.path_i += 1
+					elif p.state == ST_WALK:
+						p.repath_t = 0.0
+				L["carried"] = int(L["carried"]) + riders.size()
+				riders.clear()
+			continue
+		var was_empty: bool = riders.is_empty()
+		var waiting: Array = lift_wait.get(here, [])
+		waiting.sort_custom(func(a, b): return a.lift_t > b.lift_t)      # longest wait boards first
+		for p in waiting:
+			if riders.size() >= LIFT_CAP:
+				break
+			if not p.riding and p.state == ST_WALK:
+				p.riding = true
+				p.pos = centre(here)
+				riders.append(p)
+		L["t"] = float(L["t"]) - dt
+		if was_empty and not riders.is_empty() and float(L["t"]) <= 0.0:
+			L["t"] = 0.5      # hold the doors a moment for whoever is right behind
+		var called: bool = not (lift_wait.get(there, []) as Array).is_empty()
+		if riders.size() >= LIFT_CAP or (float(L["t"]) <= 0.0 and (not riders.is_empty() or called)):
+			L["moving"] = true
+			L["t"] = LIFT_TIME
+	lift_wait.clear()
+
+
 func rebuild_occ() -> void:
 	occ.clear()
 	for p in pax:
-		if p.state == ST_INSIDE or p.state == ST_GONE or p.state == ST_ASHORE:
+		if p.state == ST_INSIDE or p.state == ST_GONE or p.state == ST_ASHORE or p.riding:
 			continue
 		var t: Vector2i = tile_of(p.pos)
 		occ[t] = int(occ.get(t, 0)) + 1
 	for c in crew:
-		if c.state != ST_INSIDE:
+		if c.state != ST_INSIDE and not c.riding:
 			var ct: Vector2i = tile_of(c.pos)
 			occ[ct] = int(occ.get(ct, 0)) + 1
 
@@ -647,32 +762,43 @@ func demolish(r) -> void:
 
 func paint(c: Vector2i) -> void:
 	# Walls block movement. Carpet is a corridor: quicker, and people prefer it.
-	if tool == "stairs":
+	if tool == "stairs" or tool == "lift":
+		var link_cost: float = LIFT_COST if tool == "lift" else STAIR_COST
 		if not upper_deck:
-			announce_text("Stairs to where? Build the upper deck first (the Deck button).")
+			announce_text("%s to where? Build the upper deck first (the Deck button)." % ("A lift" if tool == "lift" else "Stairs"))
 			return
 		var lo := Vector2i(c.x, c.y - deck_of(c) * DECK_OFF)
 		var hi: Vector2i = lo + Vector2i(0, DECK_OFF)
 		if not walkable(lo) or not walkable(hi) or reserved(lo) or reserved(hi):
-			announce_text("Stairs need a clear tile in the same spot on both decks.")
+			announce_text("Stairs and lifts need a clear tile in the same spot on both decks.")
 			return
-		if money < STAIR_COST:
+		if money < link_cost:
 			announce_text("The accountant says no. (Not enough money.)")
 			return
-		money -= STAIR_COST
+		money -= link_cost
 		carpets.erase(lo)
 		carpets.erase(hi)
 		stairs[lo] = hi
 		stairs[hi] = lo
+		if tool == "lift":
+			lifts[lo] = new_lift()
 	elif tool == "bulldoze":
 		if stairs.has(c):
 			if stairs.size() <= 2 and upper_in_use():
-				announce_text("Those are the only stairs, and the upper deck is in use. Build another flight first.")
+				announce_text("That is the only way up, and the upper deck is in use. Build another first.")
 				return
 			var other: Vector2i = stairs[c]
 			stairs.erase(c)
 			stairs.erase(other)
-			money += STAIR_COST * 0.5
+			if is_lift(c):
+				for p in lifts[lift_foot(c)]["riders"]:
+					p.lift_t = 0.0
+					p.riding = false      # everybody out
+					p.repath_t = 0.0
+				lifts.erase(lift_foot(c))
+				money += LIFT_COST * 0.5
+			else:
+				money += STAIR_COST * 0.5
 		elif walls.has(c):
 			walls.erase(c)
 			money += WALL_COST * 0.5
@@ -715,7 +841,7 @@ func upper_in_use() -> bool:
 func deck_button() -> void:
 	if upper_deck:
 		view_deck = 1 - view_deck
-		tool = "" if tool != "stairs" else tool
+		tool = tool if (tool == "stairs" or tool == "lift") else ""
 		selected = null
 		return
 	if phase != PH_PORT:
@@ -732,7 +858,7 @@ func deck_button() -> void:
 	upper_deck = true
 	view_deck = 1
 	rebuild_nav()
-	announce_text("The upper deck is open. It needs stairs: build a flight (or three) with the Stairs tool.")
+	announce_text("The upper deck is open. It needs a way up: build Stairs (cheap, single file, tiring) or a Lift (dear, carries eight).")
 	career_check()
 
 
@@ -805,6 +931,7 @@ func start_voyage() -> void:
 	v_furious = 0
 	voyage += 1
 	pax.clear()
+	reset_lifts()
 	heat.clear()
 	complaints.clear()
 	for r in rooms:
@@ -886,6 +1013,8 @@ func sim_step(dt: float) -> void:
 	if phase == PH_PORT or phase == PH_REPORT:
 		return
 	rebuild_occ()
+	clock += dt
+	update_lifts(dt)
 	unchecked_n = 0
 	for p in pax:
 		if p.state != ST_GONE and not p.checked_in:
@@ -922,7 +1051,10 @@ func sim_step(dt: float) -> void:
 			day_t = 0.0
 			start_day(true)
 	elif phase == PH_SEA:
+		var before_t: float = day_t
 		day_t += dt
+		if gong_on and before_t < GONG_AT * DAY_LEN and day_t >= GONG_AT * DAY_LEN:
+			dinner_gong()
 		if theatre_open():      # no stage, no steward, no show, no fee
 			var show: Dictionary = ent.tick(day, day_t / DAY_LEN, randf())
 			if not show.is_empty():
@@ -1025,6 +1157,14 @@ func finish_voyage() -> void:
 	for extra_line in [exc.report_text(), prices.report_text()]:
 		if str(extra_line) != "":
 			t += str(extra_line).strip_edges() + "\n"
+	if upper_deck and not stairs.is_empty():
+		var by_lift: int = v_lift_trips
+		t += "Between decks: %d trips by lift, %d by stairs." % [by_lift, v_climbs]
+		if v_climbs > 0:
+			t += " Longest queue for the stairs: %ds." % int(v_stair_wait)
+		if not lifts.is_empty():
+			t += " Longest wait for a lift: %ds." % int(v_lift_wait)
+		t += "\n"
 	t += "\n"
 	var keys: Array = complaints.keys()
 	keys.sort_custom(func(a, b): return complaints[a] > complaints[b])
@@ -1076,6 +1216,7 @@ func finish_voyage() -> void:
 func next_cruise() -> void:
 	report_panel.visible = false
 	pax.clear()
+	reset_lifts()
 	for r in rooms:
 		r.residents.clear()
 		r.queue.clear()
@@ -1224,6 +1365,8 @@ func crew_decide(c) -> void:
 func step_crew(c, dt: float) -> void:
 	if c.room != null and c.room.dead:
 		crew_release(c)
+	if c.riding:
+		return
 	if c.state == ST_IDLE:
 		c.timer -= dt
 		if c.timer <= 0.0:
@@ -1231,7 +1374,7 @@ func step_crew(c, dt: float) -> void:
 	elif c.state == ST_WALK:
 		c.energy = maxf(0.0, c.energy - 0.4 * refit.value("crew_drain_mult") * dt)
 		c.repath_t -= dt
-		if c.repath_t <= 0.0 and c.path_i < c.path.size():
+		if c.repath_t <= 0.0 and c.path_i < c.path.size() and not c.riding and not (c.climb > 0.0 and not is_lift(tile_of(c.pos))):
 			c.repath_t = randf_range(2.0, 3.5)
 			var np: Array = find_path(tile_of(c.pos), c.path[c.path.size() - 1])
 			if np.is_empty():
@@ -1239,6 +1382,8 @@ func step_crew(c, dt: float) -> void:
 				return
 			c.path = np
 			c.path_i = 1 if np.size() > 1 else 0
+			if not (np.size() > 1 and stairs.get(np[0]) == np[1]):
+				c.lift_t = 0.0
 		if not move_along(c, dt):
 			return
 		c.state = ST_INSIDE
@@ -1317,6 +1462,7 @@ func start_walk(p, cell: Vector2i, goal: String, room = null) -> bool:
 	p.room = room
 	p.state = ST_WALK
 	p.climb = 0.0
+	p.lift_t = 0.0
 	p.repath_t = randf_range(2.0, 3.5)
 	return true
 
@@ -1333,11 +1479,42 @@ func move_along(p, dt: float) -> bool:
 				p.repath_t = 0.0      # the flight has gone: think again
 				p.climb = 0.0
 				return false
-			# A flight of stairs. A crowd on the steps slows everyone on them.
-			p.climb += dt / (1.0 + 0.35 * maxf(0.0, n - 2.0))
+			if p.riding:
+				return false
+			var foot: Vector2i = p.path[p.path_i - 1]
+			if is_lift(foot):
+				# Stand and wait: the lift picks people up from this list.
+				if not lift_wait.has(foot):
+					lift_wait[foot] = []
+				lift_wait[foot].append(p)
+				p.lift_t += dt
+				if "needs" in p:
+					v_lift_wait = maxf(v_lift_wait, p.lift_t)
+					if p.lift_t > 12.0 and p.gripe_t <= 0.0:
+						p.gripe_t = 8.0
+						complain(p, "Is this lift ever coming?", 2.0)
+				return false
+			if p.climb <= 0.0:
+				# Stairs are single file: join the queue at the foot and wait to be waved on.
+				if not stair_wait.has(foot):
+					stair_wait[foot] = []
+				stair_wait[foot].append(p)
+				p.lift_t += dt
+				if "needs" in p:
+					v_stair_wait = maxf(v_stair_wait, p.lift_t)
+					if p.lift_t > 7.0 and p.gripe_t <= 0.0:
+						p.gripe_t = 8.0
+						complain(p, "Stuck in a queue for the stairs", 2.0)
+				return false
+			p.climb += dt
 			if p.climb < STAIR_TIME:
 				return false
 			p.climb = 0.0
+			if "needs" in p:
+				v_climbs += 1
+				p.needs["rest"] = maxf(0.0, float(p.needs["rest"]) - STAIR_TIRE * float(p.T["decay"]["rest"]))
+			else:
+				p.energy = maxf(0.0, p.energy - 1.0)
 			p.pos = centre(p.path[p.path_i]) + p.offset
 			p.path_i += 1
 			budget = 0.0
@@ -1475,6 +1652,20 @@ func decide(p) -> void:
 		p.timer = randf_range(1.0, 3.0)
 
 
+func dinner_gong() -> void:
+	# Everybody who is even slightly peckish heads for food at once. Corridors and stairs, brace.
+	var n := 0
+	for p in pax:
+		if p.state == ST_GONE or p.state == ST_ASHORE or not p.checked_in:
+			continue
+		if float(p.needs["food"]) < GONG_BELOW and float(p.needs["food"]) >= SEEK:
+			p.needs["food"] = SEEK - randf_range(1.0, 10.0)
+			n += 1
+	v_gong += n
+	if n > 0:
+		announce_text("Dinner is served. %d passengers have dropped everything." % n)
+
+
 func leave_ship(p) -> void:
 	p.state = ST_GONE
 	v_happy_sum += p.happy
@@ -1512,13 +1703,15 @@ func step_pax(p, dt: float) -> void:
 		if not miserable:
 			p.happy += 0.02 * dt
 	# Queues and the gangway scrum are judged separately, so they do not count as a crush.
-	if p.state == ST_WALK and tile_of(p.pos).x > 2 and not entries.has(tile_of(p.pos)) and int(occ.get(tile_of(p.pos), 0)) >= CROWD_LIMIT:
+	if p.state == ST_WALK and tile_of(p.pos).x > 2 and not entries.has(tile_of(p.pos)) and not stairs.has(tile_of(p.pos)) and int(occ.get(tile_of(p.pos), 0)) >= CROWD_LIMIT:
 		p.happy -= 0.8 * dt
 		if p.gripe_t <= 0.0:
 			p.gripe_t = 10.0
 			complain(p, "It's a crush out here")
 	p.happy = clampf(p.happy, 0.0, 100.0)
 
+	if p.riding:
+		return      # in the lift: nothing to do but study the ceiling
 	if p.state == ST_IDLE:
 		p.timer -= dt
 		if p.timer <= 0.0:
@@ -1538,7 +1731,7 @@ func step_walk(p, dt: float) -> void:
 		p.state = ST_IDLE
 		return
 	p.repath_t -= dt
-	if p.repath_t <= 0.0 and p.path_i < p.path.size():
+	if p.repath_t <= 0.0 and p.path_i < p.path.size() and not p.riding and not (p.climb > 0.0 and not is_lift(tile_of(p.pos))):
 		p.repath_t = randf_range(2.0, 3.5)
 		var np: Array = find_path(tile_of(p.pos), p.path[p.path.size() - 1])
 		if np.is_empty():
@@ -1549,6 +1742,8 @@ func step_walk(p, dt: float) -> void:
 		else:
 			p.path = np
 			p.path_i = 1 if np.size() > 1 else 0
+			if not (np.size() > 1 and stairs.get(np[0]) == np[1]):
+				p.lift_t = 0.0      # gave up on that queue
 	if not move_along(p, dt):
 		return
 	if p.goal == "room":
@@ -1789,17 +1984,17 @@ func build_hud() -> void:
 		b.pressed.connect(select_tool.bind(t))
 		bottom.add_child(b)
 		x += 81.0
-	for extra in [["wall", "Wall\n$%d" % int(WALL_COST)], ["carpet", "Corridor\n$%d" % int(CARPET_COST)], ["stairs", "Stairs\n$%d" % int(STAIR_COST)]]:
+	for extra in [["wall", "Wall\n$%d" % int(WALL_COST)], ["carpet", "Corridor\n$%d" % int(CARPET_COST)], ["stairs", "Stairs\n$%d" % int(STAIR_COST)], ["lift", "Lift\n$%d" % int(LIFT_COST)]]:
 		var eb := Button.new()
 		eb.clip_text = true
 		eb.text = extra[1]
 		eb.position = Vector2(x, 4)
-		eb.add_theme_font_size_override("font_size", 11)
-		eb.size = Vector2(58, 44)
+		eb.add_theme_font_size_override("font_size", 10)
+		eb.size = Vector2(52, 44)
 		eb.focus_mode = Control.FOCUS_NONE
 		eb.pressed.connect(select_tool.bind(extra[0]))
 		bottom.add_child(eb)
-		x += 60.0
+		x += 54.0
 	var bd := Button.new()
 	bd.clip_text = true
 	bd.text = "Bulldoze"
@@ -2074,7 +2269,12 @@ func update_hud() -> void:
 	elif tool == "wall":
 		lbl_info.text = "Wall: drag to paint. Nobody can walk through it, and queues stop at it. Right-click to cancel."
 	elif tool == "stairs":
-		lbl_info.text = "Stairs: click a tile that is clear on both decks. Each flight is a bottleneck: a crowd on the steps slows everyone, so build several. Tab swaps decks."
+		lbl_info.text = "Stairs: click a tile that is clear on both decks. Single file each way, and every flight tires passengers out. Cheap, so build several. Tab swaps decks."
+	elif tool == "lift":
+		lbl_info.text = "Lift: click a tile that is clear on both decks. One car carrying %d at a time; people queue at the doors, so leave them room. Nobody gets tired. Tab swaps decks." % LIFT_CAP
+	elif tool == "" and is_lift(hover):
+		var HL: Dictionary = lifts[lift_foot(hover)]
+		lbl_info.text = "Lift: car is %s, %d aboard, carried %d this cruise. Holds %d." % ["between decks" if HL["moving"] else ("on the upper deck" if int(HL["deck"]) == 1 else "on the main deck"), (HL["riders"] as Array).size(), int(HL["carried"]), LIFT_CAP]
 	elif tool == "carpet":
 		lbl_info.text = "Corridor: drag to paint. Passengers walk 35% faster on it and go out of their way to use it. Right-click to cancel."
 	elif tool != "":
@@ -2138,7 +2338,7 @@ func click(c: Vector2i) -> void:
 			demolish(grid_room[c])
 		else:
 			paint(c)
-	elif tool == "wall" or tool == "carpet" or tool == "stairs":
+	elif tool == "wall" or tool == "carpet" or tool == "stairs" or tool == "lift":
 		paint(c)
 	elif tool != "":
 		place_room(tool, c, door)
@@ -2204,6 +2404,18 @@ func _draw() -> void:
 		if not seen(c):
 			continue
 		var sr: Rect2 = tile_rect(c)
+		if is_lift(c):
+			var DL: Dictionary = lifts[lift_foot(c)]
+			var car_here: bool = not DL["moving"] and int(DL["deck"]) == view_deck
+			draw_rect(sr, Color(0.35, 0.38, 0.45))
+			draw_rect(sr.grow(-3), Color(0.95, 0.9, 0.6) if car_here else Color(0.12, 0.13, 0.16))
+			if not car_here:
+				draw_rect(Rect2(sr.position + Vector2(TILE / 2.0 - 1, 3), Vector2(2, TILE - 6)), Color(0.35, 0.38, 0.45))
+			var nr: int = (DL["riders"] as Array).size()
+			if nr > 0 and (car_here or DL["moving"]):
+				draw_string(font, sr.position + Vector2(0, 20), str(nr), HORIZONTAL_ALIGNMENT_CENTER, TILE, 12, Color(0.1, 0.1, 0.12) if car_here else Color.WHITE)
+			draw_string(font, sr.position + Vector2(0, -2), "LIFT", HORIZONTAL_ALIGNMENT_CENTER, TILE, 8, Color.WHITE)
+			continue
 		draw_rect(sr, Color(0.2, 0.22, 0.26))
 		for i in 4:
 			draw_rect(Rect2(sr.position + Vector2(3, 4 + i * 6), Vector2(TILE - 6, 3)), Color(0.85, 0.8, 0.55).darkened(0.12 * i))
@@ -2270,7 +2482,7 @@ func _draw() -> void:
 				var k: int = mess_n.get(c.room, 0)
 				mess_n[c.room] = k + 1
 				cp = rp2.position + Vector2(10 + (k % 6) * 13, 24 + int(k / 6.0) * 13)
-		if not seen(tile_of(cp)):
+		if not seen(tile_of(cp)) or c.riding:
 			continue
 		var cc := Color(0.97, 0.97, 0.97) if c.role == "steward" else Color(0.3, 0.55, 1.0)
 		if c.energy < TIRED:
@@ -2287,7 +2499,7 @@ func _draw() -> void:
 		if not seen(tile_of(p.pos)):
 			elsewhere += 1
 			continue
-		if p.state == ST_INSIDE:
+		if p.state == ST_INSIDE or p.riding:
 			continue
 		draw_circle(p.pos, 5.5, p.T.get("color", Color(0.1, 0.1, 0.12)))
 		draw_circle(p.pos, 3.5, mood_colour(p.happy))
@@ -2302,7 +2514,7 @@ func _draw() -> void:
 			draw_rect(Rect2(tp + Vector2(-3, -10), Vector2(w + 6, 13)), Color(1, 1, 1, 0.85))
 			draw_string(font, tp, p.thought, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.5, 0.05, 0.05))
 
-	if tool == "stairs" and is_deck(hover):
+	if (tool == "stairs" or tool == "lift") and is_deck(hover):
 		var slo := Vector2i(hover.x, hover.y - deck_of(hover) * DECK_OFF)
 		var shi: Vector2i = slo + Vector2i(0, DECK_OFF)
 		var oks: bool = upper_deck and walkable(slo) and walkable(shi) and not reserved(slo) and not reserved(shi)
@@ -2366,6 +2578,8 @@ func build_demo_ship() -> void:
 			no_shows = true
 		elif a == "--plainpax":
 			plain_pax = true
+		elif a == "--nogong":
+			gong_on = false
 		elif a == "--noevents":
 			no_events = true
 		elif a == "--stops=none":
@@ -2422,9 +2636,15 @@ func build_demo_ship() -> void:
 			if a.begins_with("--stairs="):
 				nstairs = int(a.get_slice("=", 1))
 		var spots := [Vector2i(8, 6), Vector2i(20, 12), Vector2i(14, 12), Vector2i(26, 6)]
-		for i in mini(nstairs, spots.size()):
+		var nlifts := 0
+		for a in args:
+			if a.begins_with("--lifts="):
+				nlifts = int(a.get_slice("=", 1))
+		for i in mini(nstairs + nlifts, spots.size()):
 			stairs[spots[i]] = spots[i] + Vector2i(0, DECK_OFF)
 			stairs[spots[i] + Vector2i(0, DECK_OFF)] = spots[i]
+			if i >= nstairs:
+				lifts[spots[i]] = new_lift()
 		# The bottom row of cabins moves upstairs, with a bar and toilets for company.
 		for item in plan:
 			if item[0] == "cabins" and item[1].y == 18:
@@ -3207,7 +3427,7 @@ func save_data() -> Dictionary:
 		"ticket_price": ticket_price, "rating": rating, "unlocked": unlocked, "stops": stops, "rooms": rs,
 		"walls": SaveGame.cells_to(walls.keys()), "carpets": SaveGame.cells_to(carpets.keys()),
 		"stewards": count_crew("steward"), "cleaners": count_crew("cleaner"),
-		"upper_deck": upper_deck, "stairs": SaveGame.cells_to(stair_feet()),
+		"upper_deck": upper_deck, "stairs": SaveGame.cells_to(stair_feet()), "lifts": SaveGame.cells_to(lifts.keys()),
 		"signed_acts": signed_acts, "learned_rate": learned_rate, "v_prov": v_prov,
 		"exc": exc.save_state(), "prices": prices.save_state(), "refit": refit.save_state(),
 		"prov": prov.save_state(), "ent": ent.save_state(), "career": career.save_state()}
@@ -3216,7 +3436,7 @@ func save_data() -> Dictionary:
 func stair_feet() -> Array:
 	var out: Array = []
 	for s in stairs:
-		if deck_of(s) == 0:
+		if deck_of(s) == 0 and not lifts.has(s):
 			out.append(s)
 	return out
 
@@ -3250,12 +3470,16 @@ func load_game(slot: int) -> bool:
 	walls.clear()
 	carpets.clear()
 	stairs.clear()
+	lifts.clear()
+	lift_wait.clear()
+	stair_next.clear()
 	upper_deck = bool(d.get("upper_deck", false)) if d.get("upper_deck", false) is bool else false
 	view_deck = 0
 	deck_ask = false
 	stairs_warned = false
 	crew.clear()
 	pax.clear()
+	reset_lifts()
 	schedule = []
 	port_today = {}
 	mix_all = []
@@ -3309,8 +3533,16 @@ func load_game(slot: int) -> bool:
 			if deck_of(c) == 0 and walkable(c) and walkable(top) and not reserved(c) and not reserved(top):
 				stairs[c] = top
 				stairs[top] = c
-			else:
+			elif is_deck(c) and not stairs.has(c):
 				refund += STAIR_COST
+		for c in SaveGame.cells_from(save_arr(d, "lifts")):
+			var ltop: Vector2i = c + Vector2i(0, DECK_OFF)
+			if deck_of(c) == 0 and walkable(c) and walkable(ltop) and not reserved(c) and not reserved(ltop):
+				stairs[c] = ltop
+				stairs[ltop] = c
+				lifts[c] = new_lift()
+			elif is_deck(c) and not stairs.has(c):
+				refund += LIFT_COST
 	for c in SaveGame.cells_from(save_arr(d, "walls")):
 		if walkable(c) and not reserved(c):
 			walls[c] = true
@@ -3427,7 +3659,7 @@ func refresh_menu() -> void:
 		row[1].text = "%s: %s" % [name, SaveGame.summary(slot)]
 		if row[2] != null:
 			row[2].disabled = phase != PH_PORT
-		row[3].disabled = not SaveGame.exists(slot) or (phase != PH_PORT and not game_over)
+		row[3].disabled = SaveGame.read(slot).is_empty() or (phase != PH_PORT and not game_over)
 
 
 func open_menu() -> void:

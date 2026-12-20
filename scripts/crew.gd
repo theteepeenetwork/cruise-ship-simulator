@@ -16,3 +16,5 @@ var speed := 70.0
 var energy := 100.0
 
 var climb := 0.0
+var riding := false
+var lift_t := 0.0

@@ -366,7 +366,7 @@ func test_files() -> void:
 		var f := FileAccess.open(SaveGame.path(SLOT), FileAccess.WRITE)
 		f.store_string(junk)
 		f.close()
-		check(SaveGame.exists(SLOT) and SaveGame.read(SLOT).is_empty() and SaveGame.summary(SLOT) == "Empty", "savegame: an unusable file reads as {} and \"Empty\" (%s)" % junk)
+		check(SaveGame.exists(SLOT) and SaveGame.read(SLOT).is_empty() and SaveGame.summary(SLOT).begins_with("Unreadable"), "savegame: an unusable file reads as {} and \"Empty\" (%s)" % junk)
 
 	# The version stamp: this version reads, anything newer, missing or not a number does not.
 	var raw_ok := true
@@ -380,7 +380,7 @@ func test_files() -> void:
 			"{\"money\": 5}", "{\"version\": \"1\", \"money\": 5}", "{\"version\": true, \"money\": 5}", "{\"version\": null, \"money\": 5}",
 			"{\"version\": [1], \"money\": 5}", "{}"]:
 		raw_file(bad)
-		check(SaveGame.exists(SLOT) and SaveGame.read(SLOT).is_empty() and SaveGame.summary(SLOT) == "Empty",
+		check(SaveGame.exists(SLOT) and SaveGame.read(SLOT).is_empty() and SaveGame.summary(SLOT).begins_with("Unreadable"),
 			"savegame: a newer, missing or non-numeric version reads as {} and \"Empty\" (%s)" % bad)
 	check(SaveGame.write(SLOT, {"version": 99, "money": 7.0}) and int(SaveGame.read(SLOT)["version"]) == SaveGame.VERSION,
 		"savegame: write() always stamps its own version, so what it writes can be read back")

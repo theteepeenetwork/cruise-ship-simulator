@@ -31,3 +31,5 @@ var show := {}           # what was on stage when they took their theatre seat
 var show_slot := -1
 
 var climb := 0.0         # seconds spent on the current flight of stairs
+var riding := false      # shut in a lift between decks
+var lift_t := 0.0

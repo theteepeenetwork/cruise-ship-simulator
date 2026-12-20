@@ -94,7 +94,7 @@ static func _money(v: float) -> String:
 static func summary(slot: int) -> String:
 	var d: Dictionary = read(slot)
 	if d.is_empty():
-		return "Empty"
+		return "Unreadable (damaged, or from a newer version)" if exists(slot) else "Empty"
 	var parts: Array = []
 	var voyage = d.get("voyage")
 	if voyage is float or voyage is int:
