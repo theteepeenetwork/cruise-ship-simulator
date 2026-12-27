@@ -8,6 +8,8 @@ extends Control
 const Provisions = preload("res://scripts/provisions.gd")
 const Ports = preload("res://scripts/ports.gd")
 
+const UITheme = preload("res://scripts/ui_theme.gd")
+
 signal purchase_requested(line: String, tier: String, units: int)
 signal closed
 
@@ -19,14 +21,14 @@ const CARD_X := [16.0, 437.0, 858.0]
 const FOOT := Rect2(16, 530, 1248, 222)
 const BAR := Rect2(16, 40, 1216, 24)       # the hold bar, inside the footer
 
-const C_GOLD := Color(1.0, 0.9, 0.5)
-const C_DIM := Color(0.75, 0.82, 0.88)
-const C_GOOD := Color(0.6, 0.95, 0.65)
-const C_BAD := Color(1.0, 0.5, 0.45)
+const C_GOLD := UITheme.BRASS
+const C_DIM := UITheme.MUTED
+const C_GOOD := UITheme.TEAL_LT
+const C_BAD := UITheme.CORAL_LT
 const LINE_COL := {
-	"food": Color(0.9, 0.62, 0.25),
-	"drink": Color(0.8, 0.35, 0.4),
-	"gifts": Color(0.9, 0.8, 0.3),
+	"food": UITheme.CORAL,
+	"drink": UITheme.SKY,
+	"gifts": UITheme.BRASS,
 }
 
 var prov = null                # the Provisions instance being shown (never modified here)
@@ -55,6 +57,7 @@ func _init() -> void:
 	position = Vector2.ZERO
 	size = SCREEN
 	mouse_filter = Control.MOUSE_FILTER_STOP     # swallow every click while open
+	theme = UITheme.build()
 	visible = false
 	_build()
 
@@ -93,7 +96,7 @@ func set_food_tier(tier: String) -> void:
 
 
 # ---------------------------------------------------------------- building
-func _label(parent: Control, pos: Vector2, sz: Vector2, font_size: int, color: Color = Color.WHITE) -> Label:
+func _label(parent: Control, pos: Vector2, sz: Vector2, font_size: int, color: Color = UITheme.CREAM) -> Label:
 	var l := Label.new()
 	l.position = pos
 	l.size = sz
@@ -130,8 +133,10 @@ func _rect(parent: Control, pos: Vector2, sz: Vector2, color: Color) -> ColorRec
 
 
 func _build() -> void:
-	_rect(self, Vector2.ZERO, SCREEN, Color(0.04, 0.09, 0.14, 0.96))
+	_rect(self, Vector2.ZERO, SCREEN, UITheme.BACKDROP)
+	UITheme.header_strip(self, 56.0)
 	lbl_title = _label(self, Vector2(16, 2), Vector2(800, 36), 22, C_GOLD)
+	UITheme.heading(lbl_title, 22)
 	lbl_sub = _label(self, Vector2(16, 36), Vector2(900, 18), 12, C_DIM)
 	lbl_funds = _label(self, Vector2(864, 8), Vector2(400, 30), 18)
 	lbl_funds.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -148,7 +153,7 @@ func _build() -> void:
 	head.text = "THE HOLD"
 	lbl_hold = _label(foot, Vector2(316, 12), Vector2(916, 20), 13)
 	lbl_hold.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_rect(foot, BAR.position, BAR.size, Color(0.08, 0.12, 0.16))
+	_rect(foot, BAR.position, BAR.size, UITheme.DEEP)
 	for line in Provisions.LINES:
 		var col: Color = LINE_COL[line]
 		bar_segs[line] = _rect(foot, BAR.position, Vector2(0, BAR.size.y), col)
@@ -158,6 +163,7 @@ func _build() -> void:
 	lbl_tip = _label(foot, Vector2(16, 164), Vector2(560, 50), 12, C_DIM)
 	btn_auto = _button(foot, "", Vector2(600, 104), Vector2(400, 56), _on_auto, 16)
 	btn_done = _button(foot, "Done", Vector2(1016, 104), Vector2(216, 56), _on_done, 18)
+	UITheme.primary(btn_done)
 	var note := _label(foot, Vector2(600, 168), Vector2(632, 46), 12, C_DIM)
 	note.text = "Auto-fill tops all three lines up to the recommendation, using the food chosen above. " \
 		+ "If the hold or the money will not stretch, every line is trimmed to fit."
@@ -172,7 +178,7 @@ func _build_card(line: String, x: float) -> void:
 	var w := CARD_W - 28.0
 	var c := {}
 	var col: Color = LINE_COL[line]
-	_rect(panel, Vector2(0, 0), Vector2(CARD_W, 5), col)
+	_rect(panel, Vector2(14, 6), Vector2(w, 4), col)
 	var title := _label(panel, Vector2(14, 9), Vector2(w, 32), 19, C_GOLD)
 	title.text = str(info["name"]).to_upper()
 	var sub := _label(panel, Vector2(14, 40), Vector2(w, 18), 12, C_DIM)
@@ -308,7 +314,7 @@ func _refresh_card(line: String, rec: int, short: int) -> void:
 	# ---- stock
 	var lbl_stock: Label = c["stock"]
 	lbl_stock.text = "In the hold: %d" % have if have > 0 else "In the hold: NOTHING"
-	lbl_stock.add_theme_color_override("font_color", Color.WHITE if have > 0 else C_BAD)
+	lbl_stock.add_theme_color_override("font_color", UITheme.CREAM if have > 0 else C_BAD)
 	var lbl_detail: Label = c["detail"]
 	if line == "food":
 		var parts := PackedStringArray()

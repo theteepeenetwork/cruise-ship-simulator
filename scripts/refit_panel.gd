@@ -5,6 +5,8 @@ extends Control
 # the money, calls refit.buy(id), pays, and then calls refresh(new_money). Done (or
 # close()) hides the panel; Done also emits closed.
 
+const UITheme = preload("res://scripts/ui_theme.gd")
+
 signal buy_requested(id: String)
 signal closed
 
@@ -18,11 +20,11 @@ const PER_COL := 5
 const FOOT := Rect2(16, 686, 1248, 70)
 const MAX_PIPS := 4
 
-const C_GOLD := Color(1.0, 0.9, 0.5)
-const C_DIM := Color(0.75, 0.82, 0.88)
-const C_FAINT := Color(0.5, 0.56, 0.62)
-const C_GOOD := Color(0.6, 0.95, 0.65)
-const C_BAD := Color(1.0, 0.5, 0.45)
+const C_GOLD := UITheme.BRASS
+const C_DIM := UITheme.MUTED
+const C_FAINT := UITheme.FAINT
+const C_GOOD := UITheme.TEAL_LT
+const C_BAD := UITheme.CORAL_LT
 
 var refit = null               # the scripts/refit.gd instance on show
 var money := 0.0
@@ -42,6 +44,7 @@ func _init() -> void:
 	position = Vector2.ZERO
 	size = SCREEN
 	mouse_filter = Control.MOUSE_FILTER_STOP     # swallow every click while open
+	theme = UITheme.build()
 	visible = false
 	_build_frame()
 
@@ -87,7 +90,7 @@ func pips(id: String) -> String:
 
 
 # ---------------------------------------------------------------- building
-func _label(parent: Control, pos: Vector2, sz: Vector2, font_size: int, color: Color = Color.WHITE) -> Label:
+func _label(parent: Control, pos: Vector2, sz: Vector2, font_size: int, color: Color = UITheme.CREAM) -> Label:
 	var l := Label.new()
 	l.position = pos
 	l.size = sz
@@ -102,12 +105,12 @@ func _label(parent: Control, pos: Vector2, sz: Vector2, font_size: int, color: C
 
 func _button(parent: Control, text: String, pos: Vector2, sz: Vector2, handler: Callable, font_size: int = 13) -> Button:
 	var b := Button.new()
+	b.clip_text = true           # before the text, so a long label cannot widen the button
 	b.text = text
 	b.position = pos
 	b.size = sz
 	b.add_theme_font_size_override("font_size", font_size)
 	b.focus_mode = Control.FOCUS_NONE
-	b.clip_text = true
 	b.pressed.connect(handler)
 	parent.add_child(b)
 	return b
@@ -133,13 +136,15 @@ func _box(bg: Color, border: Color, width: int = 1, radius: int = 3) -> StyleBox
 
 
 func _build_frame() -> void:
-	sb["row"] = _box(Color(0.09, 0.14, 0.2), Color(0.25, 0.32, 0.4))
-	sb["row_max"] = _box(Color(0.1, 0.17, 0.14), Color(0.3, 0.5, 0.36))
-	sb["pip_on"] = _box(C_GOLD, Color(0.6, 0.5, 0.2), 1, 7)
-	sb["pip_off"] = _box(Color(0.05, 0.08, 0.11), Color(0.45, 0.52, 0.6), 1, 7)
+	sb["row"] = UITheme.row()
+	sb["row_max"] = UITheme.row("done")
+	sb["pip_on"] = UITheme.box(UITheme.BRASS, UITheme.CREAM, 1, 7)
+	sb["pip_off"] = UITheme.box(UITheme.DEEP, UITheme.BTN_EDGE, 1, 7)
 
-	_rect(self, Vector2.ZERO, SCREEN, Color(0.04, 0.09, 0.14, 0.96))
+	_rect(self, Vector2.ZERO, SCREEN, UITheme.BACKDROP)
+	UITheme.header_strip(self, 56.0)
 	lbl_title = _label(self, Vector2(16, 2), Vector2(500, 36), 22, C_GOLD)
+	UITheme.heading(lbl_title, 22)
 	lbl_title.text = "Dry Dock"
 	lbl_sub = _label(self, Vector2(16, 36), Vector2(760, 18), 12, C_DIM)
 	lbl_sub.text = "Permanent improvements, fitted while the passengers are safely ashore. No refunds: the welders have gone home."
@@ -155,6 +160,7 @@ func _build_frame() -> void:
 	lbl_summary = _label(p, Vector2(16, 10), Vector2(1000, 24), 15)
 	lbl_hint = _label(p, Vector2(16, 38), Vector2(1000, 18), 12, C_DIM)
 	btn_done = _button(p, "Done", Vector2(1030, 10), Vector2(202, 50), _on_done, 18)
+	UITheme.primary(btn_done)
 
 
 # One row per upgrade, five to a column. Rebuilt on open() so the panel follows whatever
@@ -262,7 +268,7 @@ func _refresh_row(id: String) -> void:
 	next_lbl.add_theme_color_override("font_color", C_FAINT if maxed else C_GOOD)
 	var cost_lbl: Label = r["cost"]
 	cost_lbl.text = "-" if maxed else _money(refit.next_cost(id))
-	cost_lbl.add_theme_color_override("font_color", C_FAINT if maxed else (Color.WHITE if why == "" else C_BAD))
+	cost_lbl.add_theme_color_override("font_color", C_FAINT if maxed else (UITheme.CREAM if why == "" else C_BAD))
 	var buy_btn: Button = r["buy"]
 	buy_btn.disabled = why != ""
 	buy_btn.text = "Fitted" if maxed else "Buy"

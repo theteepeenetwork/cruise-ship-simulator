@@ -6,6 +6,8 @@ extends Control
 
 const Events = preload("res://scripts/events.gd")
 
+const UITheme = preload("res://scripts/ui_theme.gd")
+
 signal choice_made(event_id: String, choice_index: int)
 signal dismissed
 
@@ -13,10 +15,10 @@ const SCREEN := Vector2(1280, 764)
 const CARD_W := 720.0
 const TEXT_W := CARD_W - 48.0
 
-const C_GOLD := Color(1.0, 0.9, 0.5)
-const C_DIM := Color(0.75, 0.82, 0.88)
-const C_GOOD := Color(0.7, 0.95, 0.75)
-const C_BAD := Color(1.0, 0.55, 0.5)
+const C_GOLD := UITheme.BRASS
+const C_DIM := UITheme.MUTED
+const C_GOOD := UITheme.TEAL_LT
+const C_BAD := UITheme.CORAL_LT
 
 var event_id := ""
 var chosen := -1
@@ -37,6 +39,7 @@ func _init() -> void:
 	position = Vector2.ZERO
 	size = SCREEN
 	mouse_filter = Control.MOUSE_FILTER_STOP      # swallow every click while open
+	theme = UITheme.build()
 	visible = false
 	_build()
 
@@ -135,7 +138,7 @@ func _label(parent: Control, font_size: int, color: Color) -> Label:
 
 func _build() -> void:
 	var dim := ColorRect.new()
-	dim.color = Color(0.02, 0.05, 0.10, 0.72)
+	dim.color = Color(UITheme.INK, 0.72)
 	dim.position = Vector2.ZERO
 	dim.size = SCREEN
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE     # this Control itself stops the clicks
@@ -149,11 +152,8 @@ func _build() -> void:
 
 	card = PanelContainer.new()
 	card.custom_minimum_size = Vector2(CARD_W, 0)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.11, 0.16, 0.24)
-	sb.border_color = C_GOLD
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(8)
+	var sb := UITheme.panel_box()
+	sb.shadow_size = 14
 	sb.content_margin_left = 24
 	sb.content_margin_right = 24
 	sb.content_margin_top = 18
@@ -165,10 +165,16 @@ func _build() -> void:
 	col.add_theme_constant_override("separation", 8)
 	card.add_child(col)
 
-	lbl_kicker = _label(col, 12, C_DIM)
+	# The kicker is a little coral tag, like the slip on a telegram.
+	lbl_kicker = _label(col, 12, UITheme.INK)
+	lbl_kicker.custom_minimum_size = Vector2.ZERO
+	lbl_kicker.autowrap_mode = TextServer.AUTOWRAP_OFF
+	lbl_kicker.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	lbl_kicker.add_theme_stylebox_override("normal", UITheme.box(UITheme.CORAL, UITheme.INK, 0, 4, 8.0, 2.0))
 	lbl_title = _label(col, 28, C_GOLD)
+	UITheme.heading(lbl_title, 28)
 	col.add_child(HSeparator.new())
-	lbl_text = _label(col, 15, Color.WHITE)
+	lbl_text = _label(col, 15, UITheme.CREAM)
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 4)
 	col.add_child(gap)
@@ -182,7 +188,13 @@ func _build() -> void:
 	box_result.visible = false
 	col.add_child(box_result)
 	lbl_chosen = _label(box_result, 13, C_DIM)
-	lbl_result = _label(box_result, 15, C_GOOD)
+	# What happened arrives on a slip of paper.
+	var slip := PanelContainer.new()
+	slip.add_theme_stylebox_override("panel", UITheme.paper())
+	slip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box_result.add_child(slip)
+	lbl_result = _label(slip, 15, UITheme.INK)
+	lbl_result.custom_minimum_size = Vector2(TEXT_W - 32.0, 0)
 	btn_continue = Button.new()
 	btn_continue.text = "Continue"
 	btn_continue.custom_minimum_size = Vector2(200, 38)
@@ -190,4 +202,5 @@ func _build() -> void:
 	btn_continue.add_theme_font_size_override("font_size", 16)
 	btn_continue.focus_mode = Control.FOCUS_NONE
 	btn_continue.pressed.connect(_on_continue)
+	UITheme.primary(btn_continue)
 	box_result.add_child(btn_continue)

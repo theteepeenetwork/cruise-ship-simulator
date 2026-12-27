@@ -9,6 +9,8 @@ extends Control
 const Excursions = preload("res://scripts/excursions.gd")
 const Ports = preload("res://scripts/ports.gd")
 
+const UITheme = preload("res://scripts/ui_theme.gd")
+
 signal changed
 signal closed
 
@@ -36,11 +38,11 @@ const X_COST := 990.0
 const X_RISK := 1076.0
 const X_SEATS := 1158.0
 
-const C_GOLD := Color(1.0, 0.9, 0.5)
-const C_DIM := Color(0.75, 0.82, 0.88)
-const C_FAINT := Color(0.5, 0.56, 0.62)
-const C_GOOD := Color(0.6, 0.95, 0.65)
-const C_BAD := Color(1.0, 0.5, 0.45)
+const C_GOLD := UITheme.BRASS
+const C_DIM := UITheme.MUTED
+const C_FAINT := UITheme.FAINT
+const C_GOOD := UITheme.TEAL_LT
+const C_BAD := UITheme.CORAL_LT
 
 var exc = null                 # the Excursions instance being edited
 var stops: Array = []          # the itinerary as given (port ids, repeats allowed)
@@ -63,6 +65,7 @@ func _init() -> void:
 	position = Vector2.ZERO
 	size = SCREEN
 	mouse_filter = Control.MOUSE_FILTER_STOP     # swallow every click while open
+	theme = UITheme.build()
 	visible = false
 	_build()
 
@@ -128,7 +131,7 @@ func refresh() -> void:
 	else:
 		lbl_total.text = "Whole cruise: about %d tickets and %s margin, if roughly %d of your %d passengers fancy a trip at each port." % [
 			total_sales, _money(total_margin), takers(), pax]
-	lbl_total.add_theme_color_override("font_color", C_BAD if total_margin < 0.0 else Color.WHITE)
+	lbl_total.add_theme_color_override("font_color", C_BAD if total_margin < 0.0 else UITheme.CREAM)
 
 
 # How many passengers the forecast assumes want an excursion at each port.
@@ -137,7 +140,7 @@ func takers() -> int:
 
 
 # ---------------------------------------------------------------- building
-func _label(parent: Control, pos: Vector2, sz: Vector2, font_size: int, color: Color = Color.WHITE) -> Label:
+func _label(parent: Control, pos: Vector2, sz: Vector2, font_size: int, color: Color = UITheme.CREAM) -> Label:
 	var l := Label.new()
 	l.position = pos
 	l.size = sz
@@ -152,13 +155,13 @@ func _label(parent: Control, pos: Vector2, sz: Vector2, font_size: int, color: C
 
 func _button(parent: Control, text: String, pos: Vector2, sz: Vector2, handler: Callable, font_size: int = 13) -> Button:
 	var b := Button.new()
+	b.clip_text = true           # before the text, so a long label cannot widen the button
 	b.text = text
 	b.add_theme_stylebox_override("normal", sb["opt"])     # before sizing: the default style is taller
 	b.position = pos
 	b.size = sz
 	b.add_theme_font_size_override("font_size", font_size)
 	b.focus_mode = Control.FOCUS_NONE
-	b.clip_text = true
 	b.pressed.connect(handler)
 	parent.add_child(b)
 	return b
@@ -195,15 +198,17 @@ func _style(b: Button, normal: StyleBox, hovered: StyleBox, font: Color) -> void
 
 
 func _build() -> void:
-	sb["opt"] = _box(Color(0.09, 0.13, 0.18), Color(0.25, 0.32, 0.4))
-	sb["opt_hover"] = _box(Color(0.14, 0.2, 0.27), Color(0.45, 0.55, 0.65))
-	sb["sel"] = _box(Color(0.32, 0.27, 0.08), C_GOLD, 2)
-	sb["on"] = _box(Color(0.1, 0.27, 0.14), C_GOOD, 2)
-	sb["no"] = _box(Color(0.27, 0.11, 0.1), C_BAD, 1)
-	sb["off"] = _box(Color(0.08, 0.1, 0.13), Color(0.16, 0.2, 0.25))
+	sb["opt"] = UITheme.chip()
+	sb["opt_hover"] = UITheme.chip("hover")
+	sb["sel"] = UITheme.chip("on")
+	sb["on"] = UITheme.box(Color("143d44"), C_GOOD, 2, 6)
+	sb["no"] = UITheme.box(Color("4a2228"), C_BAD, 1, 6)
+	sb["off"] = UITheme.chip("off")
 
-	_rect(self, Vector2.ZERO, SCREEN, Color(0.04, 0.07, 0.11, 0.97))
+	_rect(self, Vector2.ZERO, SCREEN, UITheme.BACKDROP)
+	UITheme.header_strip(self, 76.0)
 	lbl_title = _label(self, Vector2(20, 10), Vector2(700, 36), 26, C_GOLD)
+	UITheme.heading(lbl_title, 26)
 	lbl_title.text = "Shore Excursions"
 	var sub := _label(self, Vector2(22, 44), Vector2(560, 24), 14, C_DIM)
 	sub.text = "Decide what the clipboard man sells, what he charges, and what he drives."
@@ -225,7 +230,7 @@ func _build() -> void:
 		var col: Array = h
 		var x: float = col[0]
 		var w: float = col[1]
-		var l := _label(self, Vector2(hx + x, HEAD_Y), Vector2(w, 22), 13, C_FAINT)
+		var l := _label(self, Vector2(hx + x, HEAD_Y), Vector2(w, 22), 12, C_GOLD)
 		l.text = str(col[2])
 		if x >= X_PRICE:
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -249,9 +254,9 @@ func _build() -> void:
 	lbl_total.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	btn_reset = _button(foot, "All standard", Vector2(934, 14), Vector2(140, 38), _on_reset, 14)
 	btn_reset.tooltip_text = "Everything on sale, standard price, standard coach. Keith approves."
-	_style(btn_reset, sb["opt"], sb["opt_hover"], Color.WHITE)
+	_style(btn_reset, sb["opt"], sb["opt_hover"], UITheme.CREAM)
 	btn_close = _button(foot, "Done", Vector2(1088, 14), Vector2(144, 38), _on_close, 16)
-	_style(btn_close, sb["sel"], sb["sel"], C_GOLD)
+	UITheme.primary(btn_close)
 
 
 # One block per different port on the itinerary, in the order first visited.
@@ -360,7 +365,7 @@ func _refresh_row(row: Dictionary, ex: Dictionary) -> void:
 	var level: int = ex["level"]
 	var coach: String = ex["coach"]
 	var nl: Label = row["lbl_name"]
-	nl.add_theme_color_override("font_color", Color.WHITE if on else C_FAINT)
+	nl.add_theme_color_override("font_color", UITheme.CREAM if on else C_FAINT)
 	var ob: Button = row["offer"]
 	ob.text = "On sale" if on else "Not sold"
 	if on:
@@ -374,17 +379,17 @@ func _refresh_row(row: Dictionary, ex: Dictionary) -> void:
 		var mult: float = Excursions.PRICE_MULT[i]
 		b.tooltip_text = "%s: %s a head." % [str(Excursions.LEVEL_NAMES[i]), _per_head(maxf(1.0, roundf(float(ex["base_price"]) * mult)))]
 		if i == level:
-			_style(b, sb["sel"], sb["sel"], C_GOLD)
+			_style(b, sb["sel"], sb["sel"], UITheme.INK)
 		else:
-			_style(b, sb["opt"], sb["opt_hover"], C_DIM)
+			_style(b, sb["opt"], sb["opt_hover"], UITheme.CREAM)
 	var coaches: Array = row["coaches"]
 	for i in 3:
 		var b: Button = coaches[i]
 		b.disabled = not on
 		if str(Excursions.COACH_IDS[i]) == coach:
-			_style(b, sb["sel"], sb["sel"], C_GOLD)
+			_style(b, sb["sel"], sb["sel"], UITheme.INK)
 		else:
-			_style(b, sb["opt"], sb["opt_hover"], C_DIM)
+			_style(b, sb["opt"], sb["opt_hover"], UITheme.CREAM)
 	var risk: float = ex["risk"]
 	var pl: Label = row["price"]
 	var cl: Label = row["cost"]

@@ -10,6 +10,8 @@ extends Control
 const Entertainment = preload("res://scripts/entertainment.gd")
 const Ports = preload("res://scripts/ports.gd")
 
+const UITheme = preload("res://scripts/ui_theme.gd")
+
 signal booking_changed
 signal sign_requested(act_id: String, cost: float)
 signal closed
@@ -30,11 +32,11 @@ const CELL_X := [154.0, 394.0]
 const AUTO_SHARE := 0.5        # auto-book will commit at most this share of the funds
 const TOOL_CLEAR := "#clear"
 
-const C_GOLD := Color(1.0, 0.9, 0.5)
-const C_DIM := Color(0.75, 0.82, 0.88)
-const C_FAINT := Color(0.5, 0.56, 0.62)
-const C_GOOD := Color(0.6, 0.95, 0.65)
-const C_BAD := Color(1.0, 0.5, 0.45)
+const C_GOLD := UITheme.BRASS
+const C_DIM := UITheme.MUTED
+const C_FAINT := UITheme.FAINT
+const C_GOOD := UITheme.TEAL_LT
+const C_BAD := UITheme.CORAL_LT
 const TASTE_COL := {
 	"nostalgia": Color(0.8, 0.66, 0.95), "family": Color(0.5, 0.85, 0.55), "party": Color(1.0, 0.55, 0.65),
 	"glamour": Color(1.0, 0.85, 0.4), "culture": Color(0.5, 0.75, 1.0), "bargain": Color(0.76, 0.76, 0.7),
@@ -75,6 +77,7 @@ func _init() -> void:
 	position = Vector2.ZERO
 	size = SCREEN
 	mouse_filter = Control.MOUSE_FILTER_STOP     # swallow every click while open
+	theme = UITheme.build()
 	visible = false
 	_build()
 
@@ -133,7 +136,7 @@ func select_act(act_id: String) -> void:
 
 
 # ---------------------------------------------------------------- building
-func _label(parent: Control, pos: Vector2, sz: Vector2, font_size: int, color: Color = Color.WHITE) -> Label:
+func _label(parent: Control, pos: Vector2, sz: Vector2, font_size: int, color: Color = UITheme.CREAM) -> Label:
 	var l := Label.new()
 	l.position = pos
 	l.size = sz
@@ -148,12 +151,12 @@ func _label(parent: Control, pos: Vector2, sz: Vector2, font_size: int, color: C
 
 func _button(parent: Control, text: String, pos: Vector2, sz: Vector2, handler: Callable, font_size: int = 13) -> Button:
 	var b := Button.new()
+	b.clip_text = true           # before the text, so a long label cannot widen the button
 	b.text = text
 	b.position = pos
 	b.size = sz
 	b.add_theme_font_size_override("font_size", font_size)
 	b.focus_mode = Control.FOCUS_NONE
-	b.clip_text = true
 	b.pressed.connect(handler)
 	parent.add_child(b)
 	return b
@@ -194,17 +197,19 @@ func _style(b: Button, normal: StyleBox, hovered: StyleBox) -> void:
 
 
 func _build() -> void:
-	sb["row"] = _box(Color(1, 1, 1, 0.03), Color(1, 1, 1, 0.0))
-	sb["row_hover"] = _box(Color(1, 1, 1, 0.10), Color(1, 1, 1, 0.25))
-	sb["row_sel"] = _box(Color(0.32, 0.27, 0.08), C_GOLD, 2)
-	sb["empty"] = _box(Color(0.09, 0.13, 0.18), Color(0.25, 0.32, 0.4))
-	sb["empty_hover"] = _box(Color(0.15, 0.21, 0.28), Color(0.5, 0.6, 0.7))
-	sb["booked"] = _box(Color(0.3, 0.15, 0.32), Color(0.65, 0.42, 0.7))
-	sb["booked_hover"] = _box(Color(0.4, 0.21, 0.43), Color(0.85, 0.6, 0.9))
-	sb["past"] = _box(Color(0.07, 0.08, 0.1), Color(0.15, 0.17, 0.2))
+	sb["row"] = UITheme.box(Color(1, 1, 1, 0.03), Color(1, 1, 1, 0.0), 1, 5)
+	sb["row_hover"] = UITheme.box(Color(1, 1, 1, 0.10), Color(UITheme.BRASS, 0.6), 1, 5)
+	sb["row_sel"] = UITheme.row("now")
+	sb["empty"] = UITheme.row("well")
+	sb["empty_hover"] = UITheme.box(UITheme.BTN, UITheme.BRASS, 1, 5)
+	sb["booked"] = UITheme.box(Color("5b2b3c"), Color("c9647a"), 1, 5)
+	sb["booked_hover"] = UITheme.box(Color("75384c"), Color("ff9db0"), 1, 5)
+	sb["past"] = UITheme.row("dim")
 
-	_rect(self, Vector2.ZERO, SCREEN, Color(0.04, 0.09, 0.14, 0.96))
+	_rect(self, Vector2.ZERO, SCREEN, UITheme.BACKDROP)
+	UITheme.header_strip(self, 56.0)
 	lbl_title = _label(self, Vector2(16, 2), Vector2(800, 36), 22, C_GOLD)
+	UITheme.heading(lbl_title, 22)
 	lbl_sub = _label(self, Vector2(16, 36), Vector2(960, 18), 12, C_DIM)
 	lbl_funds = _label(self, Vector2(864, 8), Vector2(400, 30), 18)
 	lbl_funds.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -315,6 +320,7 @@ func _build_foot() -> void:
 	btn_auto = _button(p, "", Vector2(560, 10), Vector2(300, 50), _on_auto, 14)
 	btn_clear_all = _button(p, "Clear all", Vector2(870, 10), Vector2(130, 50), _on_clear_all, 14)
 	btn_done = _button(p, "Done", Vector2(1010, 10), Vector2(222, 50), _on_done, 18)
+	UITheme.primary(btn_done)
 
 
 # ---------------------------------------------------------------- helpers
@@ -430,7 +436,7 @@ func _refresh() -> void:
 				count += 1
 				gain += float(ent.expected(d, s, mix)["net"])
 	lbl_total.text = "Fees booked: %s for %d %s" % [_money(fees), count, "show" if count == 1 else "shows"]
-	lbl_total.add_theme_color_override("font_color", C_BAD if fees > money else Color.WHITE)
+	lbl_total.add_theme_color_override("font_color", C_BAD if fees > money else UITheme.CREAM)
 	if count == 0:
 		lbl_pay.text = "Nothing booked: the house band plays all cruise. Cheap. You get what you pay for."
 	else:
@@ -456,7 +462,7 @@ func _refresh_row(act: Dictionary) -> void:
 	var b: Button = r["btn"]
 	var sel: bool = tool == id
 	_style(b, sb["row_sel"] if sel else sb["row"], sb["row_sel"] if sel else sb["row_hover"])
-	var main_col: Color = C_FAINT if lock != "" else (C_GOLD if sel else Color.WHITE)
+	var main_col: Color = C_FAINT if lock != "" else (C_GOLD if sel else UITheme.CREAM)
 	var l_name: Label = r["name"]
 	l_name.text = act["name"]
 	l_name.add_theme_color_override("font_color", main_col)
@@ -468,7 +474,7 @@ func _refresh_row(act: Dictionary) -> void:
 	l_joy.text = "+%.1f" % float(act["joy"])
 	for k in ["fee", "ticket", "joy"]:
 		var num: Label = r[k]
-		num.add_theme_color_override("font_color", C_FAINT if lock != "" else Color.WHITE)
+		num.add_theme_color_override("font_color", C_FAINT if lock != "" else UITheme.CREAM)
 	var l_best: Label = r["best"]
 	var sign: Button = r["sign"]
 	sign.visible = lock == "sign"
@@ -560,7 +566,7 @@ func _refresh_cell(day: int, slot: int, c: Dictionary) -> void:
 		return
 	_style(b, sb["past"] if past else sb["booked"], sb["past"] if past else sb["booked_hover"])
 	l1.text = act["name"]
-	l1.add_theme_color_override("font_color", C_FAINT if past else Color.WHITE)
+	l1.add_theme_color_override("font_color", C_FAINT if past else UITheme.CREAM)
 	var reps: int = ent.repeats_before(day, slot)
 	var text := "%s fee, ~%d seats, %s" % [_money(float(act["fee"])), int(round(float(f["good_visits"]))), _signed_money(float(f["net"]))]
 	if reps > 0:

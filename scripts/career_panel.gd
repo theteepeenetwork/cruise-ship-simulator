@@ -4,6 +4,8 @@ extends Control
 # anchors and progress. Built in code. Read-only: the panel changes nothing, and Done (or
 # close()) hides it; Done also emits closed.
 
+const UITheme = preload("res://scripts/ui_theme.gd")
+
 signal closed
 
 const SCREEN := Vector2(1280, 764)
@@ -18,10 +20,10 @@ const ROW_PITCH := 63.0
 const BAR := Rect2(904, 36, 360, 12)
 const FOOT := Rect2(16, 686, 1248, 70)
 
-const C_GOLD := Color(1.0, 0.9, 0.5)
-const C_DIM := Color(0.75, 0.82, 0.88)
-const C_FAINT := Color(0.5, 0.56, 0.62)
-const C_GOOD := Color(0.6, 0.95, 0.65)
+const C_GOLD := UITheme.BRASS
+const C_DIM := UITheme.MUTED
+const C_FAINT := UITheme.FAINT
+const C_GOOD := UITheme.TEAL_LT
 
 var career = null              # the scripts/career.gd instance on show
 var stats := {}
@@ -45,6 +47,7 @@ func _init() -> void:
 	position = Vector2.ZERO
 	size = SCREEN
 	mouse_filter = Control.MOUSE_FILTER_STOP     # swallow every click while open
+	theme = UITheme.build()
 	visible = false
 	_build_frame()
 
@@ -70,7 +73,7 @@ func close() -> void:
 
 
 # ---------------------------------------------------------------- building
-func _label(parent: Control, pos: Vector2, sz: Vector2, font_size: int, color: Color = Color.WHITE) -> Label:
+func _label(parent: Control, pos: Vector2, sz: Vector2, font_size: int, color: Color = UITheme.CREAM) -> Label:
 	var l := Label.new()
 	l.position = pos
 	l.size = sz
@@ -85,12 +88,12 @@ func _label(parent: Control, pos: Vector2, sz: Vector2, font_size: int, color: C
 
 func _button(parent: Control, text: String, pos: Vector2, sz: Vector2, handler: Callable, font_size: int = 13) -> Button:
 	var b := Button.new()
+	b.clip_text = true           # before the text, so a long label cannot widen the button
 	b.text = text
 	b.position = pos
 	b.size = sz
 	b.add_theme_font_size_override("font_size", font_size)
 	b.focus_mode = Control.FOCUS_NONE
-	b.clip_text = true
 	b.pressed.connect(handler)
 	parent.add_child(b)
 	return b
@@ -116,15 +119,17 @@ func _box(bg: Color, border: Color, width: int = 1, radius: int = 3) -> StyleBox
 
 
 func _build_frame() -> void:
-	sb["row"] = _box(Color(0.09, 0.14, 0.2), Color(0.25, 0.32, 0.4))
-	sb["row_done"] = _box(Color(0.1, 0.17, 0.14), Color(0.3, 0.5, 0.36))
-	sb["rank"] = _box(Color(0.06, 0.1, 0.15), Color(0.2, 0.26, 0.33))
-	sb["rank_held"] = _box(Color(0.1, 0.17, 0.14), Color(0.3, 0.5, 0.36))
-	sb["rank_now"] = _box(Color(0.2, 0.17, 0.07), C_GOLD, 2)
-	sb["bar"] = _box(Color(0.05, 0.08, 0.11), Color(0.45, 0.52, 0.6), 1, 2)
+	sb["row"] = UITheme.row()
+	sb["row_done"] = UITheme.row("done")
+	sb["rank"] = UITheme.row("well")
+	sb["rank_held"] = UITheme.row("done")
+	sb["rank_now"] = UITheme.row("now")
+	sb["bar"] = UITheme.row("well")
 
-	_rect(self, Vector2.ZERO, SCREEN, Color(0.04, 0.09, 0.14, 0.96))
+	_rect(self, Vector2.ZERO, SCREEN, UITheme.BACKDROP)
+	UITheme.header_strip(self, 56.0)
 	lbl_title = _label(self, Vector2(16, 2), Vector2(700, 36), 22, C_GOLD)
+	UITheme.heading(lbl_title, 22)
 	lbl_title.text = "Career"
 	lbl_sub = _label(self, Vector2(16, 36), Vector2(760, 18), 12, C_DIM)
 	lbl_sub.text = "Head office sets the goals and pays the bonuses. Anchors earn rank. Rank earns a bigger hat."
@@ -145,6 +150,7 @@ func _build_frame() -> void:
 	lbl_summary = _label(p, Vector2(16, 10), Vector2(1000, 24), 15)
 	lbl_hint = _label(p, Vector2(16, 38), Vector2(1000, 18), 12, C_DIM)
 	btn_done = _button(p, "Done", Vector2(1030, 10), Vector2(202, 50), _on_done, 18)
+	UITheme.primary(btn_done)
 
 	canvas = Control.new()
 	canvas.position = Vector2.ZERO
@@ -273,7 +279,7 @@ func _refresh() -> void:
 		reward.add_theme_color_override("font_color", C_FAINT if is_done else C_GOOD)
 		var prog: Label = r["progress"]
 		prog.text = str(g["progress"])
-		prog.add_theme_color_override("font_color", C_GOOD if is_done else Color.WHITE)
+		prog.add_theme_color_override("font_color", C_GOOD if is_done else UITheme.CREAM)
 		marks.append({"kind": "tick", "pos": p.position + Vector2(8, 6), "on": is_done})
 		marks.append({"kind": "anchor", "pos": p.position + Vector2(ROW_W - 14.0, 32.0), "count": int(g["anchors"]), "color": C_FAINT if is_done else C_GOLD})
 
@@ -295,10 +301,10 @@ func _draw_marks() -> void:
 		if m["kind"] == "tick":
 			var on: bool = m["on"]
 			var box := Rect2(pos, Vector2(16, 16))
-			canvas.draw_rect(box, Color(0.25, 0.6, 0.35) if on else Color(0.05, 0.08, 0.11))
-			canvas.draw_rect(box, C_GOOD if on else Color(0.45, 0.52, 0.6), false, 1.0)
+			canvas.draw_rect(box, UITheme.TEAL if on else UITheme.DEEP)
+			canvas.draw_rect(box, C_GOOD if on else UITheme.BTN_EDGE, false, 1.0)
 			if on:
-				canvas.draw_polyline(PackedVector2Array([pos + Vector2(3.5, 8.5), pos + Vector2(6.5, 11.5), pos + Vector2(12.5, 4.5)]), Color.WHITE, 2.0)
+				canvas.draw_polyline(PackedVector2Array([pos + Vector2(3.5, 8.5), pos + Vector2(6.5, 11.5), pos + Vector2(12.5, 4.5)]), UITheme.CREAM, 2.0)
 		else:
 			var color: Color = m["color"]
 			var count: int = m["count"]

@@ -7,6 +7,8 @@ extends Control
 
 const Prices = preload("res://scripts/prices.gd")
 
+const UITheme = preload("res://scripts/ui_theme.gd")
+
 signal changed
 signal closed
 
@@ -21,11 +23,11 @@ const BTN_PITCH := 128.0
 const INFO_X := 816.0          # price / effect column
 const LAST_X := 1012.0          # last cruise column
 
-const C_GOLD := Color(1.0, 0.9, 0.5)
-const C_DIM := Color(0.75, 0.82, 0.88)
-const C_FAINT := Color(0.5, 0.56, 0.62)
-const C_GOOD := Color(0.6, 0.95, 0.65)
-const C_BAD := Color(1.0, 0.5, 0.45)
+const C_GOLD := UITheme.BRASS
+const C_DIM := UITheme.MUTED
+const C_FAINT := UITheme.FAINT
+const C_GOOD := UITheme.TEAL_LT
+const C_BAD := UITheme.CORAL_LT
 
 var prices = null              # the Prices instance being edited
 var info := {}                 # category -> {"base", "have", "last_sales", "last_balks"}
@@ -42,6 +44,7 @@ func _init() -> void:
 	position = Vector2.ZERO
 	size = SCREEN
 	mouse_filter = Control.MOUSE_FILTER_STOP     # swallow every click while open
+	theme = UITheme.build()
 	visible = false
 	_build()
 
@@ -108,7 +111,7 @@ func _info(cat: String) -> Dictionary:
 	return {}
 
 
-func _label(parent: Control, pos: Vector2, sz: Vector2, font_size: int, color: Color = Color.WHITE) -> Label:
+func _label(parent: Control, pos: Vector2, sz: Vector2, font_size: int, color: Color = UITheme.CREAM) -> Label:
 	var l := Label.new()
 	l.position = pos
 	l.size = sz
@@ -162,14 +165,16 @@ func _style(b: Button, normal: StyleBox, hovered: StyleBox) -> void:
 
 # ---------------------------------------------------------------- building
 func _build() -> void:
-	sb["lvl"] = _box(Color(0.09, 0.13, 0.18), Color(0.25, 0.32, 0.4))
-	sb["lvl_hover"] = _box(Color(0.15, 0.21, 0.28), Color(0.5, 0.6, 0.7))
-	sb["lvl_sel"] = _box(Color(0.32, 0.27, 0.08), C_GOLD, 2)
-	sb["row"] = _box(Color(1, 1, 1, 0.04), Color(1, 1, 1, 0.08))
-	sb["row_none"] = _box(Color(0, 0, 0, 0.18), Color(1, 1, 1, 0.04))
+	sb["lvl"] = UITheme.chip()
+	sb["lvl_hover"] = UITheme.chip("hover")
+	sb["lvl_sel"] = UITheme.chip("on")
+	sb["row"] = UITheme.row()
+	sb["row_none"] = UITheme.row("dim")
 
-	_rect(self, Vector2.ZERO, SCREEN, Color(0.04, 0.09, 0.14, 0.96))
+	_rect(self, Vector2.ZERO, SCREEN, UITheme.BACKDROP)
+	UITheme.header_strip(self, 56.0)
 	lbl_title = _label(self, Vector2(16, 2), Vector2(800, 36), 22, C_GOLD)
+	UITheme.heading(lbl_title, 22)
 	lbl_title.text = "The Price List"
 	lbl_sub = _label(self, Vector2(16, 36), Vector2(1100, 18), 12, C_DIM)
 	lbl_sub.text = "Dearer prices earn more per sale, but annoy the passengers and send some of them away empty-handed."
@@ -180,7 +185,7 @@ func _build() -> void:
 	add_child(p)
 	var heads := [["WHAT", 14.0], ["HOW MUCH", BTN_X], ["PRICE AND EFFECT", INFO_X], ["LAST CRUISE", LAST_X]]
 	for h in heads:
-		var hl := _label(p, Vector2(float(h[1]), 8), Vector2(260, 16), 11, C_GOLD)
+		var hl := _label(p, Vector2(float(h[1]), 9), Vector2(260, 16), 11, C_GOLD)
 		hl.text = str(h[0])
 
 	var y := ROW_Y
@@ -215,6 +220,7 @@ func _build() -> void:
 	lbl_foot.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lbl_foot.text = "Penny pinchers mind a steep price more (and love a giveaway more) than high rollers do. The fare is charged at boarding: a dear ticket means fewer bookings, and guests who arrive expecting the earth."
 	btn_close = _button(self, "Close", Vector2(1104, 698), Vector2(160, 44), _on_close, 16)
+	UITheme.primary(btn_close)
 
 
 # ---------------------------------------------------------------- refreshing
@@ -238,8 +244,9 @@ func _refresh_row(cat: String) -> void:
 		var b: Button = btns[n]
 		var on: bool = n == lvl
 		_style(b, sb["lvl_sel"] if on else sb["lvl"], sb["lvl_sel"] if on else sb["lvl_hover"])
-		b.add_theme_color_override("font_color", C_GOLD if on else C_DIM)
-		b.add_theme_color_override("font_hover_color", C_GOLD if on else Color.WHITE)
+		b.add_theme_color_override("font_color", UITheme.INK if on else UITheme.CREAM)
+		b.add_theme_color_override("font_hover_color", UITheme.INK if on else Color.WHITE)
+		b.add_theme_color_override("font_pressed_color", UITheme.INK if on else Color.WHITE)
 		b.modulate = faded
 
 	var desc: Label = r["desc"]
@@ -252,7 +259,7 @@ func _refresh_row(cat: String) -> void:
 		price.text = "%s -> %s" % [money_text(base), money_text(base * m)]
 	else:
 		price.text = "x%.2f" % m
-	price.add_theme_color_override("font_color", _tone(float(lvl - Prices.DEFAULT_LEVEL), Color.WHITE))
+	price.add_theme_color_override("font_color", _tone(float(lvl - Prices.DEFAULT_LEVEL), UITheme.CREAM))
 	price.modulate = faded
 
 	var effect: Label = r["effect"]
@@ -292,7 +299,7 @@ func _refresh_row(cat: String) -> void:
 		takings.add_theme_color_override("font_color", C_FAINT)
 		walked.text = ""
 		return
-	takings.add_theme_color_override("font_color", Color.WHITE)
+	takings.add_theme_color_override("font_color", UITheme.CREAM)
 
 
 # Green below Fair (good for the passengers), red above, `neutral` at Fair.
