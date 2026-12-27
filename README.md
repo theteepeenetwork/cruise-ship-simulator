@@ -1,6 +1,6 @@
 # Cruise Shipulator
 
-A cheeky cruise ship management sim in the spirit of Theme Hospital and RollerCoaster Tycoon, built in Godot 4 with placeholder graphics while the gameplay is balanced.
+A cheeky cruise ship management sim in the spirit of Theme Hospital and RollerCoaster Tycoon, built in Godot 4. All of its art and sound is made by the game's own code, so there are no asset files (see CREDITS.md).
 
 Build the decks, hire the crew, plan the route, stock the hold, book the acts, set the prices and keep the queues moving.
 
@@ -10,6 +10,10 @@ You need the free [Godot 4](https://godotengine.org/download) editor (made with 
 
 - **Windows:** double-click `play.bat` (expects Godot installed with `winget install GodotEngine.GodotEngine`), or open `project.godot` in Godot and press Play.
 - **Mac:** put Godot.app in Applications and double-click `play.command`, or open `project.godot` in Godot and press Play. The Mac launcher is untested.
+
+## Your first voyage
+
+A new game starts with a short tour that points at each thing to click, from the first Check-in desk to reading the first cruise report. It can be skipped, does not appear when you load a save, and can be replayed from Menu. Volume and mute are in Menu too, and are remembered.
 
 ## What is in it
 
@@ -29,4 +33,16 @@ Each suite runs headless from the project folder:
 
     godot --headless --path . -s tests/test_career.gd
 
-`godot --headless --path . -- --autotest` plays three cruises at speed and prints the reports.
+`godot --headless --path . -- --autotest` plays three cruises at speed and prints the reports. Add `--seed=7` and the output is the same every time; `tests/seed_check.sh` compares three ships against the saved output in `tests/baseline/`, which is how a change that should not touch the rules is checked.
+
+`godot --path . -- --playtest --silent` opens a real window and plays a new game to its first cruise report with real mouse clicks, following only the tour's prompts (`tests/playtester.gd`). It writes the autosave, so back up the game's user folder first.
+
+`godot --path . -- --perf --seed=7 --blocks=9 --upper --upperextra --stairs=2 --lifts=2 --stewards=8` reports the frame time of a full ship at 4x speed.
+
+## Where things live
+
+- `scripts/game.gd`: the rules, the HUD wiring and input
+- `scripts/ship_view.gd`, `scripts/room_art.gd`: everything drawn on deck
+- `scripts/audio.gd`: every sound, synthesised at startup
+- `scripts/guide.gd`: the first-voyage tour
+- `scripts/ui_theme.gd`, `scripts/tannoy.gd`, `scripts/build_button.gd`, `scripts/report_view.gd`: the HUD's look
