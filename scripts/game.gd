@@ -29,6 +29,7 @@ const Tannoy = preload("res://scripts/tannoy.gd")
 const BuildButton = preload("res://scripts/build_button.gd")
 const ReportView = preload("res://scripts/report_view.gd")
 const GameAudio = preload("res://scripts/audio.gd")
+const Guide = preload("res://scripts/guide.gd")
 const SaveGame = preload("res://scripts/savegame.gd")
 
 # ---------------------------------------------------------------- layout
@@ -363,6 +364,13 @@ func _ready() -> void:
 		view.coin.connect(func(_amount): sfx("money", 0.7))
 		menu_panel.add_child(audio.make_controls())
 		menu_panel.get_child(menu_panel.get_child_count() - 1).position = Vector2(590, 78)
+	if not no_tour and (not tour_done() or args.has("--playtest")):
+		guide.start()
+		tannoy.age = 999.0      # the tour does the welcoming
+	if args.has("--playtest"):      # a scripted first-time player with a real mouse: tests/playtester.gd
+		var bot = load("res://tests/playtester.gd").new()
+		bot.g = self
+		add_child(bot)
 	if shot_kind == "loaded":
 		# A picture of a saved game: --shot=loaded --slot=N
 		var slot := 0
@@ -370,7 +378,7 @@ func _ready() -> void:
 			if a.begins_with("--slot="):
 				slot = int(a.get_slice("=", 1))
 		var ok: bool = load_game(slot)
-		print("LOADED slot %d: %s. Cruise %d, $%d, %d rooms, %d beds, %d crew, %d ports open, upper deck %s, tour showing %s" % [slot, "ok" if ok else "FAILED", voyage + 1, int(money), rooms.size(), total_beds(), crew.size(), unlocked.size(), upper_deck, false])
+		print("LOADED slot %d: %s. Cruise %d, $%d, %d rooms, %d beds, %d crew, %d ports open, upper deck %s, tour showing %s" % [slot, "ok" if ok else "FAILED", voyage + 1, int(money), rooms.size(), total_beds(), crew.size(), unlocked.size(), upper_deck, guide.is_active()])
 		return
 	if shot_kind == "fresh":
 		return      # a picture of a brand new game
@@ -2250,6 +2258,10 @@ func build_hud() -> void:
 	layer.add_child(event_popup)      # on top of everything
 	event_popup.choice_made.connect(_on_event_choice)
 	event_popup.dismissed.connect(_on_event_dismissed)
+	guide = Guide.new()
+	guide.theme = th
+	layer.add_child(guide)      # above every panel, so its prompts are never covered
+	guide.finished.connect(_on_tour_finished)
 	click_sounds(layer)
 	set_speed(1)
 
@@ -2399,6 +2411,8 @@ func _unhandled_input(e: InputEvent) -> void:
 			if tannoy.log_open:
 				tannoy.toggle_log()
 				return
+			if guide.is_active() and guide.is_showing() and guide.bubble_rect().has_point(e.position):
+				return      # reading the prompt, not building under it
 			click_px = e.position + Vector2(0, view_deck * DECK_OFF * TILE)
 			last_paint = mouse_tile(e.position)
 			click(build_cell(last_paint))
@@ -3679,6 +3693,7 @@ func load_game(slot: int) -> bool:
 	report_panel.visible = false
 	btn_next.text = "Back to port"
 	menu_bg.visible = false
+	guide.stop()      # a loaded ship has a captain who knows the ropes
 	announce_text("Welcome back, Captain. Cruise %d awaits." % (voyage + 1))
 	return true
 
@@ -3710,7 +3725,9 @@ func build_menu(layer: CanvasLayer) -> void:
 	tb.position = Vector2(190, 284)
 	tb.size = Vector2(150, 34)
 	tb.focus_mode = Control.FOCUS_NONE
-	tb.visible = false
+	tb.pressed.connect(func():
+		menu_bg.visible = false
+		guide.start())
 	menu_panel.add_child(tb)
 	var title := Label.new()
 	title.text = "SHIP'S LOG"
