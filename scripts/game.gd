@@ -293,6 +293,11 @@ var lbl_report: Label
 var speed_buttons: Array = []
 
 var autotest := false
+var seeded := false
+var perf_mode := false       # --perf: time 900 frames at 4x and print the average
+var perf_n := 0
+var perf_t := 0.0
+var perf_worst := 0.0
 var shot_mode := false
 var shot_kind := ""
 var shot_t := 0.0
@@ -314,11 +319,18 @@ func _ready() -> void:
 	# Test hooks: --autotest runs three fast cruises and prints reports;
 	# --shot=play|port|report|planner saves a screenshot to shot_<kind>.png.
 	var args := OS.get_cmdline_user_args()
+	for a in args:
+		if a.begins_with("--seed="):
+			# Same seed, same cruise: lets a change to the presentation be checked against the rules.
+			seeded = true
+			PaxTypes.seeded = true
+			seed(int(a.get_slice("=", 1)))
 	autotest = args.has("--autotest")
 	for a in args:
 		if a.begins_with("--shot="):
 			shot_kind = a.get_slice("=", 1)
 	shot_mode = shot_kind != ""
+	perf_mode = args.has("--perf")
 	if shot_kind == "fresh":
 		return      # a picture of a brand new game
 	if autotest or shot_mode:
@@ -359,6 +371,14 @@ func _ready() -> void:
 			return
 		if shot_mode:
 			set_speed(4)
+	elif perf_mode:
+		build_demo_ship()
+		no_events = true
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+		Engine.max_fps = 0
+		start_voyage()
+		start_voyage()      # a second press sails past any warning
+		set_speed(4)
 
 
 func _process(delta: float) -> void:
@@ -386,6 +406,14 @@ func _process(delta: float) -> void:
 		if shot_t > 1.5:
 			var img := get_viewport().get_texture().get_image()
 			img.save_png(ProjectSettings.globalize_path("res://shot_%s.png" % shot_kind))
+			get_tree().quit()
+	if perf_mode and phase == PH_SEA and day_t > 12.0:
+		perf_n += 1
+		perf_t += delta
+		if perf_n > 30:
+			perf_worst = maxf(perf_worst, delta)
+		if perf_n >= 900:
+			print("PERF: %d aboard, %.2f ms a frame, %.0f fps, worst frame %.1f ms" % [pax.size(), perf_t / perf_n * 1000.0, perf_n / perf_t, perf_worst * 1000.0])
 			get_tree().quit()
 	update_hud()
 	queue_redraw()
@@ -3065,7 +3093,10 @@ func forecast_mix(n: int) -> Array:
 		plain.fill(PaxTypes.default_type())
 		return plain
 	var rng := RandomNumberGenerator.new()
-	rng.randomize()
+	if seeded:
+		rng.seed = randi()      # --seed: the mix follows the seeded global stream
+	else:
+		rng.randomize()
 	return PaxTypes.roll_mix(PaxTypes.mix_weights(mix_ctx()), n, rng)
 
 

@@ -1,4 +1,6 @@
 extends RefCounted
+
+static var seeded := false      # --seed: roll_mix draws its seed from the global stream
 # Cruise Shipulator - passenger types: who books, and what they want once aboard.
 # Pure data and static functions: no nodes, no state, no hidden randomness (anything
 # random is passed in as an RNG or a float).
@@ -471,7 +473,10 @@ static func roll_mix(weights: Dictionary, count: int, rng: RandomNumberGenerator
 		return out
 	if rng == null:
 		rng = RandomNumberGenerator.new()
-		rng.randomize()
+		if seeded:
+			rng.seed = randi()
+		else:
+			rng.randomize()
 	var total := 0.0
 	for id in ORDER:
 		total += maxf(0.0, float(weights.get(id, 0.0)))

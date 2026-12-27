@@ -1,3 +1,4 @@
 .godot/
-*.png
-*.png.import
+/*.png
+/*.png.import
+*.new

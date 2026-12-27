@@ -1,0 +1,98 @@
+SHIP: 16 beds, 3 stewards, 1 cleaners, money $8600
+   Forecast: 13 passengers, about $3737 in, $3489 out = +$248.
+CRUISE 1 REPORT
+Passengers: 13      Rating: **** (80%)
+Ticket sales:   $2452
+Onboard spend:  $1121
+Excursions:     $0
+Events:         $0
+Provisions:    -$425
+Show fees:     -$0
+Port fees:     -$350
+Running costs: -$1470
+Crew wages:    -$835
+Refunds:       -$0  (0 furious)
+Profit:         $492
+Shelves: 0 customers found them empty, 6 units of food went off
+Top complaints:
+  11x  Desperate for fun
+  5x  Desperate for toilets
+  2x  Check-in is a shambles
+  2x  Disgusting state of the Toilets
+Longest queue: Check-in (6 people, 0 gave up)
+Goals met: Maiden Voyage, Mustn't Grumble, Nobody Stormed Off. Bonus $1850.
+PROMOTED to Deckchair Attendant.
+Reputation 80%. Next cruise: 100% full at $250 a ticket
+   Aboard: Party 5  Pinchers 4  Families 2  Pensioners 1  High Rollers 1
+   Check-in       served  13  income $   0  maxq  6  gaveup  0
+   Buffet         served  28  income $ 384  maxq  1  gaveup  0
+   Toilets        served  43  income $   0  maxq  1  gaveup  0
+   Bar            served  75  income $ 736  maxq  3  gaveup  0
+   Crew Mess      served   0  income $   0  maxq  0  gaveup  0
+   money now $10942
+   Forecast: 16 passengers, about $5359 in, $3570 out = +$1788.
+CRUISE 2 REPORT
+Passengers: 16      Rating: **** (76%)
+Ticket sales:   $3701
+Onboard spend:  $1457
+Excursions:     $64
+Events:         $0
+Provisions:    -$332
+Show fees:     -$0
+Port fees:     -$350
+Running costs: -$1470
+Crew wages:    -$862
+Refunds:       -$0  (0 furious)
+Profit:         $2207
+Shelves: 0 customers found them empty, 4 units of food went off
+Excursions: 3 sold, $64 profit. Best seller: Bottomless Bucket Brunch (2).
+2 passengers came back late on broken-down coaches. Worst: Bottomless Bucket Brunch (2).
+Top complaints:
+  11x  Desperate for fun
+  6x  The Buffet is closed!
+  5x  Check-in is a shambles
+  5x  Desperate for toilets
+Longest queue: Check-in (8 people, 0 gave up)
+Goals met: In the Black, Not a Fluke. Bonus $1500.
+Reputation 78%. Next cruise: 100% full at $245 a ticket
+   Aboard: Party 6  Pinchers 5  Families 3  Pensioners 1  High Rollers 1
+   Check-in       served  16  income $   0  maxq  8  gaveup  0
+   Buffet         served  36  income $ 496  maxq  1  gaveup  0
+   Toilets        served  52  income $   0  maxq  2  gaveup  0
+   Bar            served  99  income $ 960  maxq  3  gaveup  0
+   Crew Mess      served   0  income $   0  maxq  0  gaveup  0
+   money now $14650
+   Forecast: 16 passengers, about $5276 in, $3570 out = +$1706.
+   EVENT day 1: Unexpected Item in the Lifeboat -> choice 0
+   EVENT day 3: Scorchio -> choice 0
+CRUISE 3 REPORT
+Passengers: 16      Rating: **** (85%)
+Ticket sales:   $3699
+Onboard spend:  $1500
+Excursions:     $69
+Events:         -$720
+Provisions:    -$421
+Show fees:     -$0
+Port fees:     -$350
+Running costs: -$1470
+Crew wages:    -$850
+Refunds:       -$0  (0 furious)
+Profit:         $1457
+Shelves: 0 customers found them empty, 4 units of food went off
+Excursions: 3 sold, $69 profit. Best seller: Bottomless Bucket Brunch (3).
+Top complaints:
+  7x  Desperate for fun
+  6x  Desperate for toilets
+  4x  Check-in is a shambles
+  1x  Desperate for food
+Longest queue: Check-in (7 people, 0 gave up)
+Goals met: Two Score and Seasick, Hat Trick. Bonus $2750.
+PROMOTED to Ferry Botherer.
+Reputation 82%. Next cruise: 100% full at $256 a ticket
+   Aboard: Party 6  Pinchers 4  Families 3  High Rollers 2  Pensioners 1
+   Check-in       served  16  income $   0  maxq  7  gaveup  0
+   Buffet         served  39  income $ 564  maxq  1  gaveup  0
+   Toilets        served  54  income $   0  maxq  1  gaveup  0
+   Bar            served  92  income $ 936  maxq  3  gaveup  0
+   Crew Mess      served   0  income $   0  maxq  0  gaveup  0
+   money now $18858
