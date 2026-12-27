@@ -28,6 +28,7 @@ const UITheme = preload("res://scripts/ui_theme.gd")
 const Tannoy = preload("res://scripts/tannoy.gd")
 const BuildButton = preload("res://scripts/build_button.gd")
 const ReportView = preload("res://scripts/report_view.gd")
+const GameAudio = preload("res://scripts/audio.gd")
 const SaveGame = preload("res://scripts/savegame.gd")
 
 # ---------------------------------------------------------------- layout
@@ -306,6 +307,7 @@ var build_btns := {}         # tool id -> its build button
 var hud := {}                # other HUD controls the tour points at, by name
 var lbl_money: Label
 var scene_now := ""
+var tour_spot := Rect2i()    # where the tour suggests putting the room in hand
 var no_tour := false
 var autotest := false
 var seeded := false
@@ -333,7 +335,7 @@ func _ready() -> void:
 	build_hud()
 	unlocked = Ports.free_ports()
 	apply_refit()
-	announce_text("Welcome, Captain. Build a check-in desk, cabins, a buffet and toilets, hire three stewards, then board passengers.")
+	announce_text("Welcome, Captain. Build a check-in desk, three cabin blocks, a buffet and toilets, hire three stewards, then press BOARD.")
 	# Test hooks: --autotest runs three fast cruises and prints reports;
 	# --shot=play|port|report|planner saves a screenshot to shot_<kind>.png.
 	var args := OS.get_cmdline_user_args()
@@ -350,6 +352,26 @@ func _ready() -> void:
 	shot_mode = shot_kind != ""
 	perf_mode = args.has("--perf")
 	no_tour = args.has("--notour") or autotest or perf_mode or (shot_mode and shot_kind != "tour")
+	if not (autotest or perf_mode or args.has("--mute") or DisplayServer.get_name() == "headless") and (not shot_mode or args.has("--silent")):
+		audio = GameAudio.new()
+		add_child(audio)
+		if args.has("--silent"):      # everything runs, nothing is heard, nothing is remembered
+			audio.settings_path = "user://settings_silent.cfg"
+		audio.setup()
+		if args.has("--silent"):
+			AudioServer.set_bus_mute(0, true)
+		view.coin.connect(func(_amount): sfx("money", 0.7))
+		menu_panel.add_child(audio.make_controls())
+		menu_panel.get_child(menu_panel.get_child_count() - 1).position = Vector2(590, 78)
+	if shot_kind == "loaded":
+		# A picture of a saved game: --shot=loaded --slot=N
+		var slot := 0
+		for a in args:
+			if a.begins_with("--slot="):
+				slot = int(a.get_slice("=", 1))
+		var ok: bool = load_game(slot)
+		print("LOADED slot %d: %s. Cruise %d, $%d, %d rooms, %d beds, %d crew, %d ports open, upper deck %s, tour showing %s" % [slot, "ok" if ok else "FAILED", voyage + 1, int(money), rooms.size(), total_beds(), crew.size(), unlocked.size(), upper_deck, false])
+		return
 	if shot_kind == "fresh":
 		return      # a picture of a brand new game
 	if autotest or shot_mode:
@@ -637,6 +659,8 @@ func update_lifts(dt: float) -> void:
 					elif p.state == ST_WALK:
 						p.repath_t = 0.0
 				L["carried"] = int(L["carried"]) + riders.size()
+				if not riders.is_empty():
+					sfx("lift", 0.6)
 				riders.clear()
 			continue
 		var was_empty: bool = riders.is_empty()
@@ -2095,16 +2119,18 @@ func build_hud() -> void:
 	btn_board.add_theme_font_size_override("font_size", 14)
 	bottom.add_child(btn_board)
 	hud["board"] = btn_board
-	hud["info"] = lbl_info
 	lbl_info = Label.new()
 	lbl_info.position = Vector2(10, 96)
 	lbl_info.size = Vector2(1260, 20)
 	lbl_info.clip_text = true
+	lbl_info.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	lbl_info.add_theme_font_size_override("font_size", 12)
 	bottom.add_child(lbl_info)
+	hud["info"] = lbl_info
 	lbl_crew = Label.new()
-	lbl_crew.position = Vector2(10, 66)
-	lbl_crew.add_theme_font_size_override("font_size", 13)
+	lbl_crew.position = Vector2(10, 60)
+	lbl_crew.add_theme_font_size_override("font_size", 12)
+	lbl_crew.add_theme_constant_override("line_spacing", -3)
 	bottom.add_child(lbl_crew)
 	var cx := 262.0
 	for item in [["Hire steward", "steward", true], ["Fire", "steward", false], ["Hire cleaner", "cleaner", true], ["Fire", "cleaner", false]]:
@@ -2301,9 +2327,11 @@ func update_hud() -> void:
 		if p.state == ST_ASHORE:
 			ashore += 1
 	var shore_txt: String = "" if ashore == 0 else "  (%d ashore)" % ashore
-	lbl_money.text = cash(money)
-	lbl_money.add_theme_color_override("font_color", UITheme.TEAL_LT if money >= 0.0 else UITheme.CORAL_LT)
-	lbl_status.position.x = lbl_money.position.x + lbl_money.get_minimum_size().x + 18.0
+	var cash_now: String = cash(money)
+	if cash_now != lbl_money.text:      # only touch the label when the figure changes
+		lbl_money.text = cash_now
+		lbl_money.add_theme_color_override("font_color", UITheme.TEAL_LT if money >= 0.0 else UITheme.CORAL_LT)
+		lbl_status.position.x = lbl_money.position.x + lbl_money.get_minimum_size().x + 18.0
 	lbl_status.text = "%s   ·   Aboard %d / %d beds%s   ·   Mood %s" % [ph, aboard, total_beds(), shore_txt, mood]
 	for bid in build_btns:
 		var bb = build_btns[bid]
@@ -2318,7 +2346,7 @@ func update_hud() -> void:
 	var wages := 0.0
 	for c in crew:
 		wages += float(WAGE[c.role])
-	lbl_crew.text = "Crew: %d stewards, %d cleaners  $%d/day" % [count_crew("steward"), count_crew("cleaner"), int(wages)]
+	lbl_crew.text = "Crew: %d stewards, %d cleaners\n$%d a day in wages" % [count_crew("steward"), count_crew("cleaner"), int(wages)]
 	if sel_pax != null and (sel_pax.state == ST_GONE or not pax.has(sel_pax)):
 		sel_pax = null
 	if sel_pax != null:
@@ -2373,7 +2401,7 @@ func _unhandled_input(e: InputEvent) -> void:
 				return
 			click_px = e.position + Vector2(0, view_deck * DECK_OFF * TILE)
 			last_paint = mouse_tile(e.position)
-			click(last_paint)
+			click(build_cell(last_paint))
 	elif e is InputEventMouseMotion and (e.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
 		# Drag to paint walls and carpet, or to bulldoze them.
 		var c: Vector2i = mouse_tile(e.position)
@@ -2413,7 +2441,8 @@ func click(c: Vector2i) -> void:
 	elif tool == "wall" or tool == "carpet" or tool == "stairs" or tool == "lift":
 		paint(c)
 	elif tool != "":
-		place_room(tool, c, door)
+		if place_room(tool, c, door) == null:
+			sfx("error")
 	else:
 		# A passenger under the pointer wins over the room behind them.
 		sel_pax = null
@@ -2554,16 +2583,58 @@ func present(delta: float) -> void:
 			needed += 1
 	var short: Dictionary = prov.shortfall(expected_pax(), Ports.plan_days(stops).size())
 	var s := {"phase": phase, "rooms": counts, "beds": total_beds(), "stewards": count_crew("steward"), "stewards_needed": needed,
-		"cleaners": count_crew("cleaner"), "money": money, "tool": tool, "forecast_net": float(forecast()["net"]) if total_beds() > 0 else -1.0,
+		"cleaners": count_crew("cleaner"), "money": money, "tool": tool, "forecast_net": float(forecast()["net"]) if total_beds() > 0 and phase == PH_PORT else -1.0,
 		"stocked": int(short["total"]) <= 20, "panel": open_panel_name(), "voyage": voyage, "speed": speed, "day": day}
-	var targets := {"deck": Rect2(ORIGIN + Vector2(2, 6) * TILE, Vector2(6, 8) * TILE), "gangway": tile_rect(GANGWAY),
+	tour_spot = Rect2i()
+	var targets := {"deck": suggest_spot(tool) if DEFS.has(tool) and view_deck == 0 else Rect2(ORIGIN + Vector2(2, 6) * TILE, Vector2(6, 8) * TILE), "gangway": tile_rect(GANGWAY),
 		"tannoy": Rect2(Tannoy.AREA.position, Vector2(Tannoy.AREA.size.x, 34)), "report": rect_of(report_panel), "report_next": rect_of(btn_next),
 		"speed": Rect2(rect_of(speed_buttons[0][1]).position, Vector2(177, 32))}
 	for bid in build_btns:
 		targets["build:" + str(bid)] = rect_of(build_btns[bid])
 	for k in hud:
 		targets[k] = rect_of(hud[k])
+	if tannoy.showing():
+		targets["tannoy"] = tannoy.banner_rect()
+	targets["provisions_auto"] = rect_of(prov_panel.btn_auto)
+	targets["provisions_done"] = rect_of(prov_panel.btn_done)
 	guide.tick(delta, s, targets)
+
+
+func build_cell(c: Vector2i) -> Vector2i:
+	# A room goes down with its top-left corner under the pointer. While the tour is
+	# pointing at a spot, a click anywhere inside that spot snaps to it.
+	if guide != null and guide.is_active() and guide.is_showing() and DEFS.has(tool) and tour_spot.has_point(c):
+		return tour_spot.position
+	return c
+
+
+func suggest_spot(type: String) -> Rect2:
+	# A sensible, valid place for the room in hand, for the tour to point at.
+	var anchors := {"checkin": Vector2i(3, 8), "cabins": Vector2i(2 + 4 * count_rooms("cabins"), 1), "buffet": Vector2i(10, 7), "toilet": Vector2i(16, 7), "bar": Vector2i(21, 7)}
+	var a: Vector2i = anchors.get(type, Vector2i(8, 8))
+	var sz: Vector2i = DEFS[type]["size"]
+	var best := Vector2i(-1, -1)
+	var best_d := 1e9
+	for y in GH:
+		for x in hull_w:
+			var c := Vector2i(x, y)
+			var dist: float = Vector2(c - a).length()
+			if dist >= best_d or not can_place(type, c, door):
+				continue
+			var roomy := Rect2i(c, sz).grow(1)
+			var clear := not roomy.has_point(GANGWAY + Vector2i(1, 0))
+			for r in rooms:
+				if roomy.intersects(r.rect):
+					clear = false
+					break
+			if clear:
+				best = c
+				best_d = dist
+	if best.x < 0:
+		tour_spot = Rect2i()
+		return Rect2(ORIGIN + Vector2(2, 6) * TILE, Vector2(6, 8) * TILE)
+	tour_spot = Rect2i(best, sz)
+	return room_px(tour_spot)
 
 
 func modal_open() -> bool:
@@ -3620,17 +3691,15 @@ func build_menu(layer: CanvasLayer) -> void:
 	layer.add_child(menu_bg)
 	menu_panel = Panel.new()
 	menu_panel.theme = UITheme.build()
-	menu_panel.position = Vector2(350, 180)
-	menu_panel.size = Vector2(580, 330)
+	menu_panel.position = Vector2(180, 180)
+	menu_panel.size = Vector2(920, 330)
 	menu_bg.add_child(menu_panel)
 	var st := Label.new()
-	st.visible = false
 	st.text = "SOUND"
 	st.position = Vector2(590, 12)
 	UITheme.heading(st, 18)
 	menu_panel.add_child(st)
 	var sn := Label.new()
-	sn.visible = false
 	sn.text = "Remembered between sessions."
 	sn.position = Vector2(590, 44)
 	sn.add_theme_font_size_override("font_size", 12)

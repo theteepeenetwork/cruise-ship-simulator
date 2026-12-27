@@ -1,0 +1,305 @@
+extends SceneTree
+# Headless test for scripts/audio.gd. Nobody can listen in a test, so it measures instead:
+# lengths, levels, clicks at the ends, loop seams, the two notes of the chime, rate limits,
+# settings and the volume controls.
+# Run:   godot --headless --path . -s tests/test_audio.gd
+# Add    -- --dump    to also write every sound as a WAV file into ../audio_dump (next to the
+# project folder, not in it) so a person can listen to them.
+
+const GameAudio = preload("res://scripts/audio.gd")
+
+const TEST_SETTINGS := "user://test_audio_settings.cfg"
+
+# name -> [shortest, longest] in seconds
+const ONE_SHOTS := {"chime": [1.0, 1.5], "build": [0.1, 0.5], "paint": [0.02, 0.12], "bulldoze": [0.3, 1.0],
+	"error": [0.2, 0.6], "click": [0.02, 0.1], "money": [0.4, 1.0], "spend": [0.2, 0.6],
+	"complaint1": [0.3, 0.9], "complaint2": [0.3, 0.9], "complaint3": [0.3, 0.9], "happy": [0.4, 1.2],
+	"gong": [2.5, 4.0], "horn": [1.5, 2.2], "lift": [0.4, 1.2], "fanfare": [1.2, 1.9], "sad": [1.2, 2.0],
+	"splash": [0.4, 1.2], "gull1": [0.8, 2.0], "gull2": [0.8, 2.0], "gull3": [0.8, 2.0], "clank": [0.8, 2.0]}
+const LOOPS := {"amb_port": [10.0, 40.0], "amb_sea": [10.0, 40.0], "music_port": [24.0, 60.0], "music_sea": [24.0, 60.0]}
+
+var failed := 0
+
+
+func check(ok: bool, what: String) -> void:
+	if not ok:
+		failed += 1
+	print("%s  %s" % ["PASS" if ok else "FAIL", what])
+
+
+func _initialize() -> void:
+	run()
+
+
+# One channel of a stream as floats between -1 and 1.
+func samples(stream: AudioStreamWAV, channel := 0) -> PackedFloat32Array:
+	var data := stream.data
+	var width := 4 if stream.stereo else 2
+	var out := PackedFloat32Array()
+	out.resize(data.size() / width)
+	for i in out.size():
+		out[i] = data.decode_s16(i * width + channel * 2) / 32768.0
+	return out
+
+
+# How much of one frequency there is in a stretch of sound.
+func goertzel(x: PackedFloat32Array, from: int, to: int, hz: float, rate: int) -> float:
+	var k := 2.0 * cos(TAU * hz / rate)
+	var s1 := 0.0
+	var s2 := 0.0
+	for i in range(from, to):
+		var s0 := x[i] + k * s1 - s2
+		s2 = s1
+		s1 = s0
+	return sqrt(maxf(0.0, s1 * s1 + s2 * s2 - k * s1 * s2)) / (to - from)
+
+
+func measure(x: PackedFloat32Array) -> Dictionary:
+	var peak := 0.0
+	var sum := 0.0
+	var clipped := 0
+	var jump := 0.0
+	for i in x.size():
+		var v := absf(x[i])
+		peak = maxf(peak, v)
+		sum += v * v
+		if v >= 0.9999:
+			clipped += 1
+		if i > 0:
+			jump = maxf(jump, absf(x[i] - x[i - 1]))
+	return {"peak": peak, "rms": sqrt(sum / maxi(1, x.size())), "clipped": clipped, "jump": jump}
+
+
+func run() -> void:
+	# A settings file that already holds somebody else's section.
+	var other := ConfigFile.new()
+	other.set_value("video", "fullscreen", true)
+	other.save(TEST_SETTINGS)
+
+	var a: Node = GameAudio.new()
+	a.settings_path = TEST_SETTINGS
+	root.add_child(a)
+	a.setup()
+	print("setup() took %d ms" % a.setup_msec)
+	check(a.setup_msec < 150, "setup: returns in under 150 ms (%d ms)" % a.setup_msec)
+	for bus: String in ["Music", "SFX", "Ambience"]:
+		var at := AudioServer.get_bus_index(bus)
+		check(at != -1 and AudioServer.get_bus_send(at) == &"Master", "setup: bus %s exists and feeds Master" % bus)
+	check(a.get_stream("chime") != null and a.get_stream("build") != null and a.get_stream("click") != null,
+		"setup: the chime, build and click sounds exist the moment setup() returns")
+	check(is_equal_approx(a.get_volume("master"), 0.8) and is_equal_approx(a.get_volume("music"), 0.45)
+		and is_equal_approx(a.get_volume("sfx"), 0.8) and is_equal_approx(a.get_volume("ambience"), 0.5) and not a.is_muted(),
+		"settings: defaults are master 0.8, music 0.45, effects 0.8, background 0.5, not muted")
+
+	# Asked for before they exist: scene and a late sound.
+	a.set_scene("port")
+	a.play("gong")
+
+	var waited := 0
+	while not a.is_generated() and waited < 60000:
+		await process_frame
+		waited = Time.get_ticks_msec()
+	check(a.is_generated(), "generation: everything is ready (background thread took %d ms)" % a.background_msec)
+	print("background generation took %d ms" % a.background_msec)
+	check(a.background_msec < 8000, "generation: the background work takes a few seconds at most")
+	check(int(a.played.get("gong", 0)) == 1, "play: a sound asked for before it existed plays once it does")
+
+	# ---------------------------------------------------------------- every sound
+	print("%-12s %7s %6s %6s" % ["sound", "seconds", "peak", "rms"])
+	for name: String in a.stream_names():
+		var stream: AudioStreamWAV = a.get_stream(name)
+		if stream == null:
+			check(false, "%s: exists" % name)
+			continue
+		var looped := LOOPS.has(name)
+		var limits: Array = LOOPS[name] if looped else ONE_SHOTS.get(name, [0.0, 0.0])
+		var x := samples(stream)
+		var secs := float(x.size()) / stream.mix_rate
+		var m := measure(x)
+		var peak: float = m["peak"]
+		var rms: float = m["rms"]
+		var jump: float = m["jump"]
+		print("%-12s %7.2f %6.3f %6.3f" % [name, secs, peak, rms])
+		check(stream.format == AudioStreamWAV.FORMAT_16_BITS and stream.mix_rate == 32000, "%s: 16-bit at 32 kHz" % name)
+		check(secs >= float(limits[0]) and secs <= float(limits[1]), "%s: lasts %.2f s (expected %.2f to %.2f)" % [name, secs, limits[0], limits[1]])
+		if stream.stereo:
+			var right := measure(samples(stream, 1))
+			peak = maxf(peak, float(right["peak"]))
+			check(float(right["rms"]) > 0.01 and int(right["clipped"]) == 0, "%s: the right channel is alive and unclipped" % name)
+		check(peak >= 0.2 and peak <= 0.95, "%s: peak %.3f is between 0.2 and 0.95" % [name, peak])
+		check(rms > 0.005 and not is_nan(rms) and int(m["clipped"]) == 0, "%s: not silent, not NaN, never clipped" % name)
+		if looped:
+			check(stream.loop_mode == AudioStreamWAV.LOOP_FORWARD and stream.loop_begin == 0 and stream.loop_end == x.size(),
+				"%s: loops forward over its whole length" % name)
+			for ch in (2 if stream.stereo else 1):
+				var y := samples(stream, ch)
+				var gap := absf(y[0] - y[y.size() - 1])
+				check(gap <= float(measure(y)["jump"]), "%s: channel %d joins up at the loop point (step %.4f, largest inside %.4f)" % [name, ch, gap, measure(y)["jump"]])
+		else:
+			check(stream.loop_mode == AudioStreamWAV.LOOP_DISABLED, "%s: does not loop" % name)
+			check(absf(x[0]) < 0.01 and absf(x[1]) < 0.05, "%s: starts from silence, so no click" % name)
+			check(absf(x[x.size() - 1]) < 0.01 and absf(x[x.size() - 2]) < 0.02, "%s: ends in silence, so no click" % name)
+			check(jump < 0.9, "%s: no jump between neighbouring samples bigger than %.2f" % [name, jump])
+	check(a.get_stream("complaint") == a.get_stream("complaint1") and a.get_stream("complaint3") != null
+		and a.get_stream("complaint4") == null and a.get_stream("kazoo") == null, "streams: three complaints, and unknown names give null")
+
+	# ---------------------------------------------------------------- BING BONG
+	var chime := samples(a.get_stream("chime"))
+	var bing_g := goertzel(chime, 640, 11520, 783.99, 32000)  # 0.02 to 0.36 s
+	var bing_eb := goertzel(chime, 640, 11520, 622.25, 32000)
+	var bong_g := goertzel(chime, 14400, 30000, 783.99, 32000)  # 0.45 s onwards
+	var bong_eb := goertzel(chime, 14400, 30000, 622.25, 32000)
+	check(bing_g > bing_eb * 5.0, "chime: BING is a G5 (%.4f of 784 Hz against %.4f of 622 Hz)" % [bing_g, bing_eb])
+	check(bong_eb > bong_g * 2.0, "chime: BONG is an E flat 5 (%.4f of 622 Hz against %.4f of 784 Hz)" % [bong_eb, bong_g])
+	for wrong: float in [659.26, 523.25, 698.46, 880.0]:
+		check(goertzel(chime, 640, 11520, wrong, 32000) < bing_g * 0.2 and goertzel(chime, 14400, 30000, wrong, 32000) < bong_eb * 0.2,
+			"chime: and neither note is %d Hz" % int(wrong))
+	var early := measure(chime.slice(0, 12800))
+	var late := measure(chime.slice(32000, chime.size()))
+	check(float(late["rms"]) < float(early["rms"]) * 0.25 and float(late["rms"]) > 0.001, "chime: rings on quietly after the second note")
+
+	# ---------------------------------------------------------------- rate limits
+	a.played.clear()
+	a.clock_override = 100.0
+	for i in 5:
+		a.play("complaint")
+	check(int(a.played.get("complaint", 0)) == 1, "limits: five complaints at once play as one")
+	a.clock_override = 101.0
+	a.play("complaint")
+	check(int(a.played["complaint"]) == 1, "limits: still one a second later")
+	a.clock_override = 101.3
+	a.play("complaint")
+	check(int(a.played["complaint"]) == 2, "limits: and a second one after 1.3 s")
+	a.clock_override = 200.0
+	a.play("build")
+	a.clock_override = 200.03
+	a.play("build")
+	a.clock_override = 200.07
+	a.play("build")
+	check(int(a.played.get("build", 0)) == 2, "limits: build plays again after 0.07 s but not after 0.03 s")
+	a.play("chime")
+	a.clock_override = 201.0
+	a.play("chime")
+	a.clock_override = 201.6
+	a.play("chime", 0.5)
+	check(int(a.played.get("chime", 0)) == 2, "limits: the chime waits 1.5 s between announcements")
+	a.clock_override = 300.0
+	for i in 40:
+		a.play("click")
+		a.play("money")
+		a.clock_override += 0.2
+	check(int(a.played.get("click", 0)) == 40 and int(a.played.get("money", 0)) == 40, "play: forty clicks and forty coins in a row all start (the pool copes)")
+	a.play("kazoo")
+	a.play("")
+	check(not a.played.has("kazoo") and not a.played.has(""), "play: unknown names are ignored")
+	a.clock_override = -1.0
+	for name: String in GameAudio.SOUNDS:
+		check(GameAudio.MIN_GAP.has(name) and GameAudio.LEVEL.has(name) and a.get_stream(name) != null, "play: \"%s\" is a real sound with a gap and a level" % name)
+
+	# ---------------------------------------------------------------- scenes
+	for scene: String in ["sea", "port", "none", "sea", "nonsense"]:
+		a.set_scene(scene)
+		for i in 5:
+			await process_frame
+	check(a.get_scene() == "none", "scene: an unknown scene counts as none")
+	a.set_scene("sea")
+	check(a.get_scene() == "sea", "scene: set_scene remembers the scene")
+
+	# ---------------------------------------------------------------- settings
+	a.set_volume("music", 0.3)
+	a.set_volume("sfx", 2.0)
+	a.set_volume("ambience", 0.0)
+	a.set_volume("tuba", 0.9)
+	a.set_muted(true)
+	a.set_music_enabled(false)
+	check(is_equal_approx(a.get_volume("music"), 0.3) and is_equal_approx(a.get_volume("sfx"), 1.0) and a.get_volume("ambience") == 0.0
+		and a.get_volume("tuba") == 0.0, "settings: volumes are clamped to 0..1 and unknown buses ignored")
+	check(AudioServer.get_bus_volume_db(AudioServer.get_bus_index("Ambience")) <= -79.0, "settings: volume 0 is silent")
+	check(AudioServer.get_bus_volume_db(AudioServer.get_bus_index("SFX")) == 0.0, "settings: volume 1 is 0 dB")
+	var music_db := AudioServer.get_bus_volume_db(AudioServer.get_bus_index("Music"))
+	check(music_db < -15.0 and music_db > -30.0, "settings: volume 0.3 is a sensible %.1f dB" % music_db)
+	check(AudioServer.is_bus_mute(AudioServer.get_bus_index("Master")) and a.is_muted(), "settings: mute mutes the Master bus")
+	var saved := ConfigFile.new()
+	check(saved.load(TEST_SETTINGS) == OK and is_equal_approx(float(saved.get_value("audio", "music", -1.0)), 0.3)
+		and bool(saved.get_value("audio", "muted", false)) and not bool(saved.get_value("audio", "music_on", true)),
+		"settings: every change is written to the file at once")
+	check(bool(saved.get_value("video", "fullscreen", false)), "settings: and other sections of the file are left alone")
+
+	# ---------------------------------------------------------------- controls
+	var box: Control = a.make_controls()
+	root.add_child(box)
+	check(box is VBoxContainer and box.custom_minimum_size.x >= 280.0 and box.custom_minimum_size.x <= 320.0, "controls: a VBoxContainer about 300 px wide")
+	var mute: CheckBox = box.get_node_or_null("Mute")
+	check(mute != null and mute.text == "Mute" and mute.button_pressed, "controls: a Mute box, ticked because sound is muted")
+	var labels := {"master": "Everything", "music": "Music", "sfx": "Effects", "ambience": "Sea & harbour"}
+	for key: String in labels:
+		var row: Node = box.get_node_or_null("Row_" + key)
+		var slider: HSlider = null
+		var label: Label = null
+		if row != null:
+			slider = row.get_node_or_null("Slider_" + key)
+			label = row.get_child(0) as Label
+		check(slider != null and label != null and label.text == str(labels[key]) and is_equal_approx(slider.value, a.get_volume(key))
+			and slider.min_value == 0.0 and slider.max_value == 1.0, "controls: \"%s\" slider shows the current volume" % labels[key])
+	if mute != null:
+		mute.button_pressed = false
+		check(not a.is_muted() and not AudioServer.is_bus_mute(0), "controls: unticking Mute unmutes")
+	var music_slider: HSlider = box.get_node_or_null("Row_music/Slider_music")
+	if music_slider != null:
+		music_slider.value = 0.62
+		check(is_equal_approx(a.get_volume("music"), 0.62), "controls: dragging the Music slider sets the music volume")
+	box.queue_free()
+
+	# ---------------------------------------------------------------- a second session
+	a.queue_free()
+	await process_frame
+	await process_frame
+	var b: Node = GameAudio.new()
+	b.settings_path = TEST_SETTINGS
+	root.add_child(b)
+	b.setup()
+	check(is_equal_approx(b.get_volume("music"), 0.62) and is_equal_approx(b.get_volume("sfx"), 1.0) and b.get_volume("ambience") == 0.0
+		and not b.is_muted() and not b.is_music_enabled(), "settings: the next session starts with the saved settings")
+	b.set_muted(true)
+	var c: Node = GameAudio.new()
+	c.settings_path = TEST_SETTINGS
+	root.add_child(c)
+	c.setup()
+	check(c.is_muted() and AudioServer.is_bus_mute(0), "settings: including mute")
+	var t0 := Time.get_ticks_msec()
+	root.remove_child(b)
+	root.remove_child(c)
+	b.queue_free()
+	c.queue_free()
+	check(Time.get_ticks_msec() - t0 < 3000, "cleanup: taking the node out of the tree mid-generation stops the thread promptly (%d ms)" % (Time.get_ticks_msec() - t0))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SETTINGS))
+	check(not FileAccess.file_exists(TEST_SETTINGS), "cleanup: the test settings file is gone")
+
+	if OS.get_cmdline_user_args().has("--dump"):
+		await dump()
+
+	await process_frame
+	await process_frame
+	print("AUDIO: %s" % ["PASS" if failed == 0 else "FAIL (%d)" % failed])
+	quit(0 if failed == 0 else 1)
+
+
+# Write every sound to ../audio_dump as WAV, for listening to.
+func dump() -> void:
+	var folder := ProjectSettings.globalize_path("res://").trim_suffix("/").get_base_dir().path_join("audio_dump")
+	DirAccess.make_dir_recursive_absolute(folder)
+	var a: Node = GameAudio.new()
+	a.settings_path = TEST_SETTINGS
+	root.add_child(a)
+	a.setup()
+	while not a.is_generated():
+		await process_frame
+	var written := 0
+	for name: String in a.stream_names():
+		var stream: AudioStreamWAV = a.get_stream(name)
+		if stream != null and stream.save_to_wav(folder.path_join(name + ".wav")) == OK:
+			written += 1
+	root.remove_child(a)
+	a.queue_free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SETTINGS))
+	print("wrote %d WAV files to %s" % [written, folder])

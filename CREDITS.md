@@ -1,0 +1,31 @@
+# Credits
+
+Cruise Shipulator contains no third-party art, sound or music files.
+
+## Art
+
+Every picture in the game is drawn by the game's own code when it runs: the
+ship, the sea, the rooms and their furniture, the passengers and crew, the
+icons on the buttons, the voyage chart and the panels. There are no image
+files in the project.
+
+- `scripts/ship_view.gd`, `scripts/room_art.gd`: the ship, rooms and people
+- `scripts/build_button.gd`, `scripts/report_view.gd`, `scripts/tannoy.gd`: HUD pieces
+- `scripts/ui_theme.gd`: colours, buttons, tick boxes and sliders
+- `scripts/voyage_map.gd`: the sea chart
+
+## Sound and music
+
+Every sound is synthesised by `scripts/audio.gd` when the game starts: the
+tannoy chime, the gong, the horn, the grumbles, the harbour and open-sea
+backgrounds and both tunes. The tunes are original and were written for this
+game. There are no audio files in the project.
+
+## Font
+
+Text uses the font built into the Godot engine (Open Sans, by Steve Matteson,
+SIL Open Font License 1.1), which ships with Godot itself.
+
+## Engine
+
+Made with [Godot Engine](https://godotengine.org) 4.8 (MIT licence).

@@ -13,6 +13,8 @@ var hold := 0.0
 var history: Array = []
 var log_open := false
 var font: Font
+var sb: StyleBoxFlat = null
+var settled := false
 
 
 func _ready() -> void:
@@ -50,7 +52,11 @@ func banner_rect() -> Rect2:
 func _process(delta: float) -> void:
 	if showing() or log_open:
 		age += delta
-		queue_redraw()
+		# Redraw while it slides in, shakes or fades; hold still in between.
+		var moving: bool = age < 1.2 or age > hold - 0.1 or log_open
+		if moving or not settled:
+			settled = not moving
+			queue_redraw()
 
 
 func _draw() -> void:
@@ -69,7 +75,8 @@ func _draw() -> void:
 	var a: float = clampf(age / 0.18, 0.0, 1.0) * clampf((hold + 0.5 - age) / 0.5, 0.0, 1.0)
 	var r: Rect2 = banner_rect()
 	r.position.y += (1.0 - clampf(age / 0.18, 0.0, 1.0)) * -14.0
-	var sb := StyleBoxFlat.new()
+	if sb == null:
+		sb = StyleBoxFlat.new()
 	sb.bg_color = Color(UITheme.DEEP, 0.94 * a)
 	sb.border_color = Color(UITheme.BRASS, a)
 	sb.set_border_width_all(2)

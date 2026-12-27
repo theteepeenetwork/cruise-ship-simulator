@@ -81,6 +81,10 @@ func show_report(text: String, cruise_profit: float) -> void:
 		i += 1
 	if in_table:
 		out += "[/table]\n"
+	var n: int = text.count("\n")
+	var fs: int = 13 if n < 22 else (12 if n < 27 else 11)
+	body.add_theme_font_size_override("normal_font_size", fs)
+	body.add_theme_font_size_override("bold_font_size", fs)
 	body.text = out.strip_edges()
 	body.scroll_to_line(0)
 	queue_redraw()

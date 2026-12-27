@@ -44,6 +44,8 @@ var floaters: Array = []       # [pos, text, age, colour]
 var last_income := {}          # room -> income when last looked at
 var TILE := 30
 var atlas: ImageTexture = null
+var sea_t := 1.0
+var widths := {}
 const KINDS := ["regular", "pensioner", "family", "party", "roller", "culture", "pincher", "steward", "cleaner"]
 const CELL := Vector2(36, 40)
 const CELL_O := Vector2(15, 24)      # where a person's position sits inside a cell
@@ -78,7 +80,10 @@ func _process(delta: float) -> void:
 		static_key = key
 		deck_layer.queue_redraw()
 	watch_income(delta)
-	queue_redraw()
+	sea_t += delta
+	if sea_t >= 1.0 / 30.0:      # the waves drift slowly: thirty redraws a second is plenty
+		sea_t = 0.0
+		queue_redraw()
 	live_layer.queue_redraw()
 
 
@@ -318,8 +323,8 @@ func draw_live(ci: CanvasItem) -> void:
 		var other_name: String = "upper" if g.view_deck == 0 else "main"
 		var txt: String = "%s DECK  ·  %d on the %s deck  ·  Tab swaps" % ["MAIN" if g.view_deck == 0 else "UPPER", elsewhere, other_name]
 		var w: float = font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-		RoomArt.box(ci, Rect2(1268 - w - 16, 46, w + 16, 18), Color(0.05, 0.13, 0.21, 0.85), 9, BRASS, 1)
-		ci.draw_string(font, Vector2(1268 - w - 8, 59), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, CREAM)
+		RoomArt.box(ci, Rect2(1268 - w - 16, 622, w + 16, 18), Color(0.05, 0.13, 0.21, 0.85), 9, BRASS, 1)
+		ci.draw_string(font, Vector2(1268 - w - 8, 635), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, CREAM)
 
 
 func room_live(ci: CanvasItem, r, px: Rect2, sailing: bool) -> void:
@@ -444,8 +449,9 @@ func ghosts(ci: CanvasItem) -> void:
 		ci.draw_rect(g.tile_rect(hover), Color(0.2, 0.9, 0.3, 0.5) if okp else Color(0.95, 0.2, 0.2, 0.5))
 	elif tool != "" and tool != "bulldoze" and g.is_deck(hover) and g.DEFS.has(tool):
 		var size: Vector2i = g.DEFS[tool]["size"]
-		var rect := Rect2i(hover, size)
-		var ok: bool = g.can_place(tool, hover, g.door)
+		var bc: Vector2i = g.build_cell(hover)
+		var rect := Rect2i(bc, size)
+		var ok: bool = g.can_place(tool, bc, g.door)
 		var gp: Rect2 = g.room_px(rect)
 		door_mat(ci, rect, g.door, Color.WHITE)
 		RoomArt.room(ci, tool, gp.position, gp.size, g.DEFS[tool]["color"], g.door)
@@ -607,10 +613,18 @@ func face(mood: float) -> Color:
 
 
 func bubble(ci: CanvasItem, tip: Vector2, text: String) -> void:
-	var w: float = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
-	var r := Rect2(tip + Vector2(-w / 2.0 - 5, -19), Vector2(w + 10, 15))
-	ci.draw_colored_polygon(PackedVector2Array([tip + Vector2(-4, -5), tip + Vector2(4, -5), tip]), INK)
-	RoomArt.box(ci, r, Color(0.99, 0.97, 0.9, 0.95), 6, INK, 1)
+	# Plain rectangles: they all reach the graphics card in one batch, and the width of
+	# each thought is measured once, not every frame.
+	if not widths.has(text):
+		widths[text] = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+	var w: float = widths[text]
+	var r := Rect2((tip + Vector2(-w / 2.0 - 5, -19)).round(), Vector2(w + 10, 15))
+	ci.draw_rect(Rect2(tip + Vector2(-2, -5), Vector2(4, 3)), INK)
+	ci.draw_rect(r.grow_individual(-2, 0, -2, 0), INK)
+	ci.draw_rect(r.grow_individual(0, -2, 0, -2), INK)
+	ci.draw_rect(r.grow_individual(-1, -1, -1, -1), INK)
+	ci.draw_rect(r.grow_individual(-2, -1, -2, -1), Color(0.99, 0.97, 0.9))
+	ci.draw_rect(r.grow_individual(-1, -2, -1, -2), Color(0.99, 0.97, 0.9))
 	ci.draw_string(font, r.position + Vector2(5, 11), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.55, 0.08, 0.08))
 
 
