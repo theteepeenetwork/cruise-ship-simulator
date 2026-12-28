@@ -313,8 +313,17 @@ func fill_forecast() -> void:
 	row("Passengers", "%d, for %d beds" % [int(fc["pax"]), g.total_beds()])
 	row("Money in", money(roundi(float(fc["income"]))), MINT)
 	row("Money out", money(roundi(float(fc["costs"]))), LOSS)
+	var furious: int = roundi(float(fc["furious"]))
+	if roundi(float(fc["refunds"])) > 0:
+		row("Refunds", "%s, about %d furious" % [money(roundi(float(fc["refunds"]))), maxi(1, furious)], LOSS)
+	if roundi(float(fc["events"])) > 0:
+		row("Surprises", "%s set aside" % money(roundi(float(fc["events"]))), LOSS)
 	row("Profit" if net >= 0 else "Loss", ("+" if net >= 0 else "") + money(net), MINT if net >= 0 else LOSS)
-	if net < 0:
+	if str(fc["why"]) != "":
+		items.append({"k": "text", "v": "%s, and furious passengers get half their fare back." % str(fc["why"])})
+	if net < 0 and float(fc["plain_net"]) >= 0.0:
+		items.append({"k": "text", "v": "The cruise pays its way until refunds and surprises are counted."})
+	elif net < 0:
 		if int(fc["beds_needed"]) > g.pax_limit():
 			items.append({"k": "text", "v": "More beds will not fix it. Check wages, fares and the route."})
 		else:

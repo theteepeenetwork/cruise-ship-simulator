@@ -195,6 +195,7 @@ var career_panel = null
 var menu_panel: Panel
 var menu_rows: Array = []
 var v_profit := 0.0
+var fc_sailed := {}          # the forecast as it stood when the ship sailed, to mark it against the result
 var loading := false
 var menu_bg: ColorRect
 var v_gone := {"walkouts": 0, "casino": 0.0, "shop": 0.0}   # figures from rooms bulldozed mid-cruise
@@ -1033,7 +1034,10 @@ func start_voyage() -> void:
 	if not (autotest or shot_mode) and not loss_warned and float(forecast()["net"]) < 0.0:
 		# First press of Board on a ship that cannot pay its way: say so before sailing.
 		loss_warned = true
-		announce_text("This cruise is forecast to lose money: too few beds for the running costs. Press Board again to sail anyway.")
+		if float(forecast()["plain_net"]) < 0.0:
+			announce_text("This cruise is forecast to lose money: too few beds for the running costs. Press Board again to sail anyway.")
+		else:
+			announce_text("This cruise is forecast to lose money once refunds and surprises are counted. Press Board again to sail anyway.")
 		return
 	tune_recommendation(false)
 	if autotest or shot_mode:
@@ -1105,7 +1109,8 @@ func start_voyage() -> void:
 	pax_mix = forecast_mix(v_n)
 	mix_all = pax_mix.duplicate()
 	if autotest:
-		print("   ", forecast_line(false))
+		print("   ", forecast_line())
+	fc_sailed = forecast()
 	v_tickets = 0.0
 	for tid in pax_mix:
 		v_tickets += ticket_price * float(PaxTypes.get_type(tid)["fare"])
@@ -1279,6 +1284,13 @@ func finish_voyage() -> void:
 		int(v_tickets), int(v_spend), cash(v_exc), cash(v_events), int(v_prov), int(v_ent), int(v_fees), int(v_upkeep), int(v_wages), int(v_refunds), v_furious,
 		cash(v_tickets + v_spend + v_exc + v_events - v_prov - v_ent - v_fees - v_upkeep - v_wages - v_refunds)]
 	v_profit = v_tickets + v_spend + v_exc + v_events - v_prov - v_ent - v_fees - v_upkeep - v_wages - v_refunds
+	if OS.get_cmdline_user_args().has("--fcdata"):
+		var st := 0
+		var dr := 0
+		for r in rooms:
+			st += 1 if STAFFED.has(r.type) else 0
+			dr += 1 if DIRT.has(r.type) else 0
+		print("FCDATA v=%d n=%d days=%d fc=%d profit=%d refunds=%d furious=%d events=%d nev=%d exc=%d prov=%d ent=%d rating=%d stew=%d staffed=%d clean=%d dirty=%d beds=%d rooms=%d mood=%d fare=%d rep=%d tick=%d spend=%d run=%d finc=%d fcost=%d fref=%d fev=%d lfood=%d lloo=%d lfun=%d manned=%d" % [voyage, v_n, schedule.size(), int(fc_sailed.get("net", 0)), int(v_profit), int(v_refunds), v_furious, int(v_events), events_fired.size(), int(v_exc), int(v_prov), int(v_ent), int(rating), count_crew("steward"), st, count_crew("cleaner"), dr, total_beds(), rooms.size(), int(v_mood), int(ticket_price), int(reputation), int(v_tickets), int(v_spend), int(v_fees + v_upkeep + v_wages), int(fc_sailed.get("income", 0)), int(fc_sailed.get("costs", 0)), int(fc_sailed.get("refunds", 0)), int(fc_sailed.get("events", 0)), int(100.0 * float(service_load(v_n)["food"])), int(100.0 * float(service_load(v_n)["loo"])), int(100.0 * float(service_load(v_n)["fun"])), int(100.0 * float(service_load(v_n)["manned"]))])
 	var goals_done: Array = career.record_cruise(career_stats(true))
 	pay_goals(goals_done)
 	tune_recommendation(true)
@@ -3249,6 +3261,75 @@ func bookings_line() -> String:
 	return t
 
 
+func service_load(n: int, short_staffed: bool = true) -> Dictionary:
+	# How stretched each service would be with n passengers aboard: what they use up each
+	# second against what the rooms can hand back. 1.0 means the rooms only just keep up.
+	var staffed := 0
+	for r in rooms:
+		if STAFFED.has(r.type):
+			staffed += 1
+	var manned: float = 1.0 if staffed == 0 else clampf(float(count_crew("steward")) / staffed, 0.0, 1.0)
+	var out := {"manned": manned}
+	for need in ["food", "loo", "fun"]:
+		var supply := 0.0
+		for r in rooms:
+			var d: Dictionary = DEFS[r.type]
+			if str(d["need"]) == need and float(d["time"]) > 0.0:
+				supply += float(d["cap"]) * float(d["gain"]) / float(d["time"]) * (manned if short_staffed and STAFFED.has(r.type) else 1.0)
+		out[need] = 9.0 if supply <= 0.0 else minf(9.0, n * float(DECAY[need]) / supply)
+	return out
+
+
+func fury_guess(n: int) -> Dictionary:
+	# What share of n passengers will go home furious and claim half their fare back.
+	# Fitted to some 250 test cruises: it climbs with how hard the busiest service is worked
+	# (fun counts for less: bored people sulk, hungry people riot), and again for every
+	# room that has no steward to open it.
+	if n <= 0:
+		return {"share": 0.0, "why": ""}
+	var load: Dictionary = service_load(n, false)
+	var worst := "food"
+	var top := 0.0
+	for need in ["food", "loo", "fun"]:
+		var v: float = float(load[need]) * (0.6 if need == "fun" else 1.0)
+		if v > top:
+			top = v
+			worst = need
+	var crowd: float = clampf(top - 0.30, 0.03, 0.85)
+	var closed: float = 0.8 * pow(1.0 - float(load["manned"]), 1.5)
+	var why := ""
+	if closed > 0.04 and closed >= crowd - 0.03:
+		why = "Rooms without a steward stay shut"
+	elif crowd > 0.08:
+		why = {"food": "The buffets will be stretched", "loo": "The toilets will be stretched", "fun": "There is too little to do"}[worst]
+	return {"share": clampf(crowd + closed, 0.0, 0.9), "why": why}
+
+
+func event_allowance(n: int) -> float:
+	# Money to set aside for whatever the sea throws at us: how many events a cruise this
+	# long usually has, times the price of buying our way out of one.
+	if no_events or n <= 0:
+		return 0.0
+	var plan: Array = Ports.plan_days(stops)
+	var types := {}
+	for r in rooms:
+		types[r.type] = true
+	var region := str(Ports.get_port(Ports.HOME)["region"])
+	var port_days := 0
+	for d in plan:
+		if d["type"] == "port":
+			if port_days == 0:
+				region = str(Ports.get_port(d["port"])["region"])
+			port_days += 1
+	var ctx := {"day_type": "sea", "region": region, "day": 1, "total_days": plan.size(), "avg_dirt": 20.0, "avg_happy": 60.0,
+		"pax": n, "reputation": reputation, "money": money, "fired": [], "rooms": types.keys()}
+	var at_sea: float = Events.typical_cost(ctx)
+	ctx["day_type"] = "port"
+	var in_port: float = Events.typical_cost(ctx)
+	var port_share: float = float(port_days) / maxf(1.0, plan.size())
+	return Events.expected_count(plan.size()) * (at_sea * (1.0 - port_share) + in_port * port_share)
+
+
 func forecast() -> Dictionary:
 	# A rough guess at the coming cruise, so nobody sails into a loss by surprise.
 	var days: int = Ports.plan_days(stops).size()
@@ -3260,18 +3341,26 @@ func forecast() -> Dictionary:
 	for r in rooms:
 		upkeep += float(DEFS[r.type]["upkeep"])
 	var income: float = n * quote_ticket() + n * days * 28.0      # fares plus typical onboard spend
-	var costs: float = (wages + upkeep) * (days + 0.9) + Ports.itinerary_fees(stops) * refit.value("port_fee_mult") + n * days * 9.0
+	var fury: Dictionary = fury_guess(n)
+	var refunds: float = float(fury["share"]) * n * quote_ticket() * 0.5
+	var surprises: float = event_allowance(n)
+	# Wages run through boarding and going ashore as well (about 0.9 of a day); running costs are billed once a day.
+	var costs: float = wages * (days + 0.9) + upkeep * days + Ports.itinerary_fees(stops) * refit.value("port_fee_mult") + n * days * 9.0
 	# Beds needed to cover the costs that do not depend on passengers.
-	var per_bed: float = fill() * (quote_ticket() + days * 19.0) - fuel_per_bed() * (days + 0.9)
-	var fixed: float = costs - n * days * 9.0 - fuel_per_bed() * total_beds() * (days + 0.9)
-	return {"pax": n, "income": income, "costs": costs, "net": income - costs,
+	var per_bed: float = fill() * (quote_ticket() + days * 19.0) - fuel_per_bed() * days
+	var fixed: float = costs - n * days * 9.0 - fuel_per_bed() * total_beds() * days
+	# income and costs are the running figures; refunds and events are the two things that used
+	# to turn a forecast profit into a loss, so the net now sets money aside for both.
+	return {"pax": n, "income": income, "costs": costs, "plain_net": income - costs,
+		"refunds": refunds, "events": surprises, "furious": float(fury["share"]) * n, "why": str(fury["why"]),
+		"net": income - costs - refunds - surprises,
 		"beds_needed": int(ceil(fixed / maxf(1.0, per_bed)))}
 
 
 func forecast_net() -> int:
 	# Money in and money out are rounded first, then subtracted, so the figures shown add up.
 	var fc: Dictionary = forecast()
-	return roundi(float(fc["income"])) - roundi(float(fc["costs"]))
+	return roundi(float(fc["income"])) - roundi(float(fc["costs"])) - roundi(float(fc["refunds"])) - roundi(float(fc["events"]))
 
 
 func forecast_line(rounded: bool = true) -> String:
@@ -3280,13 +3369,18 @@ func forecast_line(rounded: bool = true) -> String:
 		return "Build a Check-in, some Cabin Blocks and hire a steward. Dry Dock has a longer hull and more lifeboats."
 	var fc: Dictionary = forecast()
 	var t := "Forecast: %d passengers, about $%d in, $%d out" % [int(fc["pax"]), roundi(float(fc["income"])) if rounded else int(fc["income"]), roundi(float(fc["costs"])) if rounded else int(fc["costs"])]
-	if float(fc["net"]) < 0.0:
+	var extra: int = roundi(float(fc["refunds"])) + roundi(float(fc["events"]))
+	if rounded and extra > 0:
+		t += ", $%d set aside" % extra
+	if float(fc["plain_net"]) < 0.0:
 		if int(fc["beds_needed"]) > pax_limit():
 			t += " = LOSS. More beds will not fix it: check wages, fares and route."
 		else:
 			t += " = LOSS. Needs ~%d beds to break even." % int(fc["beds_needed"])
+	elif rounded and forecast_net() < 0:
+		t += " = LOSS once refunds and surprises are counted."
 	else:
-		t += " = +$%d." % (forecast_net() if rounded else int(fc["net"]))
+		t += " = +$%d." % (forecast_net() if rounded else int(fc["plain_net"]))
 	if total_beds() > pax_limit():
 		t += " Lifeboats seat only %d: more in Dry Dock." % pax_limit()
 	return t

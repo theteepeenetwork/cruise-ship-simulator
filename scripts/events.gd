@@ -564,6 +564,63 @@ static func pick_event(ctx: Dictionary, roll_fire: float, roll_pick: float) -> D
 	return last
 
 
+# ============================================================== what to expect
+# For the forecast. No dice are rolled here: these are averages.
+
+# How many events a cruise of this length throws up on average, walking the same
+# twice-a-day checks as the game with a running average of how many have fired.
+static func expected_count(total_days: int) -> float:
+	var total := maxi(1, total_days)
+	var target := clampf(float(total) / EVENT_EVERY_DAYS, 1.0, MAX_TARGET)
+	var fired := 0.0
+	for day in range(1, total + 1):
+		for check in 2:
+			fired += clampf(BASE_CHANCE + DUE_CHANCE * (target * day / total - fired), MIN_CHANCE, MAX_CHANCE)
+	return fired
+
+
+static func _money_in(effects: Array, ctx: Dictionary) -> float:
+	var v := 0.0
+	for e in _concrete(effects, ctx):
+		if str(e.get("type", "")) == "money":
+			v += float(e["amount"])
+	return v
+
+
+# What a choice does to the bank on average: its price, plus the money in its outcome
+# (for a gamble, both outcomes weighted by the odds). Negative is a cost.
+static func expected_money(event_id: String, choice_index: int, ctx: Dictionary) -> float:
+	var c: Dictionary = _choice(event_id, choice_index)
+	if c.is_empty():
+		return 0.0
+	var v := -scale_money(float(c.get("cost", 0)), ctx)
+	if c.has("win"):
+		var p := win_chance(event_id, choice_index, ctx)
+		v += p * _money_in(c["win"]["effects"], ctx) + (1.0 - p) * _money_in(c["lose"]["effects"], ctx)
+	else:
+		v += _money_in(c.get("effects", []), ctx)
+	return v
+
+
+# The average cost of one event in this context (positive dollars), for a captain who pays
+# for the dearest answer every time. Cheaper answers exist, so this is money to set aside,
+# not money sure to be spent. Events are weighted as the draw weights them.
+static func typical_cost(ctx: Dictionary) -> float:
+	var sum := 0.0
+	var weight := 0.0
+	for e in EVENTS:
+		var w := event_weight(e, ctx)
+		if w <= 0.0:
+			continue
+		var choices: Array = e["choices"]
+		var dearest := 0.0
+		for i in choices.size():
+			dearest = minf(dearest, expected_money(str(e["id"]), i, ctx))
+		sum += w * dearest
+		weight += w
+	return 0.0 if weight <= 0.0 else maxf(0.0, -sum / weight)
+
+
 # ============================================================== resolving
 static func _concrete(effects: Array, ctx: Dictionary) -> Array:
 	var out: Array = []
