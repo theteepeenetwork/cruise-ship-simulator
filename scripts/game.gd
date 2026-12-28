@@ -30,6 +30,7 @@ const BuildButton = preload("res://scripts/build_button.gd")
 const ReportView = preload("res://scripts/report_view.gd")
 const GameAudio = preload("res://scripts/audio.gd")
 const Guide = preload("res://scripts/guide.gd")
+const ShelfMenu = preload("res://scripts/menu_bar.gd")
 const SaveGame = preload("res://scripts/savegame.gd")
 
 # ---------------------------------------------------------------- layout
@@ -208,12 +209,9 @@ var v_gong := 0
 var v_climbs := 0            # flights of stairs passengers took this cruise
 var v_stair_wait := 0.0      # longest anyone queued at the foot of the stairs
 var v_lift_wait := 0.0       # longest anyone stood waiting for a lift
-var btn_deck: Button
 var deck_ask := false
 var stairs_warned := false
 var hull_w := GW             # columns of deck the hull has (Dry Dock extends it)
-var btn_tours: Button
-var btn_dock: Button
 var v_fees := 0.0
 var v_exc := 0.0
 var loss_warned := false
@@ -226,7 +224,6 @@ var signed_acts: Array = []
 var v_ent := 0.0
 var has_theatre := false
 var no_shows := false
-var btn_shows: Button
 var pax_mix: Array = []      # type ids still to board this cruise
 var mix_all: Array = []      # everyone booked this cruise, for the HUD
 var plain_pax := false       # --plainpax: everyone is a Perfectly Ordinary Passenger
@@ -246,13 +243,10 @@ var prov_warned := false
 var prov_speed := 1          # sim speed to restore when the provisions panel closes
 var v_prov := 0.0
 var learned_rate := {}       # stock line -> demand seen last cruise, relative to the stock rates
-var btn_prov: Button
-var lbl_stock: Label
 var btn_next: Button
 const FUEL_PER_BED := 5.0     # daily fuel: $100 plus this per bed
 const BANKRUPT_AT := -5000.0   # the bank takes the ship if you end a cruise owing more than this
 var v_furious := 0
-var lbl_crew: Label
 var astar := AStarGrid2D.new()
 var occ := {}                # Vector2i -> people standing there right now
 var heat := {}               # Vector2i -> accumulated crowding this voyage
@@ -294,7 +288,9 @@ var font: Font
 var lbl_status: Label
 var lbl_tannoy: Label
 var lbl_info: Label
-var btn_board: Button
+var btn_board: BaseButton
+var menu                     # menu_bar.gd: the bottom bar and its shelves
+var view_shift := 0.0        # the ship slides up this far while the Build shelf is open
 var report_panel: Panel
 var lbl_report: Label
 var speed_buttons: Array = []
@@ -304,7 +300,6 @@ var layout_rev := 0
 var tannoy                   # tannoy.gd: the announcement banner and its log
 var audio = null             # audio.gd, or null when running silent (tests, screenshots, --mute)
 var guide = null             # guide.gd: the first-voyage tour
-var build_btns := {}         # tool id -> its build button
 var hud := {}                # other HUD controls the tour points at, by name
 var lbl_money: Label
 var scene_now := ""
@@ -352,6 +347,13 @@ func _ready() -> void:
 			shot_kind = a.get_slice("=", 1)
 	shot_mode = shot_kind != ""
 	perf_mode = args.has("--perf")
+	for a in args:      # for screenshots: --shelf=build opens a shelf, --tool=casino picks from it
+		if a.begins_with("--shelf="):
+			menu.set_open.call_deferred(a.substr(8))
+		elif a.begins_with("--tool="):
+			set_deferred("tool", a.substr(7))
+		elif a.begins_with("--cash="):
+			set_deferred("money", float(a.substr(7)))
 	no_tour = args.has("--notour") or autotest or perf_mode or (shot_mode and shot_kind != "tour")
 	if not (autotest or perf_mode or args.has("--mute") or DisplayServer.get_name() == "headless") and (not shot_mode or args.has("--silent")):
 		audio = GameAudio.new()
@@ -431,6 +433,18 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	var slide_to := 0.0
+	if menu.open == "build":
+		# Slide the ship up so the last rows of deck are not under the shelf.
+		var my: float = get_viewport().get_mouse_position().y
+		slide_to = view_shift
+		if my > 480.0:
+			slide_to = -50.0
+		elif my < 150.0:
+			slide_to = 0.0
+	if view_shift != slide_to:
+		view_shift = move_toward(view_shift, slide_to, delta * 360.0)
+		view.position.y = view_shift
 	hover = mouse_tile(get_global_mouse_position())
 	if autotest:
 		for i in 40:
@@ -504,7 +518,7 @@ func is_deck(c: Vector2i) -> bool:
 
 func mouse_tile(p: Vector2) -> Vector2i:
 	# The tile under a screen position on the deck being looked at.
-	var c: Vector2i = tile_of(p)
+	var c: Vector2i = tile_of(p - Vector2(0, view_shift))
 	if c.y < 0 or c.y >= GH:
 		return Vector2i(c.x, -5)
 	return c + Vector2i(0, view_deck * DECK_OFF)
@@ -1049,7 +1063,7 @@ func start_voyage() -> void:
 	pax_mix = forecast_mix(v_n)
 	mix_all = pax_mix.duplicate()
 	if autotest:
-		print("   ", forecast_line())
+		print("   ", forecast_line(false))
 	v_tickets = 0.0
 	for tid in pax_mix:
 		v_tickets += ticket_price * float(PaxTypes.get_type(tid)["fare"])
@@ -2055,107 +2069,14 @@ func build_hud() -> void:
 		speed_buttons.append([s, b])
 		sx += 45.0
 
-	var bottom := Panel.new()
-	bottom.theme = th
-	bottom.add_theme_stylebox_override("panel", UITheme.bar(true))
-	bottom.position = Vector2(0, 646)
-	bottom.size = Vector2(1280, 118)
-	layer.add_child(bottom)
-	var x := 8.0
-	for t in BUILD_ORDER:
-		var b = BuildButton.new()
-		var bd0: Dictionary = DEFS[t]
-		b.id = t
-		b.title = bd0["name"]
-		b.cost = int(bd0["cost"])
-		b.col = bd0["color"]
-		b.size_tiles = bd0["size"]
-		b.position = Vector2(x, 4)
-		b.size = Vector2(79, 44)
-		b.focus_mode = Control.FOCUS_NONE
-		b.tooltip_text = room_tip(t)
-		b.pressed.connect(select_tool.bind(t))
-		bottom.add_child(b)
-		build_btns[t] = b
-		x += 81.0
-	for extra in [["wall", "Wall", WALL_COST, "Wall: drag to paint. Blocks the way, and queues stop at it."],
-			["carpet", "Corridor", CARPET_COST, "Corridor: drag to paint. People walk faster on it and prefer it."],
-			["stairs", "Stairs", STAIR_COST, "Stairs between decks: cheap, single file, tiring."],
-			["lift", "Lift", LIFT_COST, "Lift between decks: one car that carries eight."],
-			["bulldoze", "Bulldoze", 0.0, "Bulldoze: click a room, or drag over walls and corridor. Half your money back."]]:
-		var eb = BuildButton.new()
-		eb.id = extra[0]
-		eb.title = extra[1]
-		eb.cost = int(extra[2])
-		eb.is_room = false
-		eb.position = Vector2(x, 4)
-		eb.size = Vector2(52, 44)
-		eb.focus_mode = Control.FOCUS_NONE
-		eb.tooltip_text = extra[3]
-		eb.pressed.connect(select_tool.bind(extra[0]))
-		bottom.add_child(eb)
-		build_btns[extra[0]] = eb
-		x += 54.0
-	x += 78.0
-	var hb := Button.new()
-	hb.clip_text = true
-	hb.text = "Jam map"
-	hb.position = Vector2(978, 60)
-	hb.size = Vector2(68, 32)
-	hb.focus_mode = Control.FOCUS_NONE
-	hb.add_theme_font_size_override("font_size", 12)
-	hb.pressed.connect(func(): show_heat = not show_heat)
-	bottom.add_child(hb)
-	x += 78.0
-	btn_board = Button.new()
-	btn_board.text = "BOARD"
-	btn_board.position = Vector2(1132, 60)
-	btn_board.size = Vector2(138, 32)
-	btn_deck = Button.new()
-	btn_deck.clip_text = true
-	btn_deck.position = Vector2(1050, 60)
-	btn_deck.size = Vector2(78, 32)
-	btn_deck.focus_mode = Control.FOCUS_NONE
-	btn_deck.add_theme_font_size_override("font_size", 12)
-	btn_deck.pressed.connect(deck_button)
-	bottom.add_child(btn_deck)
-	btn_board.clip_text = true
-	btn_board.focus_mode = Control.FOCUS_NONE
-	btn_board.add_theme_font_size_override("font_size", 12)
-	btn_board.pressed.connect(start_voyage)
-	UITheme.primary(btn_board)
-	btn_board.add_theme_font_size_override("font_size", 14)
-	bottom.add_child(btn_board)
-	hud["board"] = btn_board
-	lbl_info = Label.new()
-	lbl_info.position = Vector2(10, 96)
-	lbl_info.size = Vector2(1260, 20)
-	lbl_info.clip_text = true
-	lbl_info.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	lbl_info.add_theme_font_size_override("font_size", 12)
-	bottom.add_child(lbl_info)
-	hud["info"] = lbl_info
-	lbl_crew = Label.new()
-	lbl_crew.position = Vector2(10, 60)
-	lbl_crew.add_theme_font_size_override("font_size", 12)
-	lbl_crew.add_theme_constant_override("line_spacing", -3)
-	bottom.add_child(lbl_crew)
-	var cx := 262.0
-	for item in [["Hire steward", "steward", true], ["Fire", "steward", false], ["Hire cleaner", "cleaner", true], ["Fire", "cleaner", false]]:
-		var cb := Button.new()
-		cb.clip_text = true
-		cb.text = item[0]
-		cb.position = Vector2(cx, 60)
-		cb.size = Vector2(96 if item[2] else 40, 32)
-		cb.focus_mode = Control.FOCUS_NONE
-		cb.add_theme_font_size_override("font_size", 12)
-		if item[2]:
-			cb.pressed.connect(hire.bind(item[1]))
-			hud["hire_" + str(item[1])] = cb
-		else:
-			cb.pressed.connect(fire.bind(item[1]))
-		bottom.add_child(cb)
-		cx += 98.0 if item[2] else 46.0
+	menu = ShelfMenu.new()
+	menu.theme = th
+	layer.add_child(menu)
+	menu.setup(self)
+	btn_board = menu.btn["board"]
+	lbl_info = Label.new()      # the long line of detail, kept as text; the menu shows it in a strip when it matters
+	lbl_info.visible = false
+	layer.add_child(lbl_info)
 
 	report_panel = ReportView.new()
 	report_panel.theme = th
@@ -2178,63 +2099,14 @@ func build_hud() -> void:
 	UITheme.primary(nb)
 	report_panel.add_child(nb)
 	btn_next = nb
-	var pb := Button.new()
-	pb.clip_text = true
-	pb.text = "Voyage"
-	pb.position = Vector2(556, 60)
-	btn_prov = Button.new()
-	btn_prov.clip_text = true
-	btn_prov.text = "Provisions"
-	btn_prov.position = Vector2(680, 60)
-	btn_prov.clip_text = true
-	btn_prov.size = Vector2(82, 32)
-	btn_prov.focus_mode = Control.FOCUS_NONE
-	btn_prov.add_theme_font_size_override("font_size", 12)
-	btn_prov.pressed.connect(open_provisions)
-	bottom.add_child(btn_prov)
-	hud["provisions"] = btn_prov
-	lbl_stock = Label.new()
-	lbl_stock.position = Vector2(10, 81)
-	lbl_stock.visible = false
-	lbl_stock.add_theme_font_size_override("font_size", 12)
-	lbl_stock.add_theme_color_override("font_color", Color(0.75, 0.9, 0.75))
-	bottom.add_child(lbl_stock)
 	prov_panel = ProvPanel.new()
 	layer.add_child(prov_panel)
 	prov_panel.purchase_requested.connect(_on_purchase)
 	prov_panel.closed.connect(close_provisions)
-	btn_shows = Button.new()
-	btn_shows.clip_text = true
-	btn_shows.text = "Shows"
-	btn_shows.position = Vector2(764, 60)
-	btn_shows.size = Vector2(58, 32)
-	btn_shows.focus_mode = Control.FOCUS_NONE
-	btn_shows.add_theme_font_size_override("font_size", 12)
-	btn_shows.pressed.connect(open_shows)
-	bottom.add_child(btn_shows)
 	ent_panel = EntPanel.new()
 	layer.add_child(ent_panel)
 	ent_panel.sign_requested.connect(_on_sign)
 	ent_panel.closed.connect(ent_panel.close)
-	pb.size = Vector2(62, 32)
-	pb.focus_mode = Control.FOCUS_NONE
-	pb.add_theme_font_size_override("font_size", 12)
-	pb.pressed.connect(open_planner)
-	bottom.add_child(pb)
-	btn_tours = Button.new()
-	var more: Array = [[btn_tours, "Tours", 620.0, 58.0, open_tours], [Button.new(), "Prices", 824.0, 60.0, open_prices]]
-	btn_dock = Button.new()
-	more.append([btn_dock, "Dry Dock", 886.0, 90.0, open_refit])
-	for m in more:
-		var mb: Button = m[0]
-		mb.clip_text = true
-		mb.text = m[1]
-		mb.position = Vector2(m[2], 60)
-		mb.size = Vector2(m[3], 32)
-		mb.focus_mode = Control.FOCUS_NONE
-		mb.add_theme_font_size_override("font_size", 12)
-		mb.pressed.connect(m[4])
-		bottom.add_child(mb)
 	exc_panel = ExcPanel.new()
 	layer.add_child(exc_panel)
 	exc_panel.closed.connect(exc_panel.close)
@@ -2345,20 +2217,7 @@ func update_hud() -> void:
 		lbl_money.add_theme_color_override("font_color", UITheme.TEAL_LT if money >= 0.0 else UITheme.CORAL_LT)
 		lbl_status.position.x = lbl_money.position.x + lbl_money.get_minimum_size().x + 18.0
 	lbl_status.text = "%s   ·   Aboard %d / %d beds%s   ·   Mood %s" % [ph, aboard, total_beds(), shore_txt, mood]
-	for bid in build_btns:
-		var bb = build_btns[bid]
-		bb.set_state(money >= bb.cost, tool == bid)
-	btn_board.disabled = phase != PH_PORT
-	btn_deck.text = "Add deck" if not upper_deck else ("Main deck" if view_deck == 0 else "Upper deck")
-	btn_shows.disabled = phase != PH_PORT or count_rooms("theatre") == 0
-	btn_tours.disabled = phase != PH_PORT
-	btn_dock.disabled = phase != PH_PORT
-	btn_prov.disabled = not (phase == PH_PORT or (phase == PH_SEA and not port_today.is_empty()))
-	lbl_stock.text = prov.summary()
-	var wages := 0.0
-	for c in crew:
-		wages += float(WAGE[c.role])
-	lbl_crew.text = "Crew: %d stewards, %d cleaners\n$%d a day in wages" % [count_crew("steward"), count_crew("cleaner"), int(wages)]
+	menu.refresh(get_process_delta_time())
 	if sel_pax != null and (sel_pax.state == ST_GONE or not pax.has(sel_pax)):
 		sel_pax = null
 	if sel_pax != null:
@@ -2397,6 +2256,22 @@ func update_hud() -> void:
 			lbl_info.text = "Aboard: " + PaxTypes.summary(mix_all) + "     " + prov.summary()
 		else:
 			lbl_info.text = "Click a room or a passenger for the details.  Space pauses.  Queues grow outwards from each door arrow."
+	var wanted: bool = sel_pax != null or selected != null or (tool == "" and (is_lift(hover) or menu.show_forecast))
+	menu.set_info(lbl_info.text if wanted else "")
+
+
+func _input(e: InputEvent) -> void:
+	# Tab swaps decks, as it always has, unless the keyboard is walking the menu.
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_TAB and not e.shift_pressed and upper_deck and get_viewport().gui_get_focus_owner() == null and not modal_open() and open_panel_name() == "":
+		show_deck(1 - view_deck)
+		get_viewport().set_input_as_handled()
+
+
+func show_deck(n: int) -> void:
+	if upper_deck and view_deck != n:
+		view_deck = n
+		tool = tool if (tool == "stairs" or tool == "lift") else ""
+		selected = null
 
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -2413,7 +2288,7 @@ func _unhandled_input(e: InputEvent) -> void:
 				return
 			if guide.is_active() and guide.is_showing() and guide.bubble_rect().has_point(e.position):
 				return      # reading the prompt, not building under it
-			click_px = e.position + Vector2(0, view_deck * DECK_OFF * TILE)
+			click_px = e.position + Vector2(0, view_deck * DECK_OFF * TILE - view_shift)
 			last_paint = mouse_tile(e.position)
 			click(build_cell(last_paint))
 	elif e is InputEventMouseMotion and (e.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
@@ -2437,12 +2312,11 @@ func _unhandled_input(e: InputEvent) -> void:
 			door = (door + 1) % 4
 		elif e.keycode == KEY_SPACE:
 			set_speed(1 if speed == 0 else 0)
-		elif e.keycode == KEY_TAB and upper_deck:
-			view_deck = 1 - view_deck
-			selected = null
 		elif e.keycode == KEY_H:
 			show_heat = not show_heat
 		elif e.keycode == KEY_ESCAPE:
+			if tool == "":
+				menu.set_open("")
 			tool = ""
 
 
@@ -2597,16 +2471,17 @@ func present(delta: float) -> void:
 			needed += 1
 	var short: Dictionary = prov.shortfall(expected_pax(), Ports.plan_days(stops).size())
 	var s := {"phase": phase, "rooms": counts, "beds": total_beds(), "stewards": count_crew("steward"), "stewards_needed": needed,
-		"cleaners": count_crew("cleaner"), "money": money, "tool": tool, "forecast_net": float(forecast()["net"]) if total_beds() > 0 and phase == PH_PORT else -1.0,
+		"cleaners": count_crew("cleaner"), "money": money, "tool": tool, "forecast_net": float(forecast_net()) if total_beds() > 0 and phase == PH_PORT else -1.0,
 		"stocked": int(short["total"]) <= 20, "panel": open_panel_name(), "voyage": voyage, "speed": speed, "day": day}
 	tour_spot = Rect2i()
 	var targets := {"deck": suggest_spot(tool) if DEFS.has(tool) and view_deck == 0 else Rect2(ORIGIN + Vector2(2, 6) * TILE, Vector2(6, 8) * TILE), "gangway": tile_rect(GANGWAY),
 		"tannoy": Rect2(Tannoy.AREA.position, Vector2(Tannoy.AREA.size.x, 34)), "report": rect_of(report_panel), "report_next": rect_of(btn_next),
 		"speed": Rect2(rect_of(speed_buttons[0][1]).position, Vector2(177, 32))}
-	for bid in build_btns:
-		targets["build:" + str(bid)] = rect_of(build_btns[bid])
+	for k in ["deck", "gangway"]:
+		targets[k] = Rect2(targets[k].position + Vector2(0, view_shift), targets[k].size)
 	for k in hud:
 		targets[k] = rect_of(hud[k])
+	targets.merge(menu.targets())
 	if tannoy.showing():
 		targets["tannoy"] = tannoy.banner_rect()
 	targets["provisions_auto"] = rect_of(prov_panel.btn_auto)
@@ -3271,18 +3146,25 @@ func forecast() -> Dictionary:
 		"beds_needed": int(ceil(fixed / maxf(1.0, per_bed)))}
 
 
-func forecast_line() -> String:
+func forecast_net() -> int:
+	# Money in and money out are rounded first, then subtracted, so the figures shown add up.
+	var fc: Dictionary = forecast()
+	return roundi(float(fc["income"])) - roundi(float(fc["costs"]))
+
+
+func forecast_line(rounded: bool = true) -> String:
+	# The test log keeps the old whole-dollar figures (rounded = false) so runs can be compared with earlier ones.
 	if total_beds() == 0:
 		return "Build a Check-in, some Cabin Blocks and hire a steward. Dry Dock has a longer hull and more lifeboats."
 	var fc: Dictionary = forecast()
-	var t := "Forecast: %d passengers, about $%d in, $%d out" % [int(fc["pax"]), int(fc["income"]), int(fc["costs"])]
+	var t := "Forecast: %d passengers, about $%d in, $%d out" % [int(fc["pax"]), roundi(float(fc["income"])) if rounded else int(fc["income"]), roundi(float(fc["costs"])) if rounded else int(fc["costs"])]
 	if float(fc["net"]) < 0.0:
 		if int(fc["beds_needed"]) > pax_limit():
 			t += " = LOSS. More beds will not fix it: check wages, fares and route."
 		else:
 			t += " = LOSS. Needs ~%d beds to break even." % int(fc["beds_needed"])
 	else:
-		t += " = +$%d." % int(fc["net"])
+		t += " = +$%d." % (forecast_net() if rounded else int(fc["net"]))
 	if total_beds() > pax_limit():
 		t += " Lifeboats seat only %d: more in Dry Dock." % pax_limit()
 	return t

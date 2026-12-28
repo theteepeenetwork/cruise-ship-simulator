@@ -48,6 +48,9 @@ var sea_t := 1.0
 var widths := {}
 const KINDS := ["regular", "pensioner", "family", "party", "roller", "culture", "pincher", "steward", "cleaner"]
 const CELL := Vector2(36, 40)
+const ShelfButton = preload("res://scripts/shelf_button.gd")
+const MINT := Color("80d0bf")
+const CORAL := Color("d86954")
 const CELL_O := Vector2(15, 24)      # where a person's position sits inside a cell
 var font: Font
 
@@ -323,8 +326,8 @@ func draw_live(ci: CanvasItem) -> void:
 		var other_name: String = "upper" if g.view_deck == 0 else "main"
 		var txt: String = "%s DECK  ·  %d on the %s deck  ·  Tab swaps" % ["MAIN" if g.view_deck == 0 else "UPPER", elsewhere, other_name]
 		var w: float = font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-		RoomArt.box(ci, Rect2(1268 - w - 16, 622, w + 16, 18), Color(0.05, 0.13, 0.21, 0.85), 9, BRASS, 1)
-		ci.draw_string(font, Vector2(1268 - w - 8, 635), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, CREAM)
+		RoomArt.box(ci, Rect2(1268 - w - 16, 678, w + 16, 18), Color(0.05, 0.13, 0.21, 0.85), 9, BRASS, 1)
+		ci.draw_string(font, Vector2(1268 - w - 8, 691), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, CREAM)
 
 
 func room_live(ci: CanvasItem, r, px: Rect2, sailing: bool) -> void:
@@ -455,7 +458,29 @@ func ghosts(ci: CanvasItem) -> void:
 		var gp: Rect2 = g.room_px(rect)
 		door_mat(ci, rect, g.door, Color.WHITE)
 		RoomArt.room(ci, tool, gp.position, gp.size, g.DEFS[tool]["color"], g.door)
-		RoomArt.box(ci, gp, Color(0.2, 0.9, 0.3, 0.3) if ok else Color(0.95, 0.2, 0.2, 0.55), 5, Color(0.2, 1.0, 0.4) if ok else Color(1.0, 0.25, 0.2), 2)
+		# Solid mint with a tick when it fits; dashed coral with a cross when it does not, or costs too much.
+		var short: float = float(g.DEFS[tool]["cost"]) - g.money
+		var good: bool = ok and short <= 0.0
+		var tag: String = "Place %s" % g.DEFS[tool]["name"]
+		if short > 0.0:
+			tag = "$%s short" % ShelfButton.commas(ceili(short))
+		elif not ok:
+			tag = "Does not fit here"
+		if good:
+			RoomArt.box(ci, gp, Color(MINT, 0.22), 5, MINT, 3)
+		else:
+			RoomArt.box(ci, gp, Color(CORAL, 0.38), 5)
+			ShelfButton.dashed(ci, gp, CORAL, 3.0, 5.0)
+		var tw: float = font.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+		var pill := Rect2(gp.position.x + gp.size.x / 2.0 - (tw + 34.0) / 2.0, gp.position.y - 30.0, tw + 34.0, 24.0)
+		if pill.position.y + g.view_shift < 46.0:
+			pill.position.y = gp.end.y + 6.0
+		RoomArt.box(ci, pill, MINT if good else Color("ffb3a3"), 6, Color("122134"), 2)
+		if good:
+			ShelfButton.tick(ci, pill.position + Vector2(14, 12), 5.0, Color("122134"))
+		else:
+			ShelfButton.cross(ci, pill.position + Vector2(14, 12), 4.0, Color("122134"))
+		ci.draw_string(font, pill.position + Vector2(25, 17), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("122134"))
 	elif tool == "bulldoze" and g.grid_room.has(hover):
 		ci.draw_rect(g.room_px(g.grid_room[hover].rect), Color(1, 0, 0, 0.4))
 

@@ -23,7 +23,7 @@ signal finished(skipped: bool)
 
 const SCREEN := Vector2(1280, 764)
 const TOP_BAR := 40.0          # the HUD's top bar ends here
-const BOTTOM_HUD := 646.0      # the HUD's bottom strip starts here
+const BOTTOM_HUD := 704.0      # the HUD's bottom strip starts here
 const MARGIN := 8.0
 const GAP := 22.0              # between the bubble and its target: room for the pointer and ring
 const TAIL := 13.0             # length of the pointer triangle
@@ -86,10 +86,10 @@ const COPY := {
 	"provisions_open": "The hold is empty. Passengers notice that sort of thing by lunchtime. Open Provisions.",
 	"provisions_fill": "Press the big Auto-fill button. It buys food, drink and gifts for the whole trip.",
 	"provisions_close": "Fully stocked. Press Done and we can get on.",
-	"forecast_good": "This line is the forecast for the coming cruise. Yours says a profit of $%d. Looking smug is permitted.",
-	"forecast_bad": "The forecast line along the bottom says LOSS. Build another Cabin Block: more beds, more tickets.",
-	"forecast_bad_place": "Click a clear patch of deck. The forecast line will tell you when the sums come right.",
-	"forecast_tool": "Right-click to put your tool away. The forecast for the cruise appears on this line.",
+	"forecast_good": "This is the forecast for the coming cruise. Yours says a profit of $%d. Looking smug is permitted.",
+	"forecast_bad": "The forecast beside BOARD says Loss. Build another Cabin Block: more beds, more tickets.",
+	"forecast_bad_place": "Click a clear patch of deck. The forecast beside BOARD will tell you when the sums come right.",
+	"forecast_tool": "Right-click to put your tool away, and we will look at the forecast beside BOARD.",
 	"board": "Shipshape. Press BOARD to let the public in. After that it is too late to change your mind.",
 	"sea_boarding": "Here they come. This is the tannoy. It tells you what is going wrong, promptly and with relish.",
 	"sea_speed": "We are at sea. These set the pace: pause, 1x, 2x and 4x. Space also pauses, for a quiet think.",
@@ -101,13 +101,13 @@ const COPY := {
 
 # One extra line for a player who has sat on a step for HINT_AFTER seconds.
 const HINTS := {
-	"checkin": "Stuck? Bottom-left button, then any empty patch of deck.",
+	"checkin": "Stuck? Press Build, bottom left, then Check-in, then any empty patch of deck.",
 	"cabins": "Each block is $1,500 and sleeps four. You can afford it.",
-	"buffet": "Buffet button, then a clear patch of deck four tiles by three.",
-	"toilet": "Toilets button, then a gap two tiles by two.",
-	"bar": "Bar button, then a clear patch of deck. $1,800 well spent.",
-	"stewards": "The Hire steward button, bottom row. $60 a day each.",
-	"cleaner": "The Hire cleaner button, bottom row. $45 a day.",
+	"buffet": "Build, then Buffet, then a clear patch of deck four tiles by three.",
+	"toilet": "Build, then Toilets, then a gap two tiles by two.",
+	"bar": "Build, then Bar, then a clear patch of deck. $1,800 well spent.",
+	"stewards": "Press Crew, then Hire steward. $60 a day each.",
+	"cleaner": "Press Crew, then Hire cleaner. $45 a day.",
 	"provisions": "Short of cash? Buy what you can, then press BOARD anyway.",
 	"board": "BOARD may grumble first. Read the tannoy, then press it again.",
 }
@@ -457,7 +457,7 @@ func _wants(id: String, s: Dictionary) -> Array:
 		"sea_speed":
 			return ["speed"]
 		"sea_minds":
-			return ["info"]
+			return ["deck"]
 		"report_stars", "report_money":
 			return ["report"]
 		"farewell":

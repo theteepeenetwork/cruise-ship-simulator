@@ -29,3 +29,7 @@ SIL Open Font License 1.1), which ships with Godot itself.
 ## Engine
 
 Made with [Godot Engine](https://godotengine.org) 4.8 (MIT licence).
+
+## Menu icons
+
+The white pixel icons in `assets/ui/` (build, crew, cruise, view, padlock, shoes) came with the project owner's own design handover for the shelf menu. No third-party source.
