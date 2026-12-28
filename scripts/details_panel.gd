@@ -319,7 +319,10 @@ func fill_forecast() -> void:
 	var net: int = g.forecast_net()
 	var days: int = Ports.plan_days(g.stops).size()
 	sub = "A rough guess for a %d-day cruise." % days
-	row("Passengers", "%d, for %d beds" % [int(fc["pax"]), g.total_beds()])
+	if g.boats_short() > 0 and int(fc["pax"]) >= g.pax_limit():
+		row("Passengers", "%d, lifeboats full" % int(fc["pax"]), LOSS)
+	else:
+		row("Passengers", "%d, for %d beds" % [int(fc["pax"]), g.total_beds()])
 	row("Money in", money(roundi(float(fc["income"]))), MINT)
 	row("Money out", money(roundi(float(fc["costs"]))), LOSS)
 	var furious: int = roundi(float(fc["furious"]))
@@ -338,7 +341,7 @@ func fill_forecast() -> void:
 		else:
 			items.append({"k": "text", "v": "Needs about %d beds to break even." % int(fc["beds_needed"])})
 	if g.total_beds() > g.pax_limit():
-		items.append({"k": "text", "v": "Lifeboats seat only %d. Dry Dock sells more." % g.pax_limit()})
+		items.append({"k": "text", "v": g.boats_tip()})
 	var w: Dictionary = PaxTypes.mix_weights(g.mix_ctx())
 	var ids: Array = w.keys()
 	ids.sort_custom(func(a, b): return float(w[a]) > float(w[b]))

@@ -2828,6 +2828,8 @@ func build_demo_ship() -> void:
 	refit.set_level("hull", refit.max_level("hull"))
 	while total_beds_planned(plan) > int(refit.value("pax_limit")) and not refit.is_maxed("lifeboats"):
 		refit.set_level("lifeboats", refit.level("lifeboats") + 1)
+	if args.has("--fewboats"):
+		refit.set_level("lifeboats", 0)     # the ship a new player has: beds outrun the seats
 	apply_refit()
 	if (not starter and not nodesk) or extras.has("desk"):
 		plan.append(["desk", Vector2i(13, 4), 0])
@@ -3478,6 +3480,19 @@ func fill() -> float:
 
 func pax_limit() -> int:
 	return int(refit.value("pax_limit"))
+
+
+func boats_short() -> int:
+	# Beds that can never sell because nobody has a lifeboat seat to go with them.
+	return maxi(0, total_beds() - pax_limit())
+
+
+func boats_tip() -> String:
+	if boats_short() == 0:
+		return ""
+	if refit.is_maxed("lifeboats"):
+		return "%d beds, but lifeboat seats for only %d, and there are no bigger lifeboats to buy." % [total_beds(), pax_limit()]
+	return "%d beds, but lifeboat seats for only %d. Buy Lifeboats in Dry Dock ($%d) to carry more." % [total_beds(), pax_limit(), int(refit.next_cost("lifeboats"))]
 
 
 func bookings() -> int:

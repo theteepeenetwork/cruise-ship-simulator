@@ -249,6 +249,12 @@ func refresh(delta: float) -> void:
 	btn["crew"].badge_hot = asks > 0
 	btn["crew"].tip = "" if asks == 0 else ("%d of the crew would like a pay rise." % asks if asks > 1 else "One of the crew would like a pay rise.")
 
+	var boats: String = g.boats_tip()
+	var boats_buy: bool = boats != "" and not g.refit.is_maxed("lifeboats")
+	btn["cruise"].badge = "!" if boats_buy else ""
+	btn["cruise"].badge_hot = boats_buy
+	btn["cruise"].tip = boats if boats_buy else ""
+
 	if open == "build":
 		for id in tiles:
 			var b = tiles[id]
@@ -274,6 +280,9 @@ func refresh(delta: float) -> void:
 		var no_theatre: bool = port and g.count_rooms("theatre") == 0
 		lock(cruise["shows"], not port or no_theatre, "Build a Theatre first." if no_theatre else "The bill is set before you sail.")
 		lock(cruise["dock"], not port, "The ship is in the water, and in use. Only while you are tied up at home.")
+		cruise["dock"].sub = "Lifeboats are full" if boats_buy else "Upgrade the ship"
+		if port and boats_buy:
+			cruise["dock"].tip = boats
 	elif open == "view":
 		var up: int = 1 if g.upper_deck else 0
 		if up != had_upper:
