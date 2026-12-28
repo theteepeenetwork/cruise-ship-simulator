@@ -38,7 +38,6 @@ var viewb := {}              # jam, deck, main, upper
 var crewb := {}              # the stand-in hire and dismiss buttons
 var shelves := {}            # name -> the shelf's panel
 var status: Label
-var strip: Label
 var tipper: Control
 var hovered = null
 var tip_key := ""
@@ -96,24 +95,6 @@ func setup(game) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	size = Vector2(1280, 764)
 	padlock = tex("padlock")
-
-	strip = Label.new()
-	var ssb := StyleBoxFlat.new()
-	ssb.bg_color = Color(PANEL, 0.94)
-	ssb.set_corner_radius_all(6)
-	ssb.content_margin_left = 10
-	ssb.content_margin_right = 10
-	ssb.content_margin_top = 4
-	ssb.content_margin_bottom = 4
-	strip.add_theme_stylebox_override("normal", ssb)
-	strip.add_theme_font_size_override("font_size", 13)
-	strip.add_theme_color_override("font_color", CREAM)
-	strip.position = Vector2(12, 672)
-	strip.size = Vector2(1256, 26)
-	strip.clip_text = true
-	strip.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	strip.visible = false
-	add_child(strip)
 
 	var bar: Panel = panel(Vector2(0, BAR_Y), Vector2(1280, 60), false)
 	bar.visible = true
@@ -210,7 +191,13 @@ func setup(game) -> void:
 	status.add_theme_constant_override("line_spacing", -2)
 	bar.add_child(status)
 	btn["forecast"] = make("forecast", "", Vector2(870, 8), Vector2(214, 46), bar)
-	btn["forecast"].chosen.connect(func(): show_forecast = not show_forecast)
+	btn["forecast"].chosen.connect(func():
+		show_forecast = not show_forecast
+		if show_forecast:      # the forecast takes the panel from whatever was selected
+			g.tool = ""
+			g.selected = null
+			g.sel_pax = null
+			g.sel_crew = null)
 	btn["board"] = make("board", "BOARD", Vector2(1092, 8), Vector2(176, 46), bar)
 	btn["board"].chosen.connect(func(): g.start_voyage())
 
@@ -219,6 +206,14 @@ func setup(game) -> void:
 	tipper.size = size
 	tipper.draw.connect(draw_tip)
 	add_child(tipper)
+
+
+func watch(b) -> void:
+	# Give a button that lives elsewhere the same hover tooltip.
+	b.mouse_entered.connect(func(): hovered = b)
+	b.mouse_exited.connect(func():
+		if hovered == b:
+			hovered = null)
 
 
 func toggle(id: String) -> void:
@@ -252,19 +247,6 @@ func cruise_go(id: String) -> void:
 			g.open_prices()
 		"dock":
 			g.open_refit()
-
-
-func set_info(text: String) -> void:
-	if text != strip.text:
-		strip.text = text
-	strip.visible = text != ""
-	var y := 672.0
-	if open == "build":
-		y = 572.0
-	elif open != "":
-		y = 588.0
-	if strip.position.y != y:
-		strip.position.y = y
 
 
 func refresh(delta: float) -> void:
@@ -332,7 +314,10 @@ func refresh(delta: float) -> void:
 	var t := ""
 	var tool: String = g.tool
 	if tool == "":
-		if g.show_heat:
+		if g.is_lift(g.hover):
+			var hl: Dictionary = g.lifts[g.lift_foot(g.hover)]
+			t = "Lift: %d aboard, carried %d this cruise. Holds %d." % [(hl["riders"] as Array).size(), int(hl["carried"]), g.LIFT_CAP]
+		elif g.show_heat:
 			t = "Jam map is on. Bigger square, bigger queue."
 	elif tool == "bulldoze":
 		t = "Click a room, or drag over walls and corridor. Half your money back."
@@ -380,7 +365,7 @@ func rect_of(c: Control) -> Rect2:
 func targets() -> Dictionary:
 	# Where the first-voyage tour should point for each thing it asks for. When the
 	# shelf that holds a control is shut, it points at the button that opens it.
-	var out := {"board": rect_of(btn["board"]), "info": rect_of(strip) if strip.visible else rect_of(btn["forecast"]),
+	var out := {"board": rect_of(btn["board"]), "info": rect_of(btn["forecast"]),
 		"forecast": rect_of(btn["forecast"])}
 	for id in tiles:
 		out["build:" + str(id)] = rect_of(tiles[id]) if open == "build" else rect_of(btn["build"])

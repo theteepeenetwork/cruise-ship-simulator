@@ -31,6 +31,7 @@ const ReportView = preload("res://scripts/report_view.gd")
 const GameAudio = preload("res://scripts/audio.gd")
 const Guide = preload("res://scripts/guide.gd")
 const ShelfMenu = preload("res://scripts/menu_bar.gd")
+const DetailsPanel = preload("res://scripts/details_panel.gd")
 const SaveGame = preload("res://scripts/savegame.gd")
 
 # ---------------------------------------------------------------- layout
@@ -282,6 +283,8 @@ var hover := Vector2i(-1, -1)
 var show_heat := false
 var selected = null
 var sel_pax = null           # the passenger being followed, if any
+var sel_crew = null          # the crew member being followed, if any
+var details                  # details_panel.gd: the panel over the sea, top right
 var click_px := Vector2()
 var font: Font
 
@@ -314,6 +317,7 @@ var perf_worst := 0.0
 var shot_mode := false
 var shot_kind := ""
 var shot_t := 0.0
+var shot_sel := ""           # --select=forecast, pax, crew or room:<type>, for screenshots of the details panel
 var last_report := ""
 
 
@@ -352,6 +356,8 @@ func _ready() -> void:
 			menu.set_open.call_deferred(a.substr(8))
 		elif a.begins_with("--tool="):
 			set_deferred("tool", a.substr(7))
+		elif a.begins_with("--select="):
+			shot_sel = a.substr(9)
 		elif a.begins_with("--cash="):
 			set_deferred("money", float(a.substr(7)))
 	no_tour = args.has("--notour") or autotest or perf_mode or (shot_mode and shot_kind != "tour")
@@ -458,6 +464,23 @@ func _process(delta: float) -> void:
 			for i in speed:
 				sim_step(dt)
 	if shot_mode and shot_ready():
+		if shot_sel == "forecast":
+			menu.show_forecast = true
+		elif shot_sel == "pax" and sel_pax == null:
+			for p in pax:
+				if p.state == ST_QUEUE or p.state == ST_WALK:
+					sel_pax = p
+					break
+		elif shot_sel == "crew" and sel_crew == null:
+			for c in crew:
+				if c.state != ST_INSIDE:
+					sel_crew = c
+					break
+		elif shot_sel.begins_with("room:") and selected == null:
+			for r in rooms:
+				if r.type == shot_sel.substr(5):
+					selected = r
+					break
 		shot_t += delta
 		if shot_t > 1.5:
 			var img := get_viewport().get_texture().get_image()
@@ -2074,6 +2097,11 @@ func build_hud() -> void:
 	layer.add_child(menu)
 	menu.setup(self)
 	btn_board = menu.btn["board"]
+	details = DetailsPanel.new()
+	details.theme = th
+	layer.add_child(details)
+	details.setup(self)
+	menu.watch(details.btn_act)
 	lbl_info = Label.new()      # the long line of detail, kept as text; the menu shows it in a strip when it matters
 	lbl_info.visible = false
 	layer.add_child(lbl_info)
@@ -2174,6 +2202,8 @@ func select_tool(t: String) -> void:
 	deck_ask = false
 	tool = "" if tool == t else t
 	selected = null
+	sel_pax = null
+	sel_crew = null
 
 
 func announce(kind: String) -> void:
@@ -2256,8 +2286,10 @@ func update_hud() -> void:
 			lbl_info.text = "Aboard: " + PaxTypes.summary(mix_all) + "     " + prov.summary()
 		else:
 			lbl_info.text = "Click a room or a passenger for the details.  Space pauses.  Queues grow outwards from each door arrow."
-	var wanted: bool = sel_pax != null or selected != null or (tool == "" and (is_lift(hover) or menu.show_forecast))
-	menu.set_info(lbl_info.text if wanted else "")
+	if sel_crew != null and not crew.has(sel_crew):
+		sel_crew = null
+	details.refresh()
+	tannoy.centre_x = 482.0 if details.visible else 640.0
 
 
 func _input(e: InputEvent) -> void:
@@ -2282,6 +2314,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			tool = ""
 			selected = null
 			sel_pax = null
+			sel_crew = null
 		elif e.button_index == MOUSE_BUTTON_LEFT:
 			if tannoy.log_open:
 				tannoy.toggle_log()
@@ -2334,6 +2367,8 @@ func click(c: Vector2i) -> void:
 	else:
 		# A passenger under the pointer wins over the room behind them.
 		sel_pax = null
+		sel_crew = null
+		menu.show_forecast = false
 		var best_d := 11.0
 		for p in pax:
 			if p.state == ST_GONE or p.state == ST_ASHORE or p.state == ST_INSIDE:
@@ -2342,7 +2377,15 @@ func click(c: Vector2i) -> void:
 			if pd < best_d:
 				best_d = pd
 				sel_pax = p
-		selected = null if sel_pax != null else grid_room.get(c, null)
+		for cm in crew:
+			if cm.state == ST_INSIDE or cm.riding or not seen(tile_of(cm.pos)):
+				continue
+			var cd: float = cm.pos.distance_to(click_px)
+			if cd < best_d:
+				best_d = cd
+				sel_crew = cm
+				sel_pax = null
+		selected = null if (sel_pax != null or sel_crew != null) else grid_room.get(c, null)
 
 
 # ================================================================ drawing
@@ -2482,6 +2525,8 @@ func present(delta: float) -> void:
 	for k in hud:
 		targets[k] = rect_of(hud[k])
 	targets.merge(menu.targets())
+	if details.visible:
+		targets["info"] = rect_of(details)
 	if tannoy.showing():
 		targets["tannoy"] = tannoy.banner_rect()
 	targets["provisions_auto"] = rect_of(prov_panel.btn_auto)

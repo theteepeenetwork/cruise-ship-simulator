@@ -8,6 +8,11 @@ const AREA := Rect2(230, 44, 820, 60)      # where the banner may appear
 const KEEP := 9
 
 var text := ""
+var centre_x := 640.0:      # the banner moves left when the details panel is open
+	set(v):
+		if v != centre_x:
+			centre_x = v
+			queue_redraw()
 var age := 99.0
 var hold := 0.0
 var history: Array = []
@@ -46,7 +51,7 @@ func banner_rect() -> Rect2:
 	var w: float = minf(font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x, AREA.size.x - 130.0)
 	var lines: int = 1 if font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x <= AREA.size.x - 130.0 else 2
 	var bw: float = w + 126.0
-	return Rect2(640.0 - bw / 2.0, AREA.position.y + 4.0, bw, 30.0 + (lines - 1) * 20.0)
+	return Rect2(maxf(8.0, centre_x - bw / 2.0), AREA.position.y + 4.0, bw, 30.0 + (lines - 1) * 20.0)
 
 
 func _process(delta: float) -> void:

@@ -281,6 +281,8 @@ func draw_live(ci: CanvasItem) -> void:
 		if not g.seen(g.tile_of(cp)):
 			continue
 		person(ci, cp, c.role, -1.0, vid(c), pose, c.energy < g.TIRED)
+		if c == g.sel_crew:
+			ci.draw_arc(cp, 11.0 + sin(t * 6.0) * 1.5, 0.0, TAU, 24, Color.WHITE, 2.0)
 		if mop:
 			var sw: float = sin(at * 9.0 + vid(c)) * 5.0
 			ci.draw_line(cp + Vector2(5, -2), cp + Vector2(9 + sw, 8), RoomArt.WOOD, 1.5)

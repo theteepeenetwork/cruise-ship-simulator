@@ -233,10 +233,14 @@ func _draw() -> void:
 				draw_texture_rect(padlock, Rect2(14.0 + tw2 + 9.0, 16, 12, 9), false, OFF_TEXT)
 			var sub_col: Color = text_col if active or locked else CREAM.darkened(0.08)
 			draw_string(font, Vector2(14, 47), sub, HORIZONTAL_ALIGNMENT_LEFT, size.x - 20.0, 12, sub_col)
+		"close":
+			cross(self, size / 2.0, 5.0, text_col)
 		"plain":
 			draw_string(font, Vector2(0, size.y / 2.0 + 5.0), title, HORIZONTAL_ALIGNMENT_CENTER, size.x, 14, text_col)
 		"forecast":
 			var colr: Color = MINT if tone >= 0 else LOSS
+			if active:
+				colr = PANEL
 			if tone == 0:
 				draw_string(font, Vector2(0, size.y / 2.0 + 6.0), title, HORIZONTAL_ALIGNMENT_CENTER, size.x, 16, CREAM)
 			else:
@@ -244,7 +248,7 @@ func _draw() -> void:
 				var w2: float = heavy().get_string_size(figure, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
 				var sx: float = (size.x - (22.0 + w1 + 8.0 + w2)) / 2.0
 				triangle(self, Vector2(sx + 7.0, size.y / 2.0), 7.0, tone > 0, colr)
-				draw_string(font, Vector2(sx + 22.0, size.y / 2.0 + 6.0), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, colr.lerp(CREAM, 0.25))
+				draw_string(font, Vector2(sx + 22.0, size.y / 2.0 + 6.0), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, colr if active else colr.lerp(CREAM, 0.25))
 				draw_string(heavy(), Vector2(sx + 22.0 + w1 + 8.0, size.y / 2.0 + 7.0), figure, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, colr)
 		"tile", "tool":
 			draw_string(font, Vector2(0, 16), title, HORIZONTAL_ALIGNMENT_CENTER, size.x, 12, text_col)
