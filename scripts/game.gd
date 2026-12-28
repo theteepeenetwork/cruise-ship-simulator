@@ -35,6 +35,7 @@ const DetailsPanel = preload("res://scripts/details_panel.gd")
 const Roster = preload("res://scripts/roster.gd")
 const PurserOffice = preload("res://scripts/purser_office.gd")
 const SaveGame = preload("res://scripts/savegame.gd")
+const Engineering = preload("res://scripts/engineering.gd")
 
 # ---------------------------------------------------------------- layout
 const TILE := 30
@@ -124,7 +125,8 @@ const DEFS := {
 const STAFFED := ["checkin", "buffet", "bar", "theatre", "shop", "boutique", "casino"]   # closed without a steward
 const DIRT := {"toilet": 3.0, "buffet": 2.0, "bar": 1.2, "pool": 1.0, "theatre": 0.8, "shop": 0.6, "cabins": 2.5, "boutique": 0.4, "casino": 0.8}
 const FILTHY := 60.0
-const WAGE := {"steward": 60.0, "cleaner": 45.0}
+# Wear, the other thing visits do to a room, has its table in scripts/engineering.gd: Engineering.WEAR.
+const WAGE := {"steward": 60.0, "cleaner": 45.0, "engineer": 70.0}
 const TIRED := 25.0          # crew head for a break below this energy
 const BUILD_ORDER := ["checkin", "cabins", "buffet", "toilet", "bar", "theatre", "shop", "pool", "mess", "desk", "boutique", "casino"]
 const NEED_WORD := {"food": "food", "loo": "toilets", "fun": "fun", "rest": "a lie down", "shop": "shops", "checkin": "check-in desk", "tour": "tour desk"}
@@ -220,6 +222,10 @@ var v_fees := 0.0
 var v_exc := 0.0
 var loss_warned := false
 var crew_warned := false
+var wear_warned := false
+var wear_on := true          # rooms wear out and break down. Off for --autotest unless --wear is given, so old runs still match
+var v_breaks := 0            # breakdowns this cruise
+var v_mends := 0             # rooms an engineer serviced or mended this cruise
 var v_mood := 0.0            # arrival mood from the fare and stabilisers, fixed when tickets are sold
 var v_rep := 0.0             # reputation gained or lost to events this cruise
 var ent = Entertainment.new()   # the theatre booking sheet
@@ -353,6 +359,7 @@ func _ready() -> void:
 			PaxTypes.seeded = true
 			seed(int(a.get_slice("=", 1)))
 	autotest = args.has("--autotest")
+	wear_on = not autotest or args.has("--wear")
 	for a in args:
 		if a.begins_with("--shot="):
 			shot_kind = a.get_slice("=", 1)
@@ -511,9 +518,22 @@ func _process(delta: float) -> void:
 						crew_tune(crew[i])
 			office.t_next = 0.0
 		elif shot_sel.begins_with("room:") and selected == null:
+			var want: PackedStringArray = shot_sel.split(":")      # room:bar, room:bar:worn, room:bar:broken, room:bar:mending
 			for r in rooms:
-				if r.type == shot_sel.substr(5):
+				if r.type == want[1]:
 					selected = r
+					if want.size() > 2 and Engineering.wears(r.type):
+						r.wear = 62.0 if want[2] == "worn" else Engineering.BROKEN
+						if want[2] == "mending":      # with --engineers=1: one is already at it
+							for c in crew:
+								if c.role == "engineer":
+									crew_release(c)
+									c.room = r
+									c.goal = "mend"
+									c.state = ST_INSIDE
+									c.timer = 99.0
+									r.engineer = c
+									break
 					break
 		shot_t += delta
 		if shot_t > 1.5:
@@ -1045,6 +1065,13 @@ func start_voyage() -> void:
 				stairs_warned = true
 				announce_text("There are rooms on the upper deck and no stairs to reach them. Press Board again to sail anyway.")
 				return
+	if not (autotest or shot_mode) and not wear_warned and wear_on and count_crew("engineer") == 0:
+		# First press of Board with something about to give and nobody to mend it.
+		var shaky: Array = rooms.filter(func(r): return Engineering.wears(r.type) and r.wear >= Engineering.SHAKY)
+		if not shaky.is_empty():
+			wear_warned = true
+			announce_text("%s on its last legs and there is no engineer aboard. Hire one in the Purser's Office, or press Board again and hope." % ("The %s is" % DEFS[shaky[0].type]["name"] if shaky.size() == 1 else "%d rooms are" % shaky.size()))
+			return
 	if not (autotest or shot_mode) and not loss_warned and float(forecast()["net"]) < 0.0:
 		# First press of Board on a ship that cannot pay its way: say so before sailing.
 		loss_warned = true
@@ -1079,6 +1106,8 @@ func start_voyage() -> void:
 	v_refunds = 0.0
 	v_gone = {"walkouts": 0, "casino": 0.0, "shop": 0.0}
 	v_furious = 0
+	v_breaks = 0
+	v_mends = 0
 	voyage += 1
 	pax.clear()
 	reset_lifts()
@@ -1095,6 +1124,7 @@ func start_voyage() -> void:
 		r.worker = null
 		r.claimed = null
 		r.cleaner = null
+		r.engineer = null
 		r.dirt = 0.0
 		r.wanted = 0.0
 	v_n = bookings()
@@ -1311,6 +1341,9 @@ func finish_voyage() -> void:
 	var missed: int = prov.total_missed()
 	if missed > 0 or int(prov.stats["spoiled"]) > 0:
 		t += "Shelves: %d customers found them empty, %d units of food went off\n" % [missed, int(prov.stats["spoiled"])]
+	if v_breaks > 0:
+		var still: int = Engineering.count_broken(rooms)
+		t += "Breakdowns: %d. %s\n" % [v_breaks, "All mended at sea." if still == 0 else "%d still out of order: the shipyard will charge %s to mend %s." % [still, cash(still * Engineering.YARD_FEE), "it" if still == 1 else "them"]]
 	t += ent.report_text()
 	for extra_line in [exc.report_text(), prices.report_text()]:
 		if str(extra_line) != "":
@@ -1366,6 +1399,11 @@ func finish_voyage() -> void:
 			if r.type != "cabins":
 				print("   %-14s served %3d  income $%4d  maxq %2d  gaveup %2d" % [
 					DEFS[r.type]["name"], r.served, int(r.income), r.max_queue, r.giveups])
+		if wear_on:
+			var most_worn := 0.0
+			for r in rooms:
+				most_worn = maxf(most_worn, r.wear)
+			print("   WEAR: %d breakdowns, %d visits from an engineer, %d rooms still out of order, most worn %d%%" % [v_breaks, v_mends, Engineering.count_broken(rooms), int(most_worn)])
 		print("   money now $%d\n" % int(money))
 		if voyage >= 3 or game_over:
 			get_tree().quit()
@@ -1389,9 +1427,10 @@ func next_cruise() -> void:
 	prov.reset_stats()
 	prov_warned = false
 	crew_warned = false
+	wear_warned = false
 	loss_warned = false
 	phase = PH_PORT
-	crew_homecoming()
+	crew_homecoming(yard_repairs())
 	quay_refill()
 	if not (autotest or shot_mode):
 		SaveGame.write(0, save_data())
@@ -1443,6 +1482,7 @@ func crew_tune(c) -> void:
 	c.drain = Roster.trait_num(c.trait_id, "drain", 1.0) * pow(Roster.STRIPE_DRAIN, stripes) * (Roster.SULK_DRAIN if c.ask > 0.0 else 1.0)
 	c.rest_mult = Roster.trait_num(c.trait_id, "rest", 1.0)
 	c.clean_mult = Roster.trait_num(c.trait_id, "clean", 1.0)
+	c.fix_mult = Roster.trait_num(c.trait_id, "fix", 1.0)
 	c.charm = Roster.trait_num(c.trait_id, "charm", 0.0)
 
 
@@ -1463,9 +1503,10 @@ func pay_rise(c) -> void:
 		sfx("spend")
 
 
-func crew_homecoming() -> void:
+func crew_homecoming(first: String = "") -> void:
 	# Everyone aboard has served another cruise. A stripe comes with service, and a
 	# request comes with the stripe. Ask twice without an answer and they are gone.
+	# `first` is other news from the quay, read out ahead of the crew's.
 	var asked: Array = []
 	var gone: Array = []
 	var last: Array = []
@@ -1486,11 +1527,11 @@ func crew_homecoming() -> void:
 			if autotest:
 				pay_rise(c)      # nobody is at the desk to say no
 		crew_tune(c)
-	var t := ""
+	var t := "" if first == "" else first + " "
 	if gone.size() == 1:
-		t = "%s has left for a ship that pays. " % gone[0]
+		t += "%s has left for a ship that pays. " % gone[0]
 	elif gone.size() > 1:
-		t = "%d of the crew have left for a ship that pays. " % gone.size()
+		t += "%d of the crew have left for a ship that pays. " % gone.size()
 	if asked.size() == 1:
 		t += "%s has earned a stripe and would like a pay rise. See the Purser's Office." % asked[0]
 	elif asked.size() > 1:
@@ -1525,7 +1566,7 @@ func quay_refill() -> void:
 	for i in Roster.NEWCOMERS:
 		if applicants.size() >= Roster.QUAY_ROOM:
 			return
-		applicants.append(Roster.newcomer(newcomer_serial, "cleaner" if newcomer_serial % 3 == 2 else "steward"))
+		applicants.append(Roster.newcomer(newcomer_serial, Roster.newcomer_job(newcomer_serial)))
 		newcomer_serial += 1
 
 
@@ -1549,6 +1590,8 @@ func crew_release(c) -> void:
 			r.claimed = null
 		if r.cleaner == c:
 			r.cleaner = null
+		if r.engineer == c:
+			r.engineer = null
 		if c.state == ST_INSIDE and not r.dead:
 			c.pos = centre(r.entry) + c.offset
 	c.room = null
@@ -1560,7 +1603,38 @@ func crew_release(c) -> void:
 func room_open(r) -> bool:
 	if float(closed_until.get(r.type, 0.0)) > 0.0:
 		return false      # shut by an event (storm, diva, gulls...)
+	if r.wear >= Engineering.BROKEN:
+		return false      # out of order until an engineer, or the shipyard, mends it
 	return not STAFFED.has(r.type) or r.worker != null
+
+
+func breakdown(r) -> void:
+	# Worn right through. Whoever was queueing is sent away, and the tannoy owns up, once.
+	v_breaks += 1
+	var room_name: String = DEFS[r.type]["name"]
+	for p in r.queue.duplicate():
+		p.state = ST_IDLE
+		p.timer = 0.5
+		p.cooldown[p.need] = Engineering.SULK
+		complain(p, Engineering.grumble(room_name), Engineering.HIT)
+	r.queue.clear()
+	r.wanted = 0.0
+	announce_text(Engineering.line(randi(), room_name, count_crew("engineer")))
+	if autotest:
+		print("   BREAKDOWN: %s, cruise %d day %d" % [room_name, voyage, day])
+
+
+func yard_repairs() -> String:
+	# Home again: the shipyard mends whatever is still out of order, and charges for each.
+	# Returns what the tannoy should say about it, or "".
+	var done: Array = Engineering.yard(rooms)
+	if done.is_empty():
+		return ""
+	var bill: float = done.size() * Engineering.YARD_FEE
+	money -= bill
+	if autotest:
+		print("   SHIPYARD: mended %d for $%d" % [done.size(), int(bill)])
+	return Engineering.yard_line(done.map(func(r): return str(DEFS[r.type]["name"])))
 
 
 func nearest_mess(c):
@@ -1601,6 +1675,8 @@ func crew_decide(c) -> void:
 		if c.role == "steward":
 			if not STAFFED.has(r.type) or r.claimed != null:
 				continue
+			if r.wear >= Engineering.BROKEN and r.engineer == null:
+				continue      # nothing to run until somebody is mending it
 			# A staffed room only needs someone if its steward is asking for relief.
 			if r.worker != null and not r.needs_relief:
 				continue
@@ -1613,6 +1689,10 @@ func crew_decide(c) -> void:
 				s += 50.0
 			if r.needs_relief:
 				s += 20.0
+		elif c.role == "engineer":
+			if r.engineer != null:
+				continue
+			s = Engineering.urgency(r, dist)      # broken first, then the most worn
 		else:
 			if r.cleaner != null or r.dirt < 20.0 or r.type == "mess":
 				continue
@@ -1626,6 +1706,10 @@ func crew_decide(c) -> void:
 	if c.role == "steward":
 		if start_walk(c, best.entry, "work", best):
 			best.claimed = c
+			return
+	elif c.role == "engineer":
+		if start_walk(c, best.entry, "mend", best):
+			best.engineer = c
 			return
 	elif start_walk(c, best.entry, "clean", best):
 		best.cleaner = c
@@ -1675,6 +1759,8 @@ func step_crew(c, dt: float) -> void:
 			c.timer = 0.0
 		elif c.goal == "clean":
 			c.timer = (1.0 + c.room.dirt / 14.0) * c.clean_mult
+		elif c.goal == "mend":
+			c.timer = Engineering.fix_time(c.room, c.fix_mult)
 	elif c.state == ST_QUEUE:
 		# skulking: resting on the spot because there's no mess to go to
 		c.energy += 1.5 * dt
@@ -1707,6 +1793,13 @@ func step_crew(c, dt: float) -> void:
 			c.timer -= dt
 			if c.timer <= 0.0:
 				c.room.dirt = 0.0
+				crew_release(c)
+		elif c.goal == "mend":
+			c.energy = maxf(0.0, c.energy - 0.8 * c.drain * refit.value("crew_drain_mult") * dt)
+			c.timer -= dt
+			if c.timer <= 0.0:
+				c.room.wear = 0.0      # good as new, or near enough
+				v_mends += 1
 				crew_release(c)
 		elif c.goal == "rest":
 			c.energy += 5.0 * c.rest_mult * dt
@@ -1850,8 +1943,12 @@ func seek(p, need: String) -> void:
 	var r = pick_room(p, need)
 	if r == null:
 		var shut = null
+		var bust = null
 		for other in rooms:
 			if other.type != "cabins" and DEFS[other.type]["need"] == need:
+				if other.wear >= Engineering.BROKEN:
+					bust = other      # no steward can open this one
+					continue
 				other.wanted = minf(other.wanted + 1.0, 12.0)     # tells stewards where they are needed
 				shut = other
 		if shut != null:
@@ -1860,6 +1957,10 @@ func seek(p, need: String) -> void:
 			if need == "tour" and port_today.is_empty():
 				return      # there is always tomorrow morning
 			complain(p, "The %s is closed!" % DEFS[shut.type]["name"], 3.0)
+			return
+		if bust != null:
+			p.cooldown[need] = Engineering.SULK
+			complain(p, Engineering.grumble(DEFS[bust.type]["name"]), Engineering.HIT)
 			return
 		p.cooldown[need] = 15.0
 		if need != "shop":      # shopping is a want, not a need: no shop, no grumble
@@ -2094,6 +2195,13 @@ func step_queue(p, dt: float) -> void:
 			if p.gripe_t <= 0.0:
 				p.gripe_t = 12.0
 				complain(p, "Check-in is a shambles")
+	elif r.wear >= Engineering.BROKEN and r.engineer == null and p.wait > 2.0:
+		# Walked all this way to read a sign.
+		r.queue.erase(p)
+		p.cooldown[p.need] = Engineering.SULK
+		complain(p, Engineering.grumble(DEFS[r.type]["name"]), Engineering.HIT)
+		p.state = ST_IDLE
+		p.timer = 0.5
 	elif p.wait > PATIENCE * float(p.T["patience"]):
 		r.queue.erase(p)
 		r.giveups += 1
@@ -2117,6 +2225,8 @@ func leave_room(p) -> void:
 		if r.dirt > FILTHY * float(p.T["dirt_tolerance"]):
 			complain(p, "Disgusting state of the %s" % DEFS[r.type]["name"], 3.0)
 		r.dirt = minf(100.0, r.dirt + float(DIRT[r.type]) * float(p.T["mess"]) * refit.value("dirt_mult"))
+	if wear_on and Engineering.use(r):
+		breakdown(r)
 	if r.worker != null and r.worker.charm != 0.0:
 		p.happy = clampf(p.happy + r.worker.charm, 0.0, 100.0)      # a charmer behind the counter, or a grump
 	if r.type == "checkin":
@@ -2617,6 +2727,8 @@ func room_tip(t: String) -> String:
 		s += "For %s. Holds %d at a time." % [NEED_WORD.get(d["need"], d["need"]), int(d["cap"])]
 	if STAFFED.has(t):
 		s += "\nNeeds a steward, or it stays CLOSED."
+	if Engineering.wears(t):
+		s += "\nWears out with use. An engineer keeps it going."
 	s += "\nCosts $%d a day to run." % int(d["upkeep"])
 	return s
 
@@ -2766,6 +2878,7 @@ func build_demo_ship() -> void:
 	var blocks := 5
 	var stewards := 3 if starter else 6
 	var cleaners := 1 if starter else 2
+	var engineers := 0
 	var extras: PackedStringArray = PackedStringArray()      # --extras=desk,casino,boutique
 	var nodesk: bool = args.has("--nodesk")
 	for a in args:
@@ -2773,6 +2886,8 @@ func build_demo_ship() -> void:
 			stewards = int(a.get_slice("=", 1))
 		elif a.begins_with("--cleaners="):
 			cleaners = int(a.get_slice("=", 1))
+		elif a.begins_with("--engineers="):
+			engineers = int(a.get_slice("=", 1))
 		elif a.begins_with("--blocks="):
 			blocks = int(a.get_slice("=", 1))
 		elif a == "--refit=max":
@@ -2891,8 +3006,12 @@ func build_demo_ship() -> void:
 		hire("steward")
 	for i in cleaners:
 		hire("cleaner")
+	for i in engineers:
+		hire("engineer")
 	if autotest:
 		print("SHIP: %d beds, %d stewards, %d cleaners, money $%d" % [total_beds(), stewards, cleaners, int(money)])
+		if wear_on or engineers > 0:
+			print("SHIP: wear %s, %d engineers" % ["on" if wear_on else "off", engineers])
 		if not starter:
 			input_self_test()
 
@@ -3699,7 +3818,7 @@ func career_stats(at_end: bool) -> Dictionary:
 		"reputation": reputation, "pax": v_n if at_end else 0, "furious": v_furious if at_end else 0,
 		"queue_walkouts": walkouts if at_end else 0, "days": schedule.size() if at_end else 0,
 		"ports_this_cruise": ports_seen if at_end else [], "unlocked_ports": unlocked.size(), "beds": total_beds(),
-		"rooms": counts, "stewards": count_crew("steward"), "cleaners": count_crew("cleaner"),
+		"rooms": counts, "stewards": count_crew("steward"), "cleaners": count_crew("cleaner"), "engineers": count_crew("engineer"),
 		"refit_levels": levels, "refit_maxed": maxed, "tours_sold": tours if at_end else 0,
 		"casino_income": casino if at_end else 0.0, "shop_income": shop if at_end else 0.0}
 
@@ -3742,11 +3861,11 @@ func save_data() -> Dictionary:
 			"trait": c.trait_id, "trips": c.trips, "wage": c.wage, "ask": c.ask, "waited": c.waited})
 	var rs: Array = []
 	for r in rooms:
-		rs.append({"type": r.type, "cell": SaveGame.cell_to(r.rect.position), "door": r.door})
+		rs.append({"type": r.type, "cell": SaveGame.cell_to(r.rect.position), "door": r.door, "wear": r.wear})
 	return {"money": money, "voyage": voyage, "demand": demand, "reputation": reputation,
 		"ticket_price": ticket_price, "rating": rating, "unlocked": unlocked, "stops": stops, "rooms": rs,
 		"walls": SaveGame.cells_to(walls.keys()), "carpets": SaveGame.cells_to(carpets.keys()),
-		"stewards": count_crew("steward"), "cleaners": count_crew("cleaner"),
+		"stewards": count_crew("steward"), "cleaners": count_crew("cleaner"), "engineers": count_crew("engineer"),
 		"crew": who, "applicants": applicants, "newcomer_serial": newcomer_serial,
 		"upper_deck": upper_deck, "stairs": SaveGame.cells_to(stair_feet()), "lifts": SaveGame.cells_to(lifts.keys()),
 		"signed_acts": signed_acts, "learned_rate": learned_rate, "v_prov": v_prov,
@@ -3846,8 +3965,11 @@ func load_game(slot: int) -> bool:
 		var ty: String = str(it.get("type", ""))
 		if not DEFS.has(ty):
 			continue
-		if place_room(ty, SaveGame.cell_from(it.get("cell", [0, 0])), int(it.get("door", 0)), true) == null:
+		var placed = place_room(ty, SaveGame.cell_from(it.get("cell", [0, 0])), int(it.get("door", 0)), true)
+		if placed == null:
 			refund += float(DEFS[ty]["cost"])      # a room that no longer fits is refunded, not lost
+		elif Engineering.wears(ty):
+			placed.wear = clampf(save_num(it, "wear", 0.0), 0.0, Engineering.BROKEN)      # a save from before wear: good as new
 	if upper_deck:
 		for c in SaveGame.cells_from(save_arr(d, "stairs")):
 			var top: Vector2i = c + Vector2i(0, DECK_OFF)
@@ -3914,6 +4036,16 @@ func load_game(slot: int) -> bool:
 		for c in crew:
 			aboard[c.name] = true
 		applicants = applicants.filter(func(a): return not aboard.has(a["name"]))
+	if not d.has("engineers"):
+		# A save from before the ship carried engineers: they are on the quay now, like everyone else was.
+		var known := {}
+		for c in crew:
+			known[c.name] = true
+		for a in applicants:
+			known[a["name"]] = true
+		for e in Roster.engineers():
+			if not known.has(e["name"]):
+				applicants.append(e)
 	office.visible = false
 	money = save_num(d, "money", START_MONEY) + refund
 	voyage = int(save_num(d, "voyage", 0.0))
@@ -3924,6 +4056,7 @@ func load_game(slot: int) -> bool:
 	v_prov = save_num(d, "v_prov", 0.0)
 	v_tickets = 0.0
 	crew_warned = false
+	wear_warned = false
 	loading = false
 	phase = PH_PORT
 	game_over = false
@@ -4089,9 +4222,113 @@ func save_self_test() -> void:
 	autotest = was_auto
 	var left_ok: bool = who_asks == stayed - 1 and crew.size() == 1 and not crew.any(func(c): return c.name == sulker) and crew[-1].wage == 66.0
 	print("PAY RISE TEST: ", "PASS" if asked_ok and left_ok else "FAIL", "  asked ", asked_ok, ", left ", left_ok, ", wage bill ", int(wage_bill()))
-	var crew_ok: bool = names == names2 and names2.any(func(n): return n.begins_with("%s/steward/%d/" % [hired, Roster.pace_of(hired)])) and applicants.size() == quay and quay == 38 and crew[-1].face != ""
+	var crew_ok: bool = names == names2 and names2.any(func(n): return n.begins_with("%s/steward/%d/" % [hired, Roster.pace_of(hired)])) and applicants.size() == quay and quay == 38 + Roster.ENGINEERS.size() and crew[-1].face != ""
 	print("CREW SAVE TEST: ", "PASS" if crew_ok else "FAIL", "  ", names2.size(), " aboard, ", applicants.size(), " on the quay, last hired ", crew[-1].name)
 	print("SAVE SELF-TEST: ", "PASS" if ok and before == after else "FAIL", "  ", before, " -> ", after)
+	breakdown_self_test()
+
+
+func first_room(type: String):
+	for r in rooms:
+		if r.type == type:
+			return r
+	return null
+
+
+func breakdown_self_test() -> void:
+	# Wear a room right out through the door passengers leave by, see it shut, have an
+	# engineer walk over and mend it, then take wear and the engineer through a save.
+	var was_on: bool = wear_on
+	wear_on = true
+	for r in rooms:
+		r.wear = 0.0
+	v_breaks = 0
+	complaints.clear()
+	var pool = first_room("pool")
+	var bar = first_room("bar")
+	var need_visits: int = Engineering.visits_to_break("pool")
+	var open_until := true
+	for i in need_visits:
+		open_until = open_until and room_open(pool) and v_breaks == 0
+		if i == need_visits - 1:
+			var waiting = PaxScript.new()      # somebody in the queue when it goes
+			waiting.T = PaxTypes.get_type(PaxTypes.default_type())
+			waiting.room = pool
+			waiting.need = "fun"
+			waiting.state = ST_QUEUE
+			pool.queue.append(waiting)
+		var p = PaxScript.new()
+		p.type = PaxTypes.default_type()
+		p.T = PaxTypes.get_type(p.type)
+		p.room = pool
+		p.need = "fun"
+		p.state = ST_INSIDE
+		pool.inside.append(p)
+		leave_room(p)
+	var shut_ok: bool = open_until and not room_open(pool) and Engineering.broken(pool) and v_breaks == 1 and pool.queue.is_empty() \
+		and int(complaints.get(Engineering.grumble("Pool"), 0)) == 1 and lbl_tannoy.text.contains("The Pool ") and lbl_tannoy.text.contains("no engineer aboard")
+	# Nobody aboard can mend it: it stays shut however long the crew are left to it.
+	for i in 400:
+		for c in crew:
+			step_crew(c, 0.05)
+	shut_ok = shut_ok and not room_open(pool)
+	# An engineer goes to the broken room first, then to the worn one, and a mend takes three times a service.
+	bar.wear = 55.0
+	hire("engineer")
+	var e = crew[-1]
+	var first_job := ""
+	var t_mend := 0.0
+	var t_service := 0.0
+	for i in 8000:
+		step_crew(e, 0.05)
+		if first_job == "" and e.room != null:
+			first_job = "%s/%s" % [e.room.type, e.goal]
+		if e.state == ST_INSIDE and e.goal == "mend":
+			if e.room == pool:
+				t_mend += 0.05
+			else:
+				t_service += 0.05
+		if pool.wear == 0.0 and bar.wear == 0.0 and e.room == null:
+			break
+	var mend_ok: bool = first_job == "pool/mend" and room_open(pool) and pool.wear == 0.0 and bar.wear == 0.0 and pool.engineer == null and bar.engineer == null \
+		and absf(t_mend - Engineering.SERVICE_TIME * Engineering.MEND_MULT) < 0.2 and absf(t_service - Engineering.SERVICE_TIME) < 0.2 and v_mends >= 2 and e.wage == 70.0
+	# A room in fine fettle is left alone.
+	bar.wear = Engineering.WORN - 1.0
+	e.state = ST_IDLE
+	crew_decide(e)
+	mend_ok = mend_ok and e.room == null
+	# Through a save: one room worn, one broken, one engineer.
+	bar.wear = 62.0
+	pool.wear = Engineering.BROKEN
+	var who: String = e.name
+	var ok: bool = SaveGame.write(96, save_data())
+	var old_save: Dictionary = save_data()      # and the same ship as a save from before any of this
+	old_save.erase("engineers")
+	for it in old_save["rooms"]:
+		it.erase("wear")
+	old_save["crew"] = (old_save["crew"] as Array).filter(func(c): return c["job"] != "engineer")
+	old_save["applicants"] = (old_save["applicants"] as Array).filter(func(a): return a["job"] != "engineer")
+	bar.wear = 0.0
+	pool.wear = 0.0
+	dismiss(e)
+	ok = ok and load_game(96)
+	bar = first_room("bar")
+	pool = first_room("pool")
+	var save_ok: bool = ok and bar.wear == 62.0 and pool.wear == Engineering.BROKEN and not room_open(pool) and count_crew("engineer") == 1 \
+		and crew.any(func(c): return c.role == "engineer" and c.name == who and c.wage == 70.0)
+	# Home port: the yard mends the broken one, bills for it, and leaves the worn one alone.
+	var purse: float = money
+	var yard_said: String = yard_repairs()
+	var yard_ok: bool = money == purse - Engineering.YARD_FEE and pool.wear == 0.0 and bar.wear == 62.0 and yard_said.contains("$200") and yard_repairs() == "" and money == purse - Engineering.YARD_FEE
+	ok = SaveGame.write(96, old_save) and load_game(96)
+	SaveGame.remove(96)
+	var worn_after := 0.0
+	for r in rooms:
+		worn_after += r.wear
+	var old_ok: bool = ok and worn_after == 0.0 and count_crew("engineer") == 0 and applicants.filter(func(a): return a["job"] == "engineer").size() == Roster.ENGINEERS.size()
+	wear_on = was_on
+	print("BREAKDOWN TEST: ", "PASS" if shut_ok and mend_ok and save_ok and yard_ok and old_ok else "FAIL", "  shut ", shut_ok, " after ", need_visits, " visits, mended ", mend_ok,
+		" (", first_job, ", mend ", snappedf(t_mend, 0.1), "s, service ", snappedf(t_service, 0.1), "s), saved ", save_ok, ", yard ", yard_ok, ", old save ", old_ok)
 
 
 func save_arr(d: Dictionary, key: String) -> Array:

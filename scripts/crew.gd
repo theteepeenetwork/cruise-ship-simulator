@@ -2,12 +2,12 @@ extends RefCounted
 # One crew member. Shares the walking fields with passengers so the same
 # path-following code moves both.
 
-var role := "steward"      # steward or cleaner
+var role := "steward"      # steward, cleaner or engineer
 var pos := Vector2()
 var state := 0
 var path: Array = []
 var path_i := 0
-var goal := ""             # work, clean, rest, skulk
+var goal := ""             # work, clean, mend, rest, skulk
 var room = null
 var timer := 0.0
 var repath_t := 0.0
@@ -32,4 +32,5 @@ var waited := 0            # cruises they have waited for it
 var drain := 1.0
 var rest_mult := 1.0
 var clean_mult := 1.0
+var fix_mult := 1.0
 var charm := 0.0

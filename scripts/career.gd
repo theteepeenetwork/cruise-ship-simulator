@@ -30,7 +30,7 @@ const GOLDEN_RATING := 75.0      # a "golden" cruise is profitable and rated at 
 # conds: every [source, op, target] must hold; the first one is the headline that the
 # progress text counts towards. Sources are stats keys, or:
 #   room:<type>   how many of that room are built        room_types   kinds of room built
-#   staff         stewards + cleaners                    ports_cruise distinct ports this cruise (home excluded)
+#   staff         stewards + cleaners + engineers        ports_cruise distinct ports this cruise (home excluded)
 #   cruises       cruises recorded                       t_pax / t_tours / t_profit   career totals
 #   t_ports       distinct ports ever called at          s_profit     profitable cruises in a row
 #   s_golden      cruises in a row both profitable and rated 75+
@@ -386,7 +386,7 @@ func _val(src: String, stats: Dictionary) -> float:
 						n += 1
 			return float(n)
 		"staff":
-			return _num(stats, "stewards") + _num(stats, "cleaners")
+			return _num(stats, "stewards") + _num(stats, "cleaners") + _num(stats, "engineers")
 		"ports_cruise":
 			return float(_cruise_ports(stats).size())
 		"cruises":

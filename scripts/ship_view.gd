@@ -23,6 +23,7 @@ const BODY := {
 	"regular": Color(0.82, 0.83, 0.87), "pensioner": Color(0.72, 0.62, 0.92), "family": Color(1.0, 0.6, 0.2),
 	"party": Color(1.0, 0.3, 0.65), "roller": Color(1.0, 0.84, 0.25), "culture": Color(0.2, 0.7, 0.65),
 	"pincher": Color(0.55, 0.65, 0.4), "steward": Color(0.97, 0.97, 0.97), "cleaner": Color(0.25, 0.5, 0.95),
+	"engineer": Color(0.33, 0.36, 0.42),
 }
 
 
@@ -46,7 +47,7 @@ var TILE := 30
 var atlas: ImageTexture = null
 var sea_t := 1.0
 var widths := {}
-const KINDS := ["regular", "pensioner", "family", "party", "roller", "culture", "pincher", "steward", "cleaner"]
+const KINDS := ["regular", "pensioner", "family", "party", "roller", "culture", "pincher", "steward", "cleaner", "engineer"]
 const CELL := Vector2(36, 40)
 const ShelfButton = preload("res://scripts/shelf_button.gd")
 const MINT := Color("80d0bf")
@@ -257,7 +258,8 @@ func draw_live(ci: CanvasItem) -> void:
 	for c in g.stairs:
 		if g.seen(c) and g.is_lift(c):
 			lift_live(ci, c)
-	# Crew: stewards in white with a cap, cleaners in blue with a mop.
+	# Crew: stewards in white with a cap, cleaners in blue with a mop, engineers in a
+	# grey boiler suit and an orange hard hat, with a spanner when there is work.
 	var mess_n := {}
 	for c in g.crew:
 		if c.riding:
@@ -265,6 +267,7 @@ func draw_live(ci: CanvasItem) -> void:
 		var cp: Vector2 = c.pos
 		var pose := "walk" if c.state == g.ST_WALK else "stand"
 		var mop := false
+		var spanner := false
 		if c.state == g.ST_INSIDE and c.room != null:
 			var rp: Rect2 = g.room_px(c.room.rect)
 			if c.goal == "work":
@@ -273,6 +276,9 @@ func draw_live(ci: CanvasItem) -> void:
 			elif c.goal == "clean":
 				cp = rp.position + Vector2(rp.size.x * 0.5 + sin(at * 2.2 + vid(c)) * (rp.size.x * 0.5 - 12.0), rp.size.y - 11.0)
 				mop = true
+			elif c.goal == "mend":
+				cp = rp.position + Vector2(rp.size.x * 0.5 + 18.0, rp.size.y - 11.0)
+				spanner = true
 			else:
 				var k: int = mess_n.get(c.room, 0)
 				mess_n[c.room] = k + 1
@@ -288,6 +294,16 @@ func draw_live(ci: CanvasItem) -> void:
 			ci.draw_line(cp + Vector2(5, -2), cp + Vector2(9 + sw, 8), RoomArt.WOOD, 1.5)
 			ci.draw_rect(Rect2(cp + Vector2(5 + sw, 7), Vector2(8, 3)), Color(0.92, 0.92, 0.88))
 			sparkle(ci, cp + Vector2(-9 + sw, 4), 2.5 + sin(at * 7.0) * 1.0)
+		if spanner:
+			# A spanner going at it, and the odd spark for show.
+			var turn: float = sin(at * 8.0 + vid(c)) * 0.7
+			var tip: Vector2 = cp + Vector2(-7, 0) + Vector2(-6, 0).rotated(turn)
+			ci.draw_line(cp + Vector2(-6, 1), tip, INK, 3.0)
+			ci.draw_line(cp + Vector2(-6, 1), tip, Color(0.8, 0.84, 0.88), 1.5)
+			ci.draw_circle(tip, 2.4, INK)
+			ci.draw_circle(tip, 1.4, Color(0.8, 0.84, 0.88))
+			if fmod(at * 3.0 + vid(c), 1.0) < 0.45:
+				sparkle(ci, tip + Vector2(-3, -3), 2.0 + sin(at * 11.0) * 1.0, Color(1.0, 0.85, 0.3))
 		if c.goal == "skulk" and c.state == g.ST_QUEUE:
 			zed(ci, cp + Vector2(4, -10))
 	var elsewhere := 0
@@ -396,9 +412,24 @@ func room_live(ci: CanvasItem, r, px: Rect2, sailing: bool) -> void:
 				var sx: float = o.x + px.size.x * (0.3 + 0.4 * i)
 				var sy: float = o.y + px.size.y - 14 - fmod(at * 6.0 + i * 5.0, 12.0)
 				ci.draw_polyline(PackedVector2Array([Vector2(sx, sy), Vector2(sx + 2, sy - 3), Vector2(sx - 2, sy - 6), Vector2(sx, sy - 9)]), Color(0.45, 0.6, 0.2, 0.8), 1.5)
+	# Out of order: a hazard sign in place of the CLOSED one, and something smouldering.
+	var bust: bool = r.wear >= 100.0
+	if bust:
+		var smid: Vector2 = o + Vector2(px.size.x / 2.0, px.size.y / 2.0 + 4.0)
+		for i in 2:
+			var sph: float = fmod(at * 0.5 + i * 0.5, 1.0)
+			ci.draw_circle(o + Vector2(px.size.x * (0.22 + 0.56 * i) + sin(at * 1.7 + i * 2.0) * 2.0, px.size.y - 12.0 - sph * 16.0), 2.0 + sph * 3.0, Color(0.3, 0.3, 0.33, 0.5 * (1.0 - sph)))
+		var sway: float = sin(t * 2.0 + vid(r)) * 0.06
+		ci.draw_set_transform(off() + smid, sway)
+		ci.draw_line(Vector2(-16, -16), Vector2(0, -24), INK, 1.0)
+		ci.draw_line(Vector2(16, -16), Vector2(0, -24), INK, 1.0)
+		RoomArt.box(ci, Rect2(-25, -16, 50, 27), Color(1.0, 0.82, 0.2), 3, INK, 2)
+		ci.draw_string(font, Vector2(-25, -4), "OUT OF", HORIZONTAL_ALIGNMENT_CENTER, 50, 10, INK)
+		ci.draw_string(font, Vector2(-25, 7), "ORDER", HORIZONTAL_ALIGNMENT_CENTER, 50, 10, INK)
+		ci.draw_set_transform(off())
 	# A hanging CLOSED sign when nobody is running the room.
 	var event_shut: bool = float(g.closed_until.get(ty, 0.0)) > 0.0
-	if ((g.STAFFED.has(ty) and r.worker == null) or event_shut) and sailing:
+	if ((g.STAFFED.has(ty) and r.worker == null) or event_shut) and sailing and not bust:
 		if ty != "checkin" or g.phase == g.PH_BOARDING:
 			var mid: Vector2 = o + Vector2(px.size.x / 2.0, px.size.y / 2.0 + 4.0)
 			var swing: float = sin(t * 2.0 + vid(r)) * 0.06
@@ -540,7 +571,7 @@ func bake() -> void:
 func draw_sheet(ci: CanvasItem) -> void:
 	for row in KINDS.size():
 		var kind: String = KINDS[row]
-		var is_crew: bool = kind == "steward" or kind == "cleaner"
+		var is_crew: bool = kind == "steward" or kind == "cleaner" or kind == "engineer"
 		for b in 6:
 			for f in 6:
 				var base := Vector2((b * 6 + f) * CELL.x, row * CELL.y) + CELL_O
@@ -551,7 +582,7 @@ func draw_sheet(ci: CanvasItem) -> void:
 
 
 func person_vec(ci: CanvasItem, base: Vector2, pos: Vector2, kind: String, mood: float, id: int, pose: String, tired: bool, wph: float) -> void:
-	# kind: a passenger type id, or steward / cleaner. mood < 0 means crew (no mood face).
+	# kind: a passenger type id, or steward / cleaner / engineer. mood < 0 means crew (no mood face).
 	ci.draw_set_transform(base + pos, 0.0, Vector2(PS, PS))
 	pos = Vector2.ZERO
 	var body: Color = BODY.get(kind, BODY["regular"])
@@ -582,6 +613,8 @@ func person_vec(ci: CanvasItem, base: Vector2, pos: Vector2, kind: String, mood:
 		ci.draw_circle(bc, 5.2, body)
 		if kind == "steward":
 			ci.draw_rect(Rect2(bc + Vector2(-1, 0), Vector2(2, 4)), Color(0.1, 0.2, 0.4))
+		elif kind == "engineer":
+			ci.draw_rect(Rect2(bc + Vector2(-4.2, 1.2), Vector2(8.4, 1.8)), Color(1.0, 0.85, 0.2))      # the hi-vis stripe
 		elif kind == "culture":
 			ci.draw_rect(Rect2(bc + Vector2(-2.5, 1), Vector2(5, 3.5)), INK)      # the camera
 			ci.draw_circle(bc + Vector2(0, 2.7), 1.0, Color(0.7, 0.85, 1.0))
@@ -630,6 +663,12 @@ func person_vec(ci: CanvasItem, base: Vector2, pos: Vector2, kind: String, mood:
 			ci.draw_circle(hc + Vector2(0, -4.6), 1.2, BRASS)
 		"cleaner":
 			ci.draw_arc(hc, 4.4, PI * 0.95, PI * 2.05, 8, Color(1.0, 0.85, 0.2), 2.8)
+		"engineer":
+			# an orange hard hat, with a brim
+			ci.draw_colored_polygon(PackedVector2Array([hc + Vector2(-5.0, -1.8), hc + Vector2(-4.2, -5.0), hc + Vector2(-2.0, -7.0), hc + Vector2(2.0, -7.0), hc + Vector2(4.2, -5.0), hc + Vector2(5.0, -1.8)]), INK)
+			ci.draw_colored_polygon(PackedVector2Array([hc + Vector2(-4.0, -2.4), hc + Vector2(-3.4, -4.6), hc + Vector2(-1.6, -6.1), hc + Vector2(1.6, -6.1), hc + Vector2(3.4, -4.6), hc + Vector2(4.0, -2.4)]), Color(1.0, 0.5, 0.1))
+			ci.draw_rect(Rect2(hc + Vector2(-6.2, -2.8), Vector2(12.4, 1.8)), INK)
+			ci.draw_rect(Rect2(hc + Vector2(-5.4, -2.5), Vector2(10.8, 1.1)), Color(1.0, 0.5, 0.1))
 
 
 func face(mood: float) -> Color:
@@ -668,8 +707,8 @@ func note(ci: CanvasItem, p: Vector2, col: Color) -> void:
 	ci.draw_line(p + Vector2(1.8, -7), p + Vector2(5, -5.5), col, 1.5)
 
 
-func sparkle(ci: CanvasItem, p: Vector2, s: float) -> void:
-	ci.draw_multiline(PackedVector2Array([p + Vector2(-s, 0), p + Vector2(s, 0), p + Vector2(0, -s), p + Vector2(0, s)]), Color(1, 1, 1, 0.9), 1.2)
+func sparkle(ci: CanvasItem, p: Vector2, s: float, col: Color = Color(1, 1, 1, 0.9)) -> void:
+	ci.draw_multiline(PackedVector2Array([p + Vector2(-s, 0), p + Vector2(s, 0), p + Vector2(0, -s), p + Vector2(0, s)]), col, 1.2)
 
 
 func gull(ci: CanvasItem, p: Vector2, flap: float) -> void:

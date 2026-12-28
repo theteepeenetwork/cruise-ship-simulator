@@ -7,6 +7,7 @@ extends Control
 # calls its functions.
 
 const ShelfButton = preload("res://scripts/shelf_button.gd")
+const Engineering = preload("res://scripts/engineering.gd")
 
 const BAR_Y := 704.0
 const PANEL := Color("122134")
@@ -248,6 +249,9 @@ func refresh(delta: float) -> void:
 	var asks: int = g.rises_asked()
 	btn["crew"].badge_hot = asks > 0
 	btn["crew"].tip = "" if asks == 0 else ("%d of the crew would like a pay rise." % asks if asks > 1 else "One of the crew would like a pay rise.")
+	var worn: String = Engineering.hint(g.rooms, g.count_crew("engineer"))      # worn rooms and no engineer
+	if worn != "":
+		btn["crew"].tip = worn if asks == 0 else btn["crew"].tip + "\n" + worn
 
 	var boats: String = g.boats_tip()
 	var boats_buy: bool = boats != "" and not g.refit.is_maxed("lifeboats")

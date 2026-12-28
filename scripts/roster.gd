@@ -31,9 +31,20 @@ const NEW_QUIPS := [
 	"Once found land by accident and has dined out on it since.",
 	"Packed for two weeks. In a biscuit tin.",
 ]
+# The engineers on the quay when a game begins. No portraits: they would not sit still for one.
+const ENGINEERS := [
+	["Mavis Sprocket", "Mended a lighthouse once. It now also picks up Radio 2."],
+	["Gareth Flange", "Calls every machine 'she'. Including the toaster. Especially the toaster."],
+	["Olwen Grommet", "Has never lost a spanner. Has lost three apprentices."],
+	["Sidney Bodge", "His repairs are temporary. Some are older than the ship."],
+	["Delyth Cogwell", "Can hear a loose bolt two decks away. Cannot hear the dinner gong."],
+	["Barry Lagging", "Sucks his teeth before every job. It is the only part that is free."],
+	["Fraser McWhirr", "Says she cannae take any more. She usually can."],
+	["Nadia Welder", "Owns eleven kinds of tape and trusts two of them."],
+]
 
 # One trait each, fixed by name like the pace. drain: how fast they tire. rest: how
-# fast a break goes. clean: how long a clean takes. charm: what a passenger's mood
+# fast a break goes. clean: how long a clean takes. fix: how long a repair takes. charm: what a passenger's mood
 # gains (or loses) on leaving a room this steward runs.
 const TRAITS := {
 	"tireless": {"name": "Tireless", "note": "Tires a third slower.", "drain": 0.67},
@@ -44,11 +55,14 @@ const TRAITS := {
 	"grump": {"name": "Bit of a grump", "note": "Passengers leave their room a little less happy.", "charm": -0.6, "job": "steward"},
 	"scrubber": {"name": "Demon scrubber", "note": "Cleans a room in half the time.", "clean": 0.5, "job": "cleaner"},
 	"leaner": {"name": "Leans on the mop", "note": "Takes half as long again to clean a room.", "clean": 1.5, "job": "cleaner"},
+	"thumper": {"name": "Percussive methods", "note": "Mends a room in half the time, mostly with a hammer.", "fix": 0.5, "job": "engineer"},
+	"manual": {"name": "Reads the manual", "note": "Takes half as long again to mend a room. Twice, if it has diagrams.", "fix": 1.5, "job": "engineer"},
 }
 # Ten tickets in the hat for each job: four are blank.
 const TRAIT_HAT := {
 	"steward": ["", "", "", "", "tireless", "napper", "gulper", "lingerer", "charmer", "grump"],
 	"cleaner": ["", "", "", "", "tireless", "napper", "gulper", "lingerer", "scrubber", "leaner"],
+	"engineer": ["", "", "", "", "tireless", "napper", "gulper", "lingerer", "thumper", "manual"],
 }
 const STRIPE_EVERY := 3       # cruises served for each stripe
 const MAX_STRIPES := 3
@@ -108,12 +122,29 @@ static func candidates() -> Array:
 			if it is Dictionary and it.get("job", "") in ["steward", "cleaner"]:
 				var nm := str(it.get("name", ""))
 				out.append({"name": nm, "job": str(it["job"]), "quip": str(it.get("quip", "")), "pace": pace_of(nm), "face": face_key(nm), "trait": trait_of(nm, str(it["job"]))})
+	out.append_array(engineers())
+	return out
+
+
+static func engineers() -> Array:
+	# They wear their own faces: "" means the sprite they have on deck.
+	var out: Array = []
+	for e in ENGINEERS:
+		var nm := str(e[0])
+		out.append({"name": nm, "job": "engineer", "quip": str(e[1]), "pace": pace_of(nm), "face": "", "trait": trait_of(nm, "engineer")})
 	return out
 
 
 static func spare_name(i: int) -> String:
 	# A name for crew who had none: every pair is different for the first 1,480.
 	return "%s %s" % [FIRST[i % FIRST.size()], LAST[(i + int(i / float(FIRST.size())) * 7) % LAST.size()]]
+
+
+static func newcomer_job(serial: int) -> String:
+	# Who turns up on the quay: mostly stewards, a cleaner every third, an engineer now and then.
+	if serial % 7 == 3:
+		return "engineer"
+	return "cleaner" if serial % 3 == 2 else "steward"
 
 
 static func newcomer(serial: int, job: String) -> Dictionary:

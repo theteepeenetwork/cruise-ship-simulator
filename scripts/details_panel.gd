@@ -10,6 +10,7 @@ const RoomArt = preload("res://scripts/room_art.gd")
 const PaxTypes = preload("res://scripts/passenger_types.gd")
 const Ports = preload("res://scripts/ports.gd")
 const Roster = preload("res://scripts/roster.gd")
+const Engineering = preload("res://scripts/engineering.gd")
 
 const AT := Vector2(944, 56)
 const W := 320.0
@@ -186,6 +187,8 @@ func fill_build(t: String) -> void:
 		row("Leaves you", money(g.money - cost), MINT)
 	row("Size", "%d by %d squares" % [d["size"].x, d["size"].y])
 	row("Staff", "Needs a steward to open" if g.STAFFED.has(t) else "No steward needed")
+	if Engineering.wears(t):
+		row("Upkeep", "Wears out with use. An engineer keeps it going.")
 	if t == "cabins":
 		row("Holds", "Four beds")
 	elif t == "mess":
@@ -204,6 +207,16 @@ func fill_room(r) -> void:
 	var shut_by_event: bool = float(g.closed_until.get(r.type, 0.0)) > 0.0
 	if shut_by_event:
 		sub = "Closed for now. The tannoy said why."
+		sub_col = LOSS
+		sub_cross = true
+	elif Engineering.broken(r):
+		sub = "Out of order: no engineer aboard"
+		if r.engineer != null:
+			sub = "Out of order: %s is %s" % [r.engineer.name, "mending it" if r.engineer.state == g.ST_INSIDE else "on the way"]
+		elif g.count_crew("engineer") > 0:
+			sub = "Out of order: waiting for an engineer"
+		elif g.phase == g.PH_REPORT:
+			sub = "Out of order: the shipyard will mend it"
 		sub_col = LOSS
 		sub_cross = true
 	elif staffed and r.worker == null:
@@ -242,7 +255,9 @@ func fill_room(r) -> void:
 			word = "Grubby"
 		elif r.dirt >= 15.0:
 			word = "Clean enough"
-		row("Condition", word, LOSS if r.dirt >= g.FILTHY else CREAM)
+		row("Cleanliness", word, LOSS if r.dirt >= g.FILTHY else CREAM)
+	if Engineering.wears(r.type):
+		row("Condition", Engineering.word(r), LOSS if Engineering.broken(r) else CREAM, float(int(Engineering.condition(r) / 5.0) * 5))
 	var in_port: bool = g.phase == g.PH_PORT
 	if r.type == "cabins":
 		row("Inside now", "Nobody. We are in port." if in_port else "%d of %d residents" % [r.inside.size(), r.residents.size()])
@@ -306,6 +321,9 @@ func crew_doing(c) -> String:
 			return "Working: %s" % rn if c.state == g.ST_INSIDE else "On the way to the %s" % rn
 		if c.goal == "clean":
 			return "Cleaning the %s" % rn if c.state == g.ST_INSIDE else "Off to clean the %s" % rn
+		if c.goal == "mend":
+			var task: String = "mend" if Engineering.broken(c.room) else "service"
+			return "%s the %s" % ["Mending" if task == "mend" else "Servicing", rn] if c.state == g.ST_INSIDE else "Off to %s the %s" % [task, rn]
 	return "Waiting for something to do"
 
 
@@ -368,6 +386,9 @@ func fill_forecast() -> void:
 			items.append({"k": "text", "v": "Needs about %d beds to break even." % int(fc["beds_needed"])})
 	if g.total_beds() > g.pax_limit():
 		items.append({"k": "text", "v": g.boats_tip()})
+	var worn: String = Engineering.hint(g.rooms, g.count_crew("engineer"))
+	if worn != "":
+		items.append({"k": "text", "v": worn})
 	var w: Dictionary = PaxTypes.mix_weights(g.mix_ctx())
 	var ids: Array = w.keys()
 	ids.sort_custom(func(a, b): return float(w[a]) > float(w[b]))
