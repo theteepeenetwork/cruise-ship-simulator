@@ -471,7 +471,11 @@ func _process(delta: float) -> void:
 			for i in speed:
 				sim_step(dt)
 	if shot_mode and shot_ready():
-		if shot_sel == "forecast":
+		if shot_sel.begins_with("build:"):
+			tool = shot_sel.substr(6)
+			details.refresh()
+			details.dodge_for(Vector2(1100, 300))
+		elif shot_sel == "forecast":
 			menu.show_forecast = true
 		elif shot_sel == "pax" and sel_pax == null:
 			for p in pax:
@@ -2452,7 +2456,7 @@ func update_hud() -> void:
 	details.refresh()
 	if office.visible:
 		office.refresh()
-	tannoy.centre_x = 482.0 if details.visible else 640.0
+	tannoy.centre_x = 640.0 if not details.visible else (798.0 if details.dodge else 482.0)
 
 
 func _input(e: InputEvent) -> void:

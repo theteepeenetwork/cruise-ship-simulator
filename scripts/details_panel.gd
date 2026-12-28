@@ -13,6 +13,8 @@ const Roster = preload("res://scripts/roster.gd")
 
 const AT := Vector2(944, 56)
 const W := 320.0
+const LEFT_X := 16.0
+const REACH := 150.0       # how near the pointer may come before the panel hops aside
 const PAD := 16.0
 const GAP := 12.0
 const VALUE_X := 112.0
@@ -37,6 +39,7 @@ var btn_close: ShelfButton
 var btn_act: ShelfButton
 var act := ""
 var font: Font
+var dodge := false          # sitting on the left, out of the way of what is being placed
 
 
 func setup(game) -> void:
@@ -88,6 +91,7 @@ func row(label: String, value: String, colr: Color = CREAM, bar: float = -1.0, c
 
 func refresh() -> void:
 	var was := mode
+	var laid: Array = items      # the rows as last measured
 	items = []
 	title = ""
 	sub = ""
@@ -110,6 +114,8 @@ func refresh() -> void:
 	elif g.menu.show_forecast:
 		mode = "forecast"
 		fill_forecast()
+	if not g.shot_mode:
+		dodge_for(get_viewport().get_mouse_position())
 	if mode == "":
 		if visible:
 			visible = false
@@ -120,6 +126,26 @@ func refresh() -> void:
 		key = k
 		visible = true
 		layout()
+	else:
+		items = laid      # nothing changed: keep the rows that know where they go
+
+
+func dodge_for(m: Vector2) -> void:
+	# While something is being placed, the panel hops to whichever side the pointer is not on.
+	var away := dodge
+	if mode != "build":
+		away = false
+	elif m.y > AT.y - 40.0 and m.y < AT.y + size.y + 130.0:
+		if not dodge and m.x > AT.x - REACH:
+			away = true
+		elif dodge and m.x < LEFT_X + W + REACH:
+			away = false
+	dodge = away
+	var x: float = LEFT_X if dodge else AT.x
+	if position.x != x:
+		position.x = x
+		if visible:
+			layout()      # moving redraws, and the rows drawn must be the ones measured
 
 
 # ---------------------------------------------------------------- what to say
