@@ -18,3 +18,8 @@ var energy := 100.0
 var climb := 0.0
 var riding := false
 var lift_t := 0.0
+
+var name := ""             # who they are
+var quip := ""             # what the purser wrote on their papers
+var face := ""             # portrait file in assets/portraits, or "" to use their sprite
+var pace := 3              # 1 to 5 shoes: how fast they walk

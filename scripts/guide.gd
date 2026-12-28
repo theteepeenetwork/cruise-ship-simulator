@@ -106,8 +106,8 @@ const HINTS := {
 	"buffet": "Build, then Buffet, then a clear patch of deck four tiles by three.",
 	"toilet": "Build, then Toilets, then a gap two tiles by two.",
 	"bar": "Build, then Bar, then a clear patch of deck. $1,800 well spent.",
-	"stewards": "Press Crew, then Hire steward. $60 a day each.",
-	"cleaner": "Press Crew, then Hire cleaner. $45 a day.",
+	"stewards": "Press Crew, then the big Hire button. $60 a day each.",
+	"cleaner": "Press Crew, pick Cleaner, then Hire. $45 a day.",
 	"provisions": "Short of cash? Buy what you can, then press BOARD anyway.",
 	"board": "BOARD may grumble first. Read the tannoy, then press it again.",
 }
@@ -391,6 +391,8 @@ func _panel_in_the_way(id: String, s: Dictionary) -> bool:
 		return false
 	if panel == "provisions" and id == "provisions":
 		return false
+	if panel == "crew":
+		return false      # the Purser's Office leaves the menu bar in reach, and hiring happens inside it
 	return true
 
 

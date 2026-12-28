@@ -9,6 +9,7 @@ const ShelfButton = preload("res://scripts/shelf_button.gd")
 const RoomArt = preload("res://scripts/room_art.gd")
 const PaxTypes = preload("res://scripts/passenger_types.gd")
 const Ports = preload("res://scripts/ports.gd")
+const Roster = preload("res://scripts/roster.gd")
 
 const AT := Vector2(944, 56)
 const W := 320.0
@@ -190,7 +191,7 @@ func fill_room(r) -> void:
 	if not staffed:
 		row("Staff", "No steward needed")
 	elif r.worker != null:
-		row("Staff", "A steward is on duty" + (", and asking for relief" if r.needs_relief else ""))
+		row("Staff", "%s is on duty" % r.worker.name + (", and asking for relief" if r.needs_relief else ""))
 	else:
 		var resting := 0
 		var slumped := 0
@@ -283,12 +284,16 @@ func crew_doing(c) -> String:
 
 
 func fill_crew(c) -> void:
-	title = "Steward" if c.role == "steward" else "Cleaner"
+	title = c.name if c.name != "" else c.role.capitalize()
 	sub = crew_doing(c)
 	if c.goal == "skulk":
 		sub_col = LOSS
 	row("Energy", "%d%%" % (int(c.energy / 5.0) * 5), CREAM, float(int(c.energy / 5.0) * 5))
+	row("Job", c.role.capitalize())
 	row("Wage", "%s a day" % money(g.WAGE[c.role]))
+	row("Walking pace", "%s (%d of 5)" % [Roster.PACE_WORDS[clampi(c.pace, 1, 5) - 1], c.pace])
+	if c.quip != "":
+		items.append({"k": "text", "v": c.quip})
 	if g.count_rooms("mess") == 0:
 		items.append({"k": "text", "v": "No Crew Mess aboard. Below %d%% energy, crew slump where they stand and recover slowly." % int(g.TIRED)})
 	else:

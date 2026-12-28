@@ -104,7 +104,7 @@ func h2(x: int, y: int) -> int:
 
 
 func vid(o) -> int:
-	return int(o.get_instance_id() % 9973)
+	return posmod(int(o.get_instance_id() % 9973), 9973)
 
 
 # ================================================================ sea

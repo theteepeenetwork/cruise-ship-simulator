@@ -33,3 +33,8 @@ Made with [Godot Engine](https://godotengine.org) 4.8 (MIT licence).
 ## Menu icons
 
 The white pixel icons in `assets/ui/` (build, crew, cruise, view, padlock, shoes) came with the project owner's own design handover for the shelf menu. No third-party source.
+
+## Purser's Office
+
+- **Special Elite** typeface by Astigmatic, in `assets/fonts/`, under the Apache License 2.0 (`assets/fonts/LICENSE.txt`). Source: Google Fonts, https://fonts.google.com/specimen/Special+Elite
+- The 40 applicant portraits in `assets/portraits/` and the applicant list in `assets/candidates.json` came with the project owner's own design handover. No third-party source.

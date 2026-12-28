@@ -35,7 +35,6 @@ var btn := {}                # build, crew, cruise, view, forecast, board
 var tiles := {}              # tool id -> its tile on the Build shelf
 var cruise := {}             # voyage, tours, provisions, shows, prices, dock
 var viewb := {}              # jam, deck, main, upper
-var crewb := {}              # the stand-in hire and dismiss buttons
 var shelves := {}            # name -> the shelf's panel
 var status: Label
 var tipper: Control
@@ -156,29 +155,18 @@ func setup(game) -> void:
 	viewb["upper"].sub = "Deck two"
 	viewb["upper"].chosen.connect(func(): g.show_deck(1))
 
-	# ---- Crew: a stand-in until the Purser's Office is built
-	var ws: Panel = panel(Vector2(142, 620), Vector2(24 + 4 * 156 - 6, 85), true)
-	shelves["crew"] = ws
-	x = 12.0
-	for e in [["hire_steward", "Hire steward", "$%d a day" % int(g.WAGE["steward"])], ["fire_steward", "Dismiss steward", "Newest goes first"],
-			["hire_cleaner", "Hire cleaner", "$%d a day" % int(g.WAGE["cleaner"])], ["fire_cleaner", "Dismiss cleaner", "Newest goes first"]]:
-		var b4 := make("shelf", e[1], Vector2(x, 11), Vector2(150, 64), ws)
-		b4.sub = e[2]
-		var role: String = str(e[0]).get_slice("_", 1)
-		if str(e[0]).begins_with("hire"):
-			b4.chosen.connect(func(): g.hire(role))
-		else:
-			b4.chosen.connect(func(): g.fire(role))
-		crewb[e[0]] = b4
-		x += 156.0
-
 	# ---- the bar itself
 	var widths := {"build": 122.0, "crew": 146.0, "cruise": 126.0, "view": 116.0}
 	x = 12.0
 	for id in ["build", "crew", "cruise", "view"]:
 		var mb := make("menu", str(id).capitalize(), Vector2(x, 8), Vector2(widths[id], 46), bar)
 		mb.icon = tex(id)
-		mb.chosen.connect(toggle.bind(id))
+		if id == "crew":      # Crew has no shelf: it opens the Purser's Office
+			mb.chosen.connect(func():
+				set_open("")
+				g.office.toggle())
+		else:
+			mb.chosen.connect(toggle.bind(id))
 		btn[id] = mb
 		x += float(widths[id]) + 8.0
 	status = Label.new()
@@ -217,6 +205,7 @@ func watch(b) -> void:
 
 
 func toggle(id: String) -> void:
+	g.office.visible = false
 	set_open("" if open == id else id)
 
 
@@ -254,6 +243,7 @@ func refresh(delta: float) -> void:
 	var at_call: bool = g.phase == g.PH_SEA and not g.port_today.is_empty()
 	for id in ["build", "crew", "cruise", "view"]:
 		btn[id].active = open == id
+	btn["crew"].active = g.office.visible
 	btn["crew"].badge = str(g.crew.size())
 
 	if open == "build":
@@ -371,5 +361,5 @@ func targets() -> Dictionary:
 		out["build:" + str(id)] = rect_of(tiles[id]) if open == "build" else rect_of(btn["build"])
 	out["provisions"] = rect_of(cruise["provisions"]) if open == "cruise" else rect_of(btn["cruise"])
 	for k in ["hire_steward", "hire_cleaner"]:
-		out[k] = rect_of(crewb[k]) if open == "crew" else rect_of(btn["crew"])
+		out[k] = rect_of(btn["crew"])
 	return out

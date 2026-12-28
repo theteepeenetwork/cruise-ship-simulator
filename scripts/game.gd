@@ -32,6 +32,8 @@ const GameAudio = preload("res://scripts/audio.gd")
 const Guide = preload("res://scripts/guide.gd")
 const ShelfMenu = preload("res://scripts/menu_bar.gd")
 const DetailsPanel = preload("res://scripts/details_panel.gd")
+const Roster = preload("res://scripts/roster.gd")
+const PurserOffice = preload("res://scripts/purser_office.gd")
 const SaveGame = preload("res://scripts/savegame.gd")
 
 # ---------------------------------------------------------------- layout
@@ -285,6 +287,10 @@ var selected = null
 var sel_pax = null           # the passenger being followed, if any
 var sel_crew = null          # the crew member being followed, if any
 var details                  # details_panel.gd: the panel over the sea, top right
+var office                   # purser_office.gd: hiring, the crew list and dismissing
+var applicants: Array = Roster.candidates()   # who is waiting on the quay: {name, job, quip, pace, face}
+var name_serial := 0         # next name for crew taken on without papers (tests, old saves)
+var newcomer_serial := 0     # how many fresh applicants have ever turned up
 var click_px := Vector2()
 var font: Font
 
@@ -476,6 +482,19 @@ func _process(delta: float) -> void:
 				if c.state != ST_INSIDE:
 					sel_crew = c
 					break
+		elif shot_sel.begins_with("office") and not office.visible:
+			var bits: PackedStringArray = shot_sel.split(":")      # office:hire:cleaner:5, office:crew, office:dismiss:3, office:empty
+			office.toggle()
+			if bits.size() > 1 and bits[1] == "empty":
+				applicants = applicants.filter(func(a): return a["job"] != "steward")
+			elif bits.size() > 1 and bits[1] == "hire":
+				office.job = bits[2] if bits.size() > 2 else "steward"
+				office.at[office.job] = int(bits[3]) if bits.size() > 3 else 0
+			elif bits.size() > 1:
+				office.tab = "crew"
+				if bits[1] == "dismiss":
+					office.asking = crew[int(bits[2])]
+			office.t_next = 0.0
 		elif shot_sel.begins_with("room:") and selected == null:
 			for r in rooms:
 				if r.type == shot_sel.substr(5):
@@ -1346,6 +1365,7 @@ func next_cruise() -> void:
 	crew_warned = false
 	loss_warned = false
 	phase = PH_PORT
+	quay_refill()
 	if not (autotest or shot_mode):
 		SaveGame.write(0, save_data())
 
@@ -1365,9 +1385,52 @@ func hire(role: String) -> void:
 	c.pos = centre(GANGWAY + Vector2i(1, 0))
 	c.offset = Vector2(randf_range(-6, 6), randf_range(-6, 6))
 	c.speed = randf_range(66.0, 78.0)
+	c.name = Roster.spare_name(name_serial)
+	name_serial += 1
+	c.pace = Roster.pace_from_speed(c.speed)
 	crew.append(c)
 	sfx("spend")
 	career_check()
+
+
+func hire_applicant(a: Dictionary) -> void:
+	# Take someone on from the quay. Their pace is real: it is how fast they walk.
+	if not applicants.has(a):
+		return
+	applicants.erase(a)
+	hire(str(a["job"]))
+	var c = crew[-1]
+	c.name = str(a["name"])
+	c.quip = str(a["quip"])
+	c.face = str(a["face"])
+	c.pace = int(a["pace"])
+	c.speed = Roster.PACE_SPEED[c.pace - 1]
+
+
+func dismiss(c) -> void:
+	# Let one person go. They do not come back to the quay.
+	if not crew.has(c):
+		return
+	crew_release(c)
+	crew.erase(c)
+	if sel_crew == c:
+		sel_crew = null
+
+
+func wage_bill() -> float:
+	var w := 0.0
+	for c in crew:
+		w += float(WAGE[c.role])
+	return w
+
+
+func quay_refill() -> void:
+	# A few hopefuls turn up each time the ship comes home, if there is room on the quay.
+	for i in Roster.NEWCOMERS:
+		if applicants.size() >= Roster.QUAY_ROOM:
+			return
+		applicants.append(Roster.newcomer(newcomer_serial, "cleaner" if newcomer_serial % 3 == 2 else "steward"))
+		newcomer_serial += 1
 
 
 func fire(role: String) -> void:
@@ -2102,6 +2165,10 @@ func build_hud() -> void:
 	layer.add_child(details)
 	details.setup(self)
 	menu.watch(details.btn_act)
+	office = PurserOffice.new()
+	office.theme = th
+	layer.add_child(office)
+	office.setup(self)
 	lbl_info = Label.new()      # the long line of detail, kept as text; the menu shows it in a strip when it matters
 	lbl_info.visible = false
 	layer.add_child(lbl_info)
@@ -2289,10 +2356,16 @@ func update_hud() -> void:
 	if sel_crew != null and not crew.has(sel_crew):
 		sel_crew = null
 	details.refresh()
+	if office.visible:
+		office.refresh()
 	tannoy.centre_x = 482.0 if details.visible else 640.0
 
 
 func _input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and e.keycode == KEY_ESCAPE and office.visible:
+		office.visible = false
+		get_viewport().set_input_as_handled()
+		return
 	# Tab swaps decks, as it always has, unless the keyboard is walking the menu.
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_TAB and not e.shift_pressed and upper_deck and get_viewport().gui_get_focus_owner() == null and not modal_open() and open_panel_name() == "":
 		show_deck(1 - view_deck)
@@ -2307,7 +2380,7 @@ func show_deck(n: int) -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
-	if (planner != null and planner.visible) or (prov_panel != null and prov_panel.visible) or (event_popup != null and event_popup.visible) or (ent_panel != null and ent_panel.visible) or (exc_panel != null and exc_panel.visible) or (prices_panel != null and prices_panel.visible) or (refit_panel != null and refit_panel.visible) or (career_panel != null and career_panel.visible) or (menu_panel != null and menu_bg.visible):
+	if (planner != null and planner.visible) or (prov_panel != null and prov_panel.visible) or (event_popup != null and event_popup.visible) or (ent_panel != null and ent_panel.visible) or (exc_panel != null and exc_panel.visible) or (prices_panel != null and prices_panel.visible) or (refit_panel != null and refit_panel.visible) or (career_panel != null and career_panel.visible) or (menu_panel != null and menu_bg.visible) or office.visible:
 		return      # the planner has the screen
 	if e is InputEventMouseButton and e.pressed:
 		if e.button_index == MOUSE_BUTTON_RIGHT:
@@ -2481,6 +2554,8 @@ func open_panel_name() -> String:
 		return "goals"
 	if menu_bg.visible:
 		return "menu"
+	if office.visible:
+		return "crew"
 	if event_popup.visible:
 		return "event"
 	if report_panel.visible:
@@ -2527,6 +2602,8 @@ func present(delta: float) -> void:
 	targets.merge(menu.targets())
 	if details.visible:
 		targets["info"] = rect_of(details)
+	if office.visible:
+		targets.merge(office.targets(), true)
 	if tannoy.showing():
 		targets["tannoy"] = tannoy.banner_rect()
 	targets["provisions_auto"] = rect_of(prov_panel.btn_auto)
@@ -3466,6 +3543,9 @@ func open_career() -> void:
 
 # ================================================================ save and load
 func save_data() -> Dictionary:
+	var who: Array = []      # everyone aboard by name; the two counts beside it are for older versions of the game
+	for c in crew:
+		who.append({"name": c.name, "job": c.role, "quip": c.quip, "face": c.face, "pace": c.pace, "speed": c.speed})
 	var rs: Array = []
 	for r in rooms:
 		rs.append({"type": r.type, "cell": SaveGame.cell_to(r.rect.position), "door": r.door})
@@ -3473,6 +3553,7 @@ func save_data() -> Dictionary:
 		"ticket_price": ticket_price, "rating": rating, "unlocked": unlocked, "stops": stops, "rooms": rs,
 		"walls": SaveGame.cells_to(walls.keys()), "carpets": SaveGame.cells_to(carpets.keys()),
 		"stewards": count_crew("steward"), "cleaners": count_crew("cleaner"),
+		"crew": who, "applicants": applicants, "newcomer_serial": newcomer_serial,
 		"upper_deck": upper_deck, "stairs": SaveGame.cells_to(stair_feet()), "lifts": SaveGame.cells_to(lifts.keys()),
 		"signed_acts": signed_acts, "learned_rate": learned_rate, "v_prov": v_prov,
 		"exc": exc.save_state(), "prices": prices.save_state(), "refit": refit.save_state(),
@@ -3598,10 +3679,41 @@ func load_game(slot: int) -> bool:
 	rebuild_nav()
 	for r in rooms:
 		compute_spots(r)
-	for i in clampi(int(save_num(d, "stewards", 0.0)), 0, 60):
-		hire("steward")
-	for i in clampi(int(save_num(d, "cleaners", 0.0)), 0, 60):
-		hire("cleaner")
+	applicants = Roster.candidates()
+	name_serial = 0
+	newcomer_serial = int(save_num(d, "newcomer_serial", 0.0))
+	var saved_crew: Array = save_arr(d, "crew")
+	if not saved_crew.is_empty():
+		for it in saved_crew:
+			var cl: Dictionary = Roster.clean(it, WAGE)
+			if cl.is_empty() or crew.size() >= 120:
+				continue
+			hire(str(cl["job"]))
+			var c = crew[-1]
+			c.name = cl["name"]
+			c.quip = cl["quip"]
+			c.face = cl["face"]
+			c.pace = cl["pace"]
+			var sp = it.get("speed")
+			c.speed = clampf(float(sp), 50.0, 95.0) if (sp is float or sp is int) else float(Roster.PACE_SPEED[int(c.pace) - 1])
+	else:
+		# A save from before crew had names: it holds two counts. Everyone gets a name now.
+		for i in clampi(int(save_num(d, "stewards", 0.0)), 0, 60):
+			hire("steward")
+		for i in clampi(int(save_num(d, "cleaners", 0.0)), 0, 60):
+			hire("cleaner")
+	if d.get("applicants") is Array:
+		applicants = []
+		for it in d["applicants"]:
+			var ap: Dictionary = Roster.clean(it, WAGE)
+			if not ap.is_empty() and applicants.size() < 80:
+				applicants.append(ap)
+	else:
+		var aboard := {}
+		for c in crew:
+			aboard[c.name] = true
+		applicants = applicants.filter(func(a): return not aboard.has(a["name"]))
+	office.visible = false
 	money = save_num(d, "money", START_MONEY) + refund
 	voyage = int(save_num(d, "voyage", 0.0))
 	demand = clampf(save_num(d, "demand", 0.8), 0.2, 1.0)
@@ -3738,6 +3850,12 @@ func save_self_test() -> void:
 	money = 12345.0
 	voyage = 4
 	var before := [rooms.size(), total_beds(), crew.size(), walls.size(), carpets.size(), int(money), voyage, prices.level("bar"), refit.level("engines"), hull_w, unlocked.size(), stops.size()]
+	# Named crew: take one on from the quay, let one go, and expect the same people back.
+	var hired: String = str(applicants[0]["name"])
+	hire_applicant(applicants[0])
+	dismiss(crew[0])
+	var names: Array = crew.map(func(c): return "%s/%s/%d" % [c.name, c.role, c.pace])
+	var quay: int = applicants.size()
 	var ok: bool = SaveGame.write(96, save_data())
 	money = 1.0
 	voyage = 0
@@ -3748,6 +3866,9 @@ func save_self_test() -> void:
 	ok = ok and load_game(96)
 	var after := [rooms.size(), total_beds(), crew.size(), walls.size(), carpets.size(), int(money), voyage, prices.level("bar"), refit.level("engines"), hull_w, unlocked.size(), stops.size()]
 	SaveGame.remove(96)
+	var names2: Array = crew.map(func(c): return "%s/%s/%d" % [c.name, c.role, c.pace])
+	var crew_ok: bool = names == names2 and names2.has("%s/steward/%d" % [hired, Roster.pace_of(hired)]) and applicants.size() == quay and quay == 39 and crew[-1].face != ""
+	print("CREW SAVE TEST: ", "PASS" if crew_ok else "FAIL", "  ", names2.size(), " aboard, ", applicants.size(), " on the quay, last hired ", crew[-1].name)
 	print("SAVE SELF-TEST: ", "PASS" if ok and before == after else "FAIL", "  ", before, " -> ", after)
 
 
