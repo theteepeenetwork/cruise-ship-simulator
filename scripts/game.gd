@@ -495,6 +495,16 @@ func _process(delta: float) -> void:
 				office.tab = "crew"
 				if bits[1] == "dismiss":
 					office.asking = crew[int(bits[2])]
+				elif bits[1] == "rises":      # a ship with some service behind it
+					for i in crew.size():
+						crew[i].trips = (i * 5) % 11
+						crew[i].trait_id = Roster.trait_of(crew[i].name, crew[i].role)
+						crew[i].wage += Roster.raise_for(float(WAGE[crew[i].role])) * Roster.stripes_for(crew[i].trips)
+						if i % 3 == 1 and Roster.stripes_for(crew[i].trips) > 0:
+							crew[i].wage -= Roster.raise_for(float(WAGE[crew[i].role]))
+							crew[i].ask = Roster.raise_for(float(WAGE[crew[i].role]))
+							crew[i].waited = i % 2
+						crew_tune(crew[i])
 			office.t_next = 0.0
 		elif shot_sel.begins_with("room:") and selected == null:
 			for r in rooms:
@@ -1162,7 +1172,7 @@ func sim_step(dt: float) -> void:
 	if phase == PH_SEA or phase == PH_BOARDING or phase == PH_DISEMBARK:
 		# Wages tick continuously, so firing people at midnight saves nothing.
 		for c in crew:
-			var pay: float = float(WAGE[c.role]) / DAY_LEN * dt
+			var pay: float = c.wage / DAY_LEN * dt
 			money -= pay
 			v_wages += pay
 	weight_t -= dt
@@ -1377,6 +1387,7 @@ func next_cruise() -> void:
 	crew_warned = false
 	loss_warned = false
 	phase = PH_PORT
+	crew_homecoming()
 	quay_refill()
 	if not (autotest or shot_mode):
 		SaveGame.write(0, save_data())
@@ -1400,6 +1411,7 @@ func hire(role: String) -> void:
 	c.name = Roster.spare_name(name_serial)
 	name_serial += 1
 	c.pace = Roster.pace_from_speed(c.speed)
+	c.wage = float(WAGE[role])
 	crew.append(c)
 	sfx("spend")
 	career_check()
@@ -1417,6 +1429,74 @@ func hire_applicant(a: Dictionary) -> void:
 	c.face = str(a["face"])
 	c.pace = int(a["pace"])
 	c.speed = Roster.PACE_SPEED[c.pace - 1]
+	c.trait_id = str(a.get("trait", ""))
+	crew_tune(c)
+
+
+func crew_tune(c) -> void:
+	# What a trait, stripes and a grudge do to how someone works.
+	var stripes: int = Roster.stripes_for(c.trips)
+	c.drain = Roster.trait_num(c.trait_id, "drain", 1.0) * pow(Roster.STRIPE_DRAIN, stripes) * (Roster.SULK_DRAIN if c.ask > 0.0 else 1.0)
+	c.rest_mult = Roster.trait_num(c.trait_id, "rest", 1.0)
+	c.clean_mult = Roster.trait_num(c.trait_id, "clean", 1.0)
+	c.charm = Roster.trait_num(c.trait_id, "charm", 0.0)
+
+
+func rises_asked() -> int:
+	var n := 0
+	for c in crew:
+		if c.ask > 0.0:
+			n += 1
+	return n
+
+
+func pay_rise(c) -> void:
+	if crew.has(c) and c.ask > 0.0:
+		c.wage += c.ask
+		c.ask = 0.0
+		c.waited = 0
+		crew_tune(c)
+		sfx("spend")
+
+
+func crew_homecoming() -> void:
+	# Everyone aboard has served another cruise. A stripe comes with service, and a
+	# request comes with the stripe. Ask twice without an answer and they are gone.
+	var asked: Array = []
+	var gone: Array = []
+	var last: Array = []
+	for c in crew.duplicate():
+		if c.ask > 0.0:
+			c.waited += 1
+			if c.waited >= Roster.PATIENCE:
+				gone.append(c.name)
+				dismiss(c)
+				continue
+			if c.waited == Roster.PATIENCE - 1:
+				last.append(c.name)
+		var before: int = Roster.stripes_for(c.trips)
+		c.trips += 1
+		if Roster.stripes_for(c.trips) > before:
+			c.ask += Roster.raise_for(float(WAGE[c.role]))
+			asked.append(c.name)
+			if autotest:
+				pay_rise(c)      # nobody is at the desk to say no
+		crew_tune(c)
+	var t := ""
+	if gone.size() == 1:
+		t = "%s has left for a ship that pays. " % gone[0]
+	elif gone.size() > 1:
+		t = "%d of the crew have left for a ship that pays. " % gone.size()
+	if asked.size() == 1:
+		t += "%s has earned a stripe and would like a pay rise. See the Purser's Office." % asked[0]
+	elif asked.size() > 1:
+		t += "%d of the crew have earned a stripe and would like a pay rise. See the Purser's Office." % asked.size()
+	if last.size() == 1:
+		t += " %s is still waiting for a pay rise, and will leave after this cruise without one." % last[0]
+	elif last.size() > 1:
+		t += " %d of the crew are still waiting for a pay rise, and will leave after this cruise without one." % last.size()
+	if t != "" and not autotest:
+		announce_text(t.strip_edges())
 
 
 func dismiss(c) -> void:
@@ -1432,7 +1512,7 @@ func dismiss(c) -> void:
 func wage_bill() -> float:
 	var w := 0.0
 	for c in crew:
-		w += float(WAGE[c.role])
+		w += c.wage
 	return w
 
 
@@ -1564,7 +1644,7 @@ func step_crew(c, dt: float) -> void:
 		if c.timer <= 0.0:
 			crew_decide(c)
 	elif c.state == ST_WALK:
-		c.energy = maxf(0.0, c.energy - 0.4 * refit.value("crew_drain_mult") * dt)
+		c.energy = maxf(0.0, c.energy - 0.4 * c.drain * refit.value("crew_drain_mult") * dt)
 		c.repath_t -= dt
 		if c.repath_t <= 0.0 and c.path_i < c.path.size() and not c.riding and not (c.climb > 0.0 and not is_lift(tile_of(c.pos))):
 			c.repath_t = randf_range(2.0, 3.5)
@@ -1590,7 +1670,7 @@ func step_crew(c, dt: float) -> void:
 			post.wanted = 0.0
 			c.timer = 0.0
 		elif c.goal == "clean":
-			c.timer = 1.0 + c.room.dirt / 14.0
+			c.timer = (1.0 + c.room.dirt / 14.0) * c.clean_mult
 	elif c.state == ST_QUEUE:
 		# skulking: resting on the spot because there's no mess to go to
 		c.energy += 1.5 * dt
@@ -1602,7 +1682,7 @@ func step_crew(c, dt: float) -> void:
 			var r = c.room
 			var quiet: bool = r.queue.is_empty() and r.inside.is_empty()
 			# Serving is tiring; standing behind an empty counter much less so.
-			c.energy = maxf(0.0, c.energy - (0.4 if quiet else 1.0) * refit.value("crew_drain_mult") * dt)
+			c.energy = maxf(0.0, c.energy - (0.4 if quiet else 1.0) * c.drain * refit.value("crew_drain_mult") * dt)
 			var idle_desk: bool = (r.type == "checkin" and quiet and unchecked_n == 0 and to_spawn == 0) or (r.type == "desk" and quiet and c.timer > 4.0 and tour_wanted() == 0)
 			# Tired stewards ask for relief and hang on until it arrives (or they drop).
 			if c.energy < TIRED - 5.0:
@@ -1619,13 +1699,13 @@ func step_crew(c, dt: float) -> void:
 				if phase == PH_DISEMBARK:
 					c.timer = 9999.0
 		elif c.goal == "clean":
-			c.energy = maxf(0.0, c.energy - 0.8 * refit.value("crew_drain_mult") * dt)
+			c.energy = maxf(0.0, c.energy - 0.8 * c.drain * refit.value("crew_drain_mult") * dt)
 			c.timer -= dt
 			if c.timer <= 0.0:
 				c.room.dirt = 0.0
 				crew_release(c)
 		elif c.goal == "rest":
-			c.energy += 5.0 * dt
+			c.energy += 5.0 * c.rest_mult * dt
 			if c.energy >= 100.0:
 				c.energy = 100.0
 				crew_release(c)
@@ -2033,6 +2113,8 @@ func leave_room(p) -> void:
 		if r.dirt > FILTHY * float(p.T["dirt_tolerance"]):
 			complain(p, "Disgusting state of the %s" % DEFS[r.type]["name"], 3.0)
 		r.dirt = minf(100.0, r.dirt + float(DIRT[r.type]) * float(p.T["mess"]) * refit.value("dirt_mult"))
+	if r.worker != null and r.worker.charm != 0.0:
+		p.happy = clampf(p.happy + r.worker.charm, 0.0, 100.0)      # a charmer behind the counter, or a grump
 	if r.type == "checkin":
 		p.checked_in = true
 		r.served += 1
@@ -3334,9 +3416,7 @@ func forecast() -> Dictionary:
 	# A rough guess at the coming cruise, so nobody sails into a loss by surprise.
 	var days: int = Ports.plan_days(stops).size()
 	var n: int = expected_pax()
-	var wages := 0.0
-	for c in crew:
-		wages += float(WAGE[c.role])
+	var wages: float = wage_bill()
 	var upkeep: float = 100.0 + fuel_per_bed() * total_beds()
 	for r in rooms:
 		upkeep += float(DEFS[r.type]["upkeep"])
@@ -3639,7 +3719,8 @@ func open_career() -> void:
 func save_data() -> Dictionary:
 	var who: Array = []      # everyone aboard by name; the two counts beside it are for older versions of the game
 	for c in crew:
-		who.append({"name": c.name, "job": c.role, "quip": c.quip, "face": c.face, "pace": c.pace, "speed": c.speed})
+		who.append({"name": c.name, "job": c.role, "quip": c.quip, "face": c.face, "pace": c.pace, "speed": c.speed,
+			"trait": c.trait_id, "trips": c.trips, "wage": c.wage, "ask": c.ask, "waited": c.waited})
 	var rs: Array = []
 	for r in rooms:
 		rs.append({"type": r.type, "cell": SaveGame.cell_to(r.rect.position), "door": r.door})
@@ -3788,6 +3869,13 @@ func load_game(slot: int) -> bool:
 			c.quip = cl["quip"]
 			c.face = cl["face"]
 			c.pace = cl["pace"]
+			c.trips = cl["trips"]
+			c.wage = cl["wage"]
+			c.ask = cl["ask"]
+			c.waited = cl["waited"]
+			# Crew saved before anyone had a trait keep a clean sheet unless they came from the quay.
+			c.trait_id = cl["trait"] if (it.has("trait") or c.face != "") else ""
+			crew_tune(c)
 			var sp = it.get("speed")
 			c.speed = clampf(float(sp), 50.0, 95.0) if (sp is float or sp is int) else float(Roster.PACE_SPEED[int(c.pace) - 1])
 	else:
@@ -3948,7 +4036,21 @@ func save_self_test() -> void:
 	var hired: String = str(applicants[0]["name"])
 	hire_applicant(applicants[0])
 	dismiss(crew[0])
-	var names: Array = crew.map(func(c): return "%s/%s/%d" % [c.name, c.role, c.pace])
+	# Service: three cruises earn a stripe and a request. One is paid, one is left waiting.
+	hire_applicant(applicants[0])
+	dismiss(crew[0])
+	var was_auto: bool = autotest
+	autotest = false
+	var paid = crew[-2]
+	var waiting = crew[-1]
+	for i in 3:
+		crew_homecoming()
+	var sulking: float = paid.drain
+	var asked_ok: bool = paid.ask == 6.0 and waiting.ask == 6.0 and rises_asked() == crew.size()
+	pay_rise(paid)
+	asked_ok = asked_ok and paid.wage == 66.0 and paid.ask == 0.0 and paid.drain < sulking and is_equal_approx(wage_bill(), (crew.size() - 2) * 60.0 + 126.0 - 15.0 * count_crew("cleaner"))
+	crew_homecoming()
+	var names: Array = crew.map(func(c): return "%s/%s/%d/%s/%d/%d/%d/%d" % [c.name, c.role, c.pace, c.trait_id, c.trips, int(c.wage), int(c.ask), c.waited])
 	var quay: int = applicants.size()
 	var ok: bool = SaveGame.write(96, save_data())
 	money = 1.0
@@ -3960,8 +4062,15 @@ func save_self_test() -> void:
 	ok = ok and load_game(96)
 	var after := [rooms.size(), total_beds(), crew.size(), walls.size(), carpets.size(), int(money), voyage, prices.level("bar"), refit.level("engines"), hull_w, unlocked.size(), stops.size()]
 	SaveGame.remove(96)
-	var names2: Array = crew.map(func(c): return "%s/%s/%d" % [c.name, c.role, c.pace])
-	var crew_ok: bool = names == names2 and names2.has("%s/steward/%d" % [hired, Roster.pace_of(hired)]) and applicants.size() == quay and quay == 39 and crew[-1].face != ""
+	var names2: Array = crew.map(func(c): return "%s/%s/%d/%s/%d/%d/%d/%d" % [c.name, c.role, c.pace, c.trait_id, c.trips, int(c.wage), int(c.ask), c.waited])
+	var stayed: int = crew.size()
+	var sulker: String = crew[-1].name
+	var who_asks: int = rises_asked()
+	crew_homecoming()
+	autotest = was_auto
+	var left_ok: bool = who_asks == stayed - 1 and crew.size() == 1 and not crew.any(func(c): return c.name == sulker) and crew[-1].wage == 66.0
+	print("PAY RISE TEST: ", "PASS" if asked_ok and left_ok else "FAIL", "  asked ", asked_ok, ", left ", left_ok, ", wage bill ", int(wage_bill()))
+	var crew_ok: bool = names == names2 and names2.any(func(n): return n.begins_with("%s/steward/%d/" % [hired, Roster.pace_of(hired)])) and applicants.size() == quay and quay == 38 and crew[-1].face != ""
 	print("CREW SAVE TEST: ", "PASS" if crew_ok else "FAIL", "  ", names2.size(), " aboard, ", applicants.size(), " on the quay, last hired ", crew[-1].name)
 	print("SAVE SELF-TEST: ", "PASS" if ok and before == after else "FAIL", "  ", before, " -> ", after)
 

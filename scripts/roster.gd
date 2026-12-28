@@ -32,6 +32,31 @@ const NEW_QUIPS := [
 	"Packed for two weeks. In a biscuit tin.",
 ]
 
+# One trait each, fixed by name like the pace. drain: how fast they tire. rest: how
+# fast a break goes. clean: how long a clean takes. charm: what a passenger's mood
+# gains (or loses) on leaving a room this steward runs.
+const TRAITS := {
+	"tireless": {"name": "Tireless", "note": "Tires a third slower.", "drain": 0.67},
+	"napper": {"name": "Fond of a nap", "note": "Tires a third faster.", "drain": 1.33},
+	"gulper": {"name": "Bolts their tea", "note": "Breaks take half the time.", "rest": 2.0},
+	"lingerer": {"name": "Lingers over tea", "note": "Breaks take half as long again.", "rest": 0.67},
+	"charmer": {"name": "Charmer", "note": "Passengers leave their room a little happier.", "charm": 0.6, "job": "steward"},
+	"grump": {"name": "Bit of a grump", "note": "Passengers leave their room a little less happy.", "charm": -0.6, "job": "steward"},
+	"scrubber": {"name": "Demon scrubber", "note": "Cleans a room in half the time.", "clean": 0.5, "job": "cleaner"},
+	"leaner": {"name": "Leans on the mop", "note": "Takes half as long again to clean a room.", "clean": 1.5, "job": "cleaner"},
+}
+# Ten tickets in the hat for each job: four are blank.
+const TRAIT_HAT := {
+	"steward": ["", "", "", "", "tireless", "napper", "gulper", "lingerer", "charmer", "grump"],
+	"cleaner": ["", "", "", "", "tireless", "napper", "gulper", "lingerer", "scrubber", "leaner"],
+}
+const STRIPE_EVERY := 3       # cruises served for each stripe
+const MAX_STRIPES := 3
+const STRIPE_DRAIN := 0.9     # each stripe: tires a tenth slower
+const RAISE := 0.1            # each stripe: asks for a tenth of the starting wage more
+const PATIENCE := 2           # cruises someone waits for a rise before walking off
+const SULK_DRAIN := 1.15      # tires faster while waiting for one
+
 static var faces := {}
 static var special: Font
 
@@ -39,6 +64,32 @@ static var special: Font
 static func pace_of(name: String) -> int:
 	# Fixed for each name, so the same applicant always walks the same way.
 	return [1, 2, 2, 3, 3, 3, 3, 4, 4, 5][absi(name.hash()) % 10]
+
+
+static func trait_of(name: String, job: String) -> String:
+	# Fixed for each name. A different hash from the pace, so the two are not linked.
+	var hat: Array = TRAIT_HAT.get(job, [""])
+	return hat[absi((name + "!").hash()) % hat.size()]
+
+
+static func trait_name(id: String) -> String:
+	return str(TRAITS[id]["name"]) if TRAITS.has(id) else "Nothing to declare"
+
+
+static func trait_note(id: String) -> String:
+	return str(TRAITS[id]["note"]) if TRAITS.has(id) else ""
+
+
+static func trait_num(id: String, key: String, fallback: float) -> float:
+	return float(TRAITS[id].get(key, fallback)) if TRAITS.has(id) else fallback
+
+
+static func stripes_for(trips: int) -> int:
+	return clampi(int(trips / float(STRIPE_EVERY)), 0, MAX_STRIPES)
+
+
+static func raise_for(base_wage: float) -> float:
+	return maxf(1.0, round(base_wage * RAISE))
 
 
 static func pace_from_speed(s: float) -> int:
@@ -56,7 +107,7 @@ static func candidates() -> Array:
 		for it in parsed:
 			if it is Dictionary and it.get("job", "") in ["steward", "cleaner"]:
 				var nm := str(it.get("name", ""))
-				out.append({"name": nm, "job": str(it["job"]), "quip": str(it.get("quip", "")), "pace": pace_of(nm), "face": face_key(nm)})
+				out.append({"name": nm, "job": str(it["job"]), "quip": str(it.get("quip", "")), "pace": pace_of(nm), "face": face_key(nm), "trait": trait_of(nm, str(it["job"]))})
 	return out
 
 
@@ -67,7 +118,7 @@ static func spare_name(i: int) -> String:
 
 static func newcomer(serial: int, job: String) -> Dictionary:
 	var nm: String = spare_name(700 + serial * 3)
-	return {"name": nm, "job": job, "quip": NEW_QUIPS[serial % NEW_QUIPS.size()], "pace": pace_of(nm), "face": ""}
+	return {"name": nm, "job": job, "quip": NEW_QUIPS[serial % NEW_QUIPS.size()], "pace": pace_of(nm), "face": "", "trait": trait_of(nm, job)}
 
 
 static func clean(it, wages: Dictionary) -> Dictionary:
@@ -78,7 +129,18 @@ static func clean(it, wages: Dictionary) -> Dictionary:
 	if not wages.has(job):
 		return {}
 	var p = it.get("pace", 3)
-	return {"name": str(it.get("name", "Somebody")).left(40), "job": job, "quip": str(it.get("quip", "")).left(200),
+	var nm := str(it.get("name", "Somebody")).left(40)
+	# A save from before traits: everyone gets the one their name always had coming.
+	var tr = it.get("trait")
+	if not (tr is String and (tr == "" or (TRAITS.has(tr) and str(TRAITS[tr].get("job", job)) == job))):
+		tr = trait_of(nm, job)
+	var base: float = float(wages[job])
+	var num := func(key: String, fallback: float, lo: float, hi: float) -> float:
+		var v = it.get(key)
+		return clampf(float(v), lo, hi) if (v is float or v is int) else fallback
+	return {"trait": tr, "trips": int(num.call("trips", 0.0, 0.0, 9999.0)), "wage": num.call("wage", base, base, base * 3.0),
+		"ask": num.call("ask", 0.0, 0.0, base), "waited": int(num.call("waited", 0.0, 0.0, 99.0)),
+		"name": nm, "job": job, "quip": str(it.get("quip", "")).left(200),
 		"pace": clampi(int(p) if (p is float or p is int) else 3, 1, 5), "face": str(it.get("face", "")).left(60)}
 
 

@@ -29,7 +29,7 @@ var g
 var tab := "hire"            # hire or crew
 var job := "steward"
 var at := {"steward": 0, "cleaner": 0}      # which applicant is on the card, per job
-var filt := "all"            # all, steward, cleaner, break
+var filt := "all"            # all, steward, cleaner, break, rise
 var scroll := 0.0
 var asking = null            # the crew member we are asking about dismissing
 var b := {}
@@ -91,7 +91,7 @@ func setup(game) -> void:
 	make("hire", "hire", "Hire", R(802, 434, 266, 64), self)
 	make("see", "plain", "See current crew", R(802, 434, 266, 46), self)
 	var fx := 207.0
-	for f in [["all", 118.0], ["steward", 118.0], ["cleaner", 112.0], ["break", 132.0]]:
+	for f in [["all", 118.0], ["steward", 118.0], ["cleaner", 112.0], ["break", 132.0], ["rise", 124.0]]:
 		make("f_" + str(f[0]), "plain", "", R(fx, 134, f[1], 40), self)
 		b["f_" + str(f[0])].chosen.connect(func():
 			filt = f[0]
@@ -178,6 +178,8 @@ func shown() -> Array:
 			return g.crew.filter(func(c): return c.role == filt)
 		"break":
 			return g.crew.filter(on_break)
+		"rise":
+			return g.crew.filter(func(c): return c.ask > 0.0)
 	return g.crew.duplicate()
 
 
@@ -210,7 +212,8 @@ func refresh() -> void:
 	var resting: int = g.crew.filter(on_break).size()
 	var slump: bool = g.count_rooms("mess") == 0
 	var names := {"all": "Everyone: %d" % g.crew.size(), "steward": "Stewards: %d" % g.count_crew("steward"),
-		"cleaner": "Cleaners: %d" % g.count_crew("cleaner"), "break": ("Slumped: %d" if slump else "On a break: %d") % resting}
+		"cleaner": "Cleaners: %d" % g.count_crew("cleaner"), "break": ("Slumped: %d" if slump else "On a break: %d") % resting,
+		"rise": "Pay rises: %d" % g.rises_asked()}
 	for f in names:
 		b["f_" + f].visible = not hiring
 		b["f_" + f].title = names[f]
@@ -405,6 +408,10 @@ func draw_hire() -> void:
 		if tex != null:
 			draw_texture_rect(tex, R(531 + i * 27, 532, 22.5, 17.5), false, INK)
 	draw_string(bold, P(674, 546), Roster.PACE_WORDS[pace - 1], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, INK)
+	# The purser's own pencilled note: the one thing worth knowing about them.
+	var tr: String = str(a.get("trait", ""))
+	var note: String = "Purser's note: nothing to declare." if Roster.trait_note(tr) == "" else "Purser's note: %s. %s" % [Roster.trait_name(tr), Roster.trait_note(tr)]
+	draw_string(type, P(239, 575), note, HORIZONTAL_ALIGNMENT_LEFT, 510, 13, Color("7a3b2a") if tr != "" else Color(INK, 0.7))
 
 	draw_style_box(ShelfButton.box(PANEL, PANEL, 0, 6), R(453, 615, 76, 32))
 	draw_string(bold, P(453, 636), "%d of %d" % [int(at[job]) + 1, w.size()], HORIZONTAL_ALIGNMENT_CENTER, 76, 14, CREAM)
@@ -425,6 +432,10 @@ func draw_crew_frame() -> void:
 	draw_rect(R(207, 185, 866, 476), INK, false, 2.0)
 
 
+func pay_rect(i: int) -> Rect2:
+	return Rect2(664, i * ROW - scroll + 6.0, 76, 34)
+
+
 func dismiss_rect(i: int) -> Rect2:
 	return Rect2(746, i * ROW - scroll + 6.0, 76, 34)
 
@@ -440,8 +451,26 @@ func draw_list() -> void:
 			continue
 		var c = rows[i]
 		face(list, Rect2(12, y + 4.0, 38, 38), c)
-		list.draw_string(bold, Vector2(60, y + 29.0), c.name, HORIZONTAL_ALIGNMENT_LEFT, 212, 15, INK)
-		list.draw_string(font, Vector2(281, y + 28.0), "Steward" if c.role == "steward" else "Cleaner", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, INK)
+		list.draw_string(bold, Vector2(60, y + 20.0), c.name, HORIZONTAL_ALIGNMENT_LEFT, 212, 15, INK)
+		var asks: bool = c.ask > 0.0
+		if asks:
+			var left: int = Roster.PATIENCE - c.waited
+			list.draw_string(bold, Vector2(60, y + 38.0), "Wants %s. Leaves %s." % [cash(c.wage + c.ask), "after this cruise" if left <= 1 else "in %d cruises" % left], HORIZONTAL_ALIGNMENT_LEFT, 216, 12, Color("a8361f"))
+		else:
+			# Sleeve stripes for service, then what the purser noted.
+			var sx := 60.0
+			for k in Roster.stripes_for(c.trips):
+				list.draw_rect(Rect2(sx, y + 29.0, 5, 10), GOLD)
+				list.draw_rect(Rect2(sx, y + 29.0, 5, 10), INK, false, 1.0)
+				sx += 8.0
+			if sx > 60.0:
+				sx += 3.0
+			var served: String = "New aboard" if c.trips == 0 else ("1 cruise" if c.trips == 1 else "%d cruises" % c.trips)
+			if c.trait_id != "":
+				served += "  ·  " + Roster.trait_name(c.trait_id)
+			list.draw_string(font, Vector2(sx, y + 38.0), served, HORIZONTAL_ALIGNMENT_LEFT, 276.0 - sx, 12, Color(INK, 0.85))
+		list.draw_string(font, Vector2(281, y + 20.0), "Steward" if c.role == "steward" else "Cleaner", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, INK)
+		list.draw_string(font, Vector2(281, y + 38.0), "%s a day" % cash(c.wage), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(INK, 0.85))
 		var br := Rect2(381, y + 16.0, 88, 14)
 		list.draw_rect(br, Color.WHITE)
 		var colr := Color("2f8f7a")
@@ -452,7 +481,12 @@ func draw_list() -> void:
 		list.draw_rect(Rect2(br.position, Vector2(br.size.x * clampf(c.energy, 0.0, 100.0) / 100.0, br.size.y)), colr)
 		list.draw_rect(br, INK, false, 2.0)
 		list.draw_string(font, Vector2(479, y + 28.0), "%d%%" % int(c.energy), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, INK)
-		list.draw_string(font, Vector2(537, y + 28.0), g.details.crew_doing(c), HORIZONTAL_ALIGNMENT_LEFT, 200, 14, INK)
+		list.draw_string(font, Vector2(537, y + 28.0), g.details.crew_doing(c), HORIZONTAL_ALIGNMENT_LEFT, 120 if asks else 200, 14, INK)
+		if asks:
+			var pr: Rect2 = pay_rect(i)
+			var pover: bool = pr.has_point(mouse) and hover_row == i
+			list.draw_style_box(ShelfButton.box(Color("98e0d1") if pover else MINT, Color("4f9d8d"), 2, 8), pr)
+			list.draw_string(bold, Vector2(pr.position.x, pr.position.y + 22.0), "Pay %s" % cash(c.wage + c.ask), HORIZONTAL_ALIGNMENT_CENTER, pr.size.x, 14, PANEL)
 		var dr: Rect2 = dismiss_rect(i)
 		var over: bool = dr.has_point(mouse) and hover_row == i
 		list.draw_style_box(ShelfButton.box(Color("38628b") if over else FILL, Color("a9c9e6") if over else EDGE, 2, 8), dr)
@@ -478,7 +512,10 @@ func list_input(e: InputEvent) -> void:
 				scroll = clampf(e.position.y / LIST.size.y, 0.0, 1.0) * max_scroll()
 			else:
 				var i: int = int((e.position.y + scroll) / ROW)
-				if i >= 0 and i < rows.size() and dismiss_rect(i).has_point(e.position):
+				if i >= 0 and i < rows.size() and rows[i].ask > 0.0 and pay_rect(i).has_point(e.position):
+					g.pay_rise(rows[i])
+					t_next = 0.0
+				elif i >= 0 and i < rows.size() and dismiss_rect(i).has_point(e.position):
 					asking = rows[i]
 					t_next = 0.0
 		list.queue_redraw()
@@ -513,4 +550,4 @@ func draw_modal() -> void:
 	var wages: float = g.wage_bill()
 	var lw: float = font.get_string_size("Daily wage bill: ", HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
 	modal.draw_string(font, P(445, 428), "Daily wage bill: ", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, CREAM)
-	modal.draw_string(bold, P(445 + lw, 428), "%s to %s" % [cash(wages), cash(wages - float(g.WAGE[asking.role]))], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, MINT)
+	modal.draw_string(bold, P(445 + lw, 428), "%s to %s" % [cash(wages), cash(wages - asking.wage)], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, MINT)

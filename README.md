@@ -22,6 +22,8 @@ A new game starts with a short tour that points at each thing to click, from the
 - A dinner gong every sea day that sends the peckish to the buffet all at once
 - Click any passenger to see their mood, needs and where they are going
 - Crew: stewards who run the rooms and cleaners, both of whom need breaks
+- The Purser's Office: named applicants, each with a walking pace and sometimes a trait (tireless, charmer, demon scrubber, fond of a nap)
+- Service stripes: every third cruise earns a stripe, a tenth less tiring, and a request for a pay rise. Ignore it for two cruises and they leave
 - Voyage planner with twelve ports, provisions, theatre bookings, random events and six passenger types
 - Excursions sold through a Tour Desk, a price list for the fare and every outlet, a Casino and Duty Free
 - Dry Dock with ten permanent upgrades

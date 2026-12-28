@@ -41,6 +41,11 @@ var badge := "":
 		if v != badge:
 			badge = v
 			queue_redraw()
+var badge_hot := false:     # the badge wants looking at
+	set(v):
+		if v != badge_hot:
+			badge_hot = v
+			queue_redraw()
 var figure := "":
 	set(v):
 		if v != figure:
@@ -221,7 +226,7 @@ func _draw() -> void:
 			x += font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 8.0
 			if badge != "":
 				var bw: float = maxf(22.0, heavy().get_string_size(badge, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 12.0)
-				draw_style_box(box(PANEL, PANEL, 0, 9), Rect2(x, size.y / 2.0 - 9.0, bw, 18))
+				draw_style_box(box(Color("d86954") if badge_hot else PANEL, PANEL, 0, 9), Rect2(x, size.y / 2.0 - 9.0, bw, 18))
 				draw_string(heavy(), Vector2(x, size.y / 2.0 + 5.0), badge, HORIZONTAL_ALIGNMENT_CENTER, bw, 13, CREAM)
 				x += bw + 8.0
 			if active:

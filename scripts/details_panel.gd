@@ -290,8 +290,17 @@ func fill_crew(c) -> void:
 		sub_col = LOSS
 	row("Energy", "%d%%" % (int(c.energy / 5.0) * 5), CREAM, float(int(c.energy / 5.0) * 5))
 	row("Job", c.role.capitalize())
-	row("Wage", "%s a day" % money(g.WAGE[c.role]))
+	row("Wage", "%s a day" % money(c.wage))
+	var stripes: int = Roster.stripes_for(c.trips)
+	row("Service", "%s, %s" % ["1 cruise" if c.trips == 1 else "%d cruises" % c.trips, "1 stripe" if stripes == 1 else "%d stripes" % stripes])
 	row("Walking pace", "%s (%d of 5)" % [Roster.PACE_WORDS[clampi(c.pace, 1, 5) - 1], c.pace])
+	if c.trait_id != "":
+		row("Noted", Roster.trait_name(c.trait_id))
+		items.append({"k": "text", "v": Roster.trait_note(c.trait_id)})
+	if c.ask > 0.0:
+		items.append({"k": "text", "v": "Would like %s a day, and is sulking until it comes. Pay rises are settled in the Purser's Office." % money(c.wage + c.ask)})
+	elif stripes > 0:
+		items.append({"k": "text", "v": "Each stripe means tiring a tenth slower."})
 	if c.quip != "":
 		items.append({"k": "text", "v": c.quip})
 	if g.count_rooms("mess") == 0:

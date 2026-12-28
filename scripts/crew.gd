@@ -23,3 +23,13 @@ var name := ""             # who they are
 var quip := ""             # what the purser wrote on their papers
 var face := ""             # portrait file in assets/portraits, or "" to use their sprite
 var pace := 3              # 1 to 5 shoes: how fast they walk
+var trait_id := ""         # a key of Roster.TRAITS, or "" for nothing to declare
+var trips := 0             # cruises served
+var wage := 0.0            # what they are paid a day
+var ask := 0.0             # the rise they are waiting for, or 0
+var waited := 0            # cruises they have waited for it
+# Worked out from the above by game.crew_tune():
+var drain := 1.0
+var rest_mult := 1.0
+var clean_mult := 1.0
+var charm := 0.0

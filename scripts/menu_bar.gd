@@ -245,6 +245,9 @@ func refresh(delta: float) -> void:
 		btn[id].active = open == id
 	btn["crew"].active = g.office.visible
 	btn["crew"].badge = str(g.crew.size())
+	var asks: int = g.rises_asked()
+	btn["crew"].badge_hot = asks > 0
+	btn["crew"].tip = "" if asks == 0 else ("%d of the crew would like a pay rise." % asks if asks > 1 else "One of the crew would like a pay rise.")
 
 	if open == "build":
 		for id in tiles:
