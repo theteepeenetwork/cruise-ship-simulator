@@ -1503,6 +1503,9 @@ func pay_rise(c) -> void:
 		sfx("spend")
 
 
+var stagger_rises := true      # pay-rise requests arrive a few at a time (off for old test sums)
+
+
 func crew_homecoming(first: String = "") -> void:
 	# Everyone aboard has served another cruise. A stripe comes with service, and a
 	# request comes with the stripe. Ask twice without an answer and they are gone.
@@ -1510,6 +1513,7 @@ func crew_homecoming(first: String = "") -> void:
 	var asked: Array = []
 	var gone: Array = []
 	var last: Array = []
+	var ask_cap: int = maxi(1, ceili(crew.size() / 4.0))
 	for c in crew.duplicate():
 		if c.ask > 0.0:
 			c.waited += 1
@@ -1521,8 +1525,14 @@ func crew_homecoming(first: String = "") -> void:
 				last.append(c.name)
 		var before: int = Roster.stripes_for(c.trips)
 		c.trips += 1
-		if Roster.stripes_for(c.trips) > before:
-			c.ask += Roster.raise_for(float(WAGE[c.role]))
+		var base: float = float(WAGE[c.role])
+		var step: float = Roster.raise_for(base)
+		# Owed: a stripe they have not yet been paid for or asked about. Only a few come
+		# to the desk each cruise, longest-serving first; the rest ask next time.
+		var owed: bool = base + Roster.stripes_for(c.trips) * step - c.wage - c.ask > 0.5
+		var due: bool = Roster.stripes_for(c.trips) > before if (not stagger_rises or autotest) else (owed and asked.size() < ask_cap)
+		if due:
+			c.ask += step
 			asked.append(c.name)
 			if autotest:
 				pay_rise(c)      # nobody is at the desk to say no
@@ -1622,6 +1632,24 @@ func breakdown(r) -> void:
 	announce_text(Engineering.line(randi(), room_name, count_crew("engineer")))
 	if autotest:
 		print("   BREAKDOWN: %s, cruise %d day %d" % [room_name, voyage, day])
+
+
+func can_call_out(r) -> bool:
+	return r != null and not r.dead and Engineering.broken(r) and phase != PH_PORT and phase != PH_REPORT
+
+
+func call_out(r) -> bool:
+	# The shipyard's launch comes alongside and mends one room on the spot, at sea prices.
+	if not can_call_out(r):
+		return false
+	if r.engineer != null:
+		crew_release(r.engineer)
+	r.wear = 0.0
+	money -= Engineering.CALLOUT_FEE
+	v_upkeep += Engineering.CALLOUT_FEE
+	sfx("spend")
+	announce_text("The shipyard's launch has been alongside. The %s is open again, and the invoice is being carried up by two men." % DEFS[r.type]["name"])
+	return true
 
 
 func yard_repairs() -> String:
@@ -2521,7 +2549,8 @@ func update_hud() -> void:
 		lbl_money.text = cash_now
 		lbl_money.add_theme_color_override("font_color", UITheme.TEAL_LT if money >= 0.0 else UITheme.CORAL_LT)
 		lbl_status.position.x = lbl_money.position.x + lbl_money.get_minimum_size().x + 18.0
-	lbl_status.text = "%s   ·   Aboard %d / %d beds%s   ·   Mood %s" % [ph, aboard, total_beds(), shore_txt, mood]
+	var room_txt: String = "%d beds" % total_beds() if boats_short() == 0 else "%d lifeboat seats" % pax_limit()
+	lbl_status.text = "%s   ·   Aboard %d / %s%s   ·   Mood %s" % [ph, aboard, room_txt, shore_txt, mood]
 	menu.refresh(get_process_delta_time())
 	if sel_pax != null and (sel_pax.state == ST_GONE or not pax.has(sel_pax)):
 		sel_pax = null
@@ -4193,6 +4222,7 @@ func save_self_test() -> void:
 	dismiss(crew[0])
 	var was_auto: bool = autotest
 	autotest = false
+	stagger_rises = false
 	var paid = crew[-2]
 	var waiting = crew[-1]
 	for i in 3:
@@ -4220,12 +4250,51 @@ func save_self_test() -> void:
 	var who_asks: int = rises_asked()
 	crew_homecoming()
 	autotest = was_auto
+	stagger_rises = true
 	var left_ok: bool = who_asks == stayed - 1 and crew.size() == 1 and not crew.any(func(c): return c.name == sulker) and crew[-1].wage == 66.0
 	print("PAY RISE TEST: ", "PASS" if asked_ok and left_ok else "FAIL", "  asked ", asked_ok, ", left ", left_ok, ", wage bill ", int(wage_bill()))
 	var crew_ok: bool = names == names2 and names2.any(func(n): return n.begins_with("%s/steward/%d/" % [hired, Roster.pace_of(hired)])) and applicants.size() == quay and quay == 38 + Roster.ENGINEERS.size() and crew[-1].face != ""
 	print("CREW SAVE TEST: ", "PASS" if crew_ok else "FAIL", "  ", names2.size(), " aboard, ", applicants.size(), " on the quay, last hired ", crew[-1].name)
 	print("SAVE SELF-TEST: ", "PASS" if ok and before == after else "FAIL", "  ", before, " -> ", after)
 	breakdown_self_test()
+	callout_self_test()
+
+
+func callout_self_test() -> void:
+	# The shipyard call-out mends one broken room for its fee, and pay-rise requests
+	# come a few at a time rather than all at once.
+	var was_auto: bool = autotest
+	var was_phase: int = phase
+	autotest = false
+	phase = PH_SEA
+	var bar = first_room("bar")
+	bar.wear = Engineering.BROKEN
+	var had: float = money
+	var out_ok: bool = not room_open(bar) and can_call_out(bar) and call_out(bar) and bar.wear == 0.0 and is_equal_approx(had - money, Engineering.CALLOUT_FEE) and not call_out(bar)
+	phase = PH_PORT
+	bar.wear = Engineering.BROKEN
+	out_ok = out_ok and not can_call_out(bar)
+	bar.wear = 0.0
+	while crew.size() < 9:
+		hire("steward")
+	for c in crew:
+		c.trips = Roster.STRIPE_EVERY - 1
+		c.wage = float(WAGE[c.role])
+		c.ask = 0.0
+		c.waited = 0
+	var cap: int = ceili(crew.size() / 4.0)
+	crew_homecoming()
+	var first_n: int = rises_asked()
+	for c in crew:
+		if c.ask > 0.0:
+			pay_rise(c)
+	crew_homecoming()
+	var second_n: int = rises_asked()
+	var paid_n: int = crew.filter(func(c): return c.wage > float(WAGE[c.role])).size()
+	var rise_ok: bool = first_n == cap and second_n == cap and paid_n == cap
+	phase = was_phase
+	autotest = was_auto
+	print("CALL-OUT TEST: ", "PASS" if out_ok and rise_ok else "FAIL", "  call-out ", out_ok, ", rises ", first_n, " then ", second_n, " of ", crew.size())
 
 
 func first_room(type: String):

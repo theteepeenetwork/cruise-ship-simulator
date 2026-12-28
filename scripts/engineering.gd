@@ -18,6 +18,7 @@ const BROKEN := 100.0
 const SERVICE_TIME := 4.0     # seconds to service a room that still works
 const MEND_MULT := 3.0        # a broken one takes this many times longer
 const YARD_FEE := 200.0       # what the shipyard charges for each broken room it mends
+const CALLOUT_FEE := 350.0   # the yard will come out to you at sea, for a consideration
 const SULK := 15.0            # seconds before a passenger turned away by the sign tries again
 const HIT := 2.0              # what being turned away does to their mood
 

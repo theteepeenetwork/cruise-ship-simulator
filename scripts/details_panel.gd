@@ -80,6 +80,8 @@ func close() -> void:
 func do_act() -> void:
 	if act == "bulldoze" and g.selected != null:
 		g.demolish(g.selected)
+	elif act == "callout" and g.selected != null:
+		g.call_out(g.selected)
 
 
 func money(v: float) -> String:
@@ -273,6 +275,11 @@ func fill_room(r) -> void:
 		if r.max_queue > 0 or r.giveups > 0:
 			row("Longest queue", "%d, and %d gave up" % [r.max_queue, r.giveups], LOSS if r.giveups > 0 else CREAM)
 	row("Running cost", "%s a day" % money(d["upkeep"]))
+	if g.can_call_out(r):
+		act = "callout"
+		btn_act.title = "Call out the shipyard: %s" % money(g.Engineering.CALLOUT_FEE)
+		btn_act.tip = "Mended on the spot, at sea prices. An engineer of your own does it for wages."
+		return
 	act = "bulldoze"
 	btn_act.title = "Bulldoze this room"
 	btn_act.tip = "You get %s back, half its price." % money(float(d["cost"]) * 0.5)

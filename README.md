@@ -22,7 +22,7 @@ A new game starts with a short tour that points at each thing to click, from the
 - A dinner gong every sea day that sends the peckish to the buffet all at once
 - Click any passenger to see their mood, needs and where they are going
 - Crew: stewards who run the rooms, cleaners, and engineers, all of whom need breaks
-- Wear and tear: rooms that serve passengers wear out with use and end up OUT OF ORDER. An engineer services them before they break and mends them when they do; with none aboard they stay broken until the shipyard mends them back home, at $200 a room
+- Wear and tear: rooms that serve passengers wear out with use and end up OUT OF ORDER. An engineer services them before they break and mends them when they do; with none aboard they stay broken until the shipyard mends them back home, at $200 a room. At sea you can call the shipyard out to one broken room for $350
 - The Purser's Office: named applicants, each with a walking pace and sometimes a trait (tireless, charmer, demon scrubber, fond of a nap, percussive methods)
 - Service stripes: every third cruise earns a stripe, a tenth less tiring, and a request for a pay rise. Ignore it for two cruises and they leave
 - Voyage planner with twelve ports, provisions, theatre bookings, random events and six passenger types
