@@ -37,6 +37,7 @@ const PurserOffice = preload("res://scripts/purser_office.gd")
 const SaveGame = preload("res://scripts/savegame.gd")
 const Engineering = preload("res://scripts/engineering.gd")
 const Sickbay = preload("res://scripts/sickbay.gd")
+const Order = preload("res://scripts/order.gd")
 
 # ---------------------------------------------------------------- layout
 const TILE := 30
@@ -129,7 +130,7 @@ const STAFFED := ["checkin", "buffet", "bar", "theatre", "shop", "boutique", "ca
 const DIRT := {"toilet": 3.0, "buffet": 2.0, "bar": 1.2, "pool": 1.0, "theatre": 0.8, "shop": 0.6, "cabins": 2.5, "boutique": 0.4, "casino": 0.8}
 const FILTHY := 60.0
 # Wear, the other thing visits do to a room, has its table in scripts/engineering.gd: Engineering.WEAR.
-const WAGE := {"steward": 60.0, "cleaner": 45.0, "engineer": 70.0}
+const WAGE := {"steward": 60.0, "cleaner": 45.0, "engineer": 70.0, "officer": 65.0}      # officer: the Master-at-Arms (scripts/order.gd)
 const TIRED := 25.0          # crew head for a break below this energy
 const BUILD_ORDER := ["checkin", "cabins", "buffet", "toilet", "bar", "theatre", "shop", "pool", "mess", "desk", "boutique", "casino", "sickbay"]
 const NEED_WORD := {"food": "food", "loo": "toilets", "fun": "fun", "rest": "a lie down", "shop": "shops", "checkin": "check-in desk", "tour": "tour desk", "sick": "the lurgy"}
@@ -238,6 +239,15 @@ var v_treated := 0           # of those, cured in the Sick Bay
 var v_alone := 0             # and those who got over it in bed
 var v_sick_left := 0         # still ill at the gangway
 var v_sick_refunds := 0.0    # what those ones claimed back (also counted in v_refunds)
+var quiet_under: int = Order.QUIET_UNDER      # the self-test sets this to 0 to try the rules on two passengers
+var rowdy_on := true         # the Bar makes passengers tipsy and then rowdy (scripts/order.gd). Off for --autotest unless --rowdy is given
+var rowdy_said := false      # the first rowdy passenger of the cruise has been announced
+var v_rowdy := 0             # passengers who turned rowdy this cruise
+var v_escorted := 0          # of those, walked to bed by a Master-at-Arms
+var v_sobered := 0           # and those who sobered up by themselves, with a headache
+var v_rowdy_gripes := 0      # complaints about them
+var v_rowdy_mood := 0.0      # mood they knocked off everybody else
+var last_rowdy := 0          # how many turned rowdy on the cruise before this one, for the hint
 var v_mood := 0.0            # arrival mood from the fare and stabilisers, fixed when tickets are sold
 var v_rep := 0.0             # reputation gained or lost to events this cruise
 var ent = Entertainment.new()   # the theatre booking sheet
@@ -373,6 +383,7 @@ func _ready() -> void:
 	autotest = args.has("--autotest")
 	wear_on = not autotest or args.has("--wear")
 	sick_on = not autotest or args.has("--sick")
+	rowdy_on = not autotest or args.has("--rowdy")
 	for a in args:
 		if a.begins_with("--shot="):
 			shot_kind = a.get_slice("=", 1)
@@ -509,6 +520,24 @@ func _process(delta: float) -> void:
 							if green < 6 and q.checked_in and (q == p or q.state == ST_WALK or q.state == ST_IDLE) and fall_ill(q):
 								green += 1
 					break
+		elif shot_sel.begins_with("pax:rowdy") and sel_pax == null:      # pax:rowdy, or pax:rowdy:escort with --officers=1
+			var loud: Array = []
+			for p in pax:
+				if p.checked_in and (p.state == ST_WALK or p.state == ST_IDLE) and seen(tile_of(p.pos)) and tile_of(p.pos).x > 8 and loud.size() < 3:
+					p.tipsy = Order.ROWDY_AT
+					turn_rowdy(p)
+					loud.append(p)
+			if not loud.is_empty():
+				sel_pax = loud[0]
+				if shot_sel.ends_with(":escort"):
+					for c in crew:
+						if c.role == "officer":
+							crew_release(c)
+							c.pos = sel_pax.pos + Vector2(-14, 0)
+							c.charge = sel_pax
+							sel_pax.escort = c
+							take_in_hand(c, sel_pax)
+							break
 		elif shot_sel == "crew" and sel_crew == null:
 			for c in crew:
 				if c.state != ST_INSIDE:
@@ -1121,6 +1150,7 @@ func start_voyage() -> void:
 		c.goal = ""
 		c.timer = 0.0
 		c.energy = randf_range(55.0, 100.0)       # a night in port does wonders, for most
+		c.charge = null
 		c.pos = centre(GANGWAY + Vector2i(1, 0)) + c.offset
 	v_wages = 0.0
 	v_refunds = 0.0
@@ -1134,6 +1164,12 @@ func start_voyage() -> void:
 	v_sick_left = 0
 	v_sick_refunds = 0.0
 	sick_said = 0
+	rowdy_said = false
+	v_rowdy = 0
+	v_escorted = 0
+	v_sobered = 0
+	v_rowdy_gripes = 0
+	v_rowdy_mood = 0.0
 	voyage += 1
 	pax.clear()
 	reset_lifts()
@@ -1328,6 +1364,9 @@ func sim_step(dt: float) -> void:
 func begin_disembark() -> void:
 	phase = PH_DISEMBARK
 	announce("home")
+	for c in crew:
+		if c.charge != null:
+			crew_release(c)      # no more arrests: everybody is going home anyway
 	for r in rooms:
 		for p in r.inside:
 			p.pos = centre(r.entry)
@@ -1372,6 +1411,9 @@ func finish_voyage() -> void:
 		t += "Breakdowns: %d. %s\n" % [v_breaks, "All mended at sea." if still == 0 else "%d still out of order: the shipyard will charge %s to mend %s." % [still, cash(still * Engineering.YARD_FEE), "it" if still == 1 else "them"]]
 	if v_ill > 0:
 		t += Sickbay.report_line(v_ill, v_treated, v_alone, v_sick_left, v_sick_refunds) + "\n"
+	if v_rowdy > 0:
+		t += Order.report_line(v_rowdy, v_escorted) + "\n"
+	last_rowdy = v_rowdy
 	t += ent.report_text()
 	for extra_line in [exc.report_text(), prices.report_text()]:
 		if str(extra_line) != "":
@@ -1441,6 +1483,8 @@ func finish_voyage() -> void:
 				if r.type == "sickbay":
 					takings += r.income
 			print("   " + Sickbay.summary(v_ill, v_treated, v_alone, v_sick_left, v_sick_refunds, takings))
+		if rowdy_on:
+			print("   " + Order.summary(v_rowdy, v_escorted, v_sobered, v_rowdy_gripes, v_rowdy_mood, count_crew("officer")))
 		print("   money now $%d\n" % int(money))
 		if voyage >= test_cruises or game_over:
 			get_tree().quit()
@@ -1520,6 +1564,8 @@ func crew_tune(c) -> void:
 	c.rest_mult = Roster.trait_num(c.trait_id, "rest", 1.0)
 	c.clean_mult = Roster.trait_num(c.trait_id, "clean", 1.0)
 	c.fix_mult = Roster.trait_num(c.trait_id, "fix", 1.0)
+	c.march_mult = Roster.trait_num(c.trait_id, "march", 1.0)
+	c.notice_mult = Roster.trait_num(c.trait_id, "notice", 1.0)
 	c.charm = Roster.trait_num(c.trait_id, "charm", 0.0)
 
 
@@ -1628,6 +1674,14 @@ func fire(role: String) -> void:
 
 func crew_release(c) -> void:
 	# Drop whatever job this crew member holds and put them back on deck.
+	if c.charge != null:
+		# An officer lets go of whoever they were after, or had by the elbow.
+		var p = c.charge
+		c.charge = null
+		if p.escort == c:
+			p.escort = null
+			if p.state == ST_IDLE:
+				p.timer = minf(p.timer, 0.5)
 	var r = c.room
 	if r != null:
 		if r.worker == c:
@@ -1735,6 +1789,9 @@ func crew_decide(c) -> void:
 		c.goal = "skulk"
 		c.state = ST_QUEUE
 		return
+	if c.role == "officer":
+		officer_decide(c)
+		return
 	var here: Vector2i = tile_of(c.pos)
 	var best = null
 	var best_s := -INF
@@ -1804,6 +1861,8 @@ func step_crew(c, dt: float) -> void:
 		c.timer -= dt
 		if c.timer <= 0.0:
 			crew_decide(c)
+	elif c.state == ST_WALK and (c.goal == "collar" or c.goal == "escort"):
+		step_officer(c, dt)
 	elif c.state == ST_WALK:
 		c.energy = maxf(0.0, c.energy - 0.4 * c.drain * refit.value("crew_drain_mult") * dt)
 		c.repath_t -= dt
@@ -2001,6 +2060,291 @@ func sick_decide(p) -> void:
 	p.timer = 2.0
 
 
+# ================================================================ rowdy passengers and the Master-at-Arms
+func rowdy_aboard() -> int:
+	var n := 0
+	for p in pax:
+		if p.rowdy and p.state != ST_GONE:
+			n += 1
+	return n
+
+
+func hungover(p) -> bool:
+	# Sobered up by themselves today: in no mood for the bar, the shops or the Tour Desk.
+	return rowdy_on and p.hung_day == day and p.hung_day >= 0
+
+
+func in_hand(p) -> bool:
+	# A Master-at-Arms has them by the elbow (rather than merely being on the way).
+	return p.escort != null and p.escort.goal == "escort"
+
+
+func asleep_it_off(p) -> bool:
+	return p.rowdy and p.need == "sleepoff" and p.state == ST_INSIDE
+
+
+func order_state() -> String:
+	# none: no Master-at-Arms aboard. break: every one of them is resting. coming: somebody will deal with it.
+	var resting := 0
+	for c in crew:
+		if c.role == "officer" and (c.goal == "rest" or c.goal == "skulk"):
+			resting += 1
+	return Order.how(count_crew("officer"), resting)
+
+
+func have_one(p, type: String) -> void:
+	# Somebody has just walked out of a room: the Bar and the Casino top them up, the Buffet soaks some of it up.
+	var more: float = Order.drink(type, p.type)
+	if more > 0.0:
+		p.tipsy = Order.add(p.tipsy, more)
+		if not p.rowdy and Order.rowdy(p.tipsy):
+			if pax.size() < quiet_under or v_rowdy >= Order.most(pax.size()):
+				p.tipsy = Order.ROWDY_AT - 1.0      # enough singers for one cruise: this one stops at merry
+			else:
+				turn_rowdy(p)
+	elif p.tipsy > 0.0 and not p.rowdy:
+		p.tipsy = Order.add(p.tipsy, -Order.soak(type))
+
+
+func turn_rowdy(p) -> bool:
+	# One over the eight. The tannoy mentions the first of the cruise, and what is being done.
+	if not rowdy_on or p.rowdy or p.state == ST_GONE or p.state == ST_ASHORE:
+		return false
+	p.rowdy = true
+	p.rowdy_t = 0.0
+	p.rowdy_pulse = Order.PULSE
+	p.thought = Order.SONG
+	p.thought_t = 4.0
+	v_rowdy += 1
+	if p.state == ST_QUEUE and p.room != null:
+		p.room.queue.erase(p)
+		p.state = ST_IDLE
+		p.timer = 0.5
+	if seen(tile_of(p.pos)):
+		sfx("happy", 0.5)
+	if not rowdy_said:
+		rowdy_said = true
+		announce_text(Order.line(randi(), order_state()))
+	return true
+
+
+func sober_up(p, in_bed: bool) -> void:
+	# In bed: slept it off after being walked there, and only a little sheepish.
+	# Otherwise: a sea day of singing has caught up with them, and so has the headache.
+	if not p.rowdy:
+		return
+	if p.escort != null:
+		crew_release(p.escort)      # nothing left to arrest
+	p.rowdy = false
+	p.rowdy_t = 0.0
+	p.tipsy = 0.0
+	if in_bed:
+		p.happy = clampf(p.happy - Order.BED_HIT, 0.0, 100.0)
+		p.thought = Order.SENT_TO_BED
+		p.thought_t = 3.0
+		return
+	v_sobered += 1
+	p.happy = clampf(p.happy - Order.HANGOVER, 0.0, 100.0)
+	p.hung_day = day
+	p.thought = Order.HEADACHE
+	p.thought_t = 4.0
+
+
+func rowdy_tick(p, dt: float) -> void:
+	# Called for anybody tipsy or rowdy. Tipsiness fades; rowdiness has to run its course.
+	if not p.rowdy:
+		p.tipsy = Order.fade(p.tipsy, dt)
+		return
+	if asleep_it_off(p):
+		return      # the cabin's own clock wakes them
+	p.rowdy_t += dt
+	if p.rowdy_t >= Order.alone_time(DAY_LEN):
+		sober_up(p, false)
+		return
+	if in_hand(p) or p.state == ST_INSIDE or p.riding:
+		return
+	p.rowdy_pulse -= dt
+	if p.rowdy_pulse <= 0.0:
+		p.rowdy_pulse = Order.PULSE
+		rowdy_verse(p)
+
+
+func rowdy_verse(p) -> void:
+	# Another verse. Everybody within earshot is a little crosser, and says so once;
+	# the nearest room gets something spilt in it.
+	var id: int = p.get_instance_id()
+	var where: Vector2i = tile_of(p.pos)
+	var reach: float = Order.REACH * TILE
+	p.thought = Order.SONG
+	p.thought_t = 1.5
+	for q in pax:
+		if q == p or q.rowdy or not q.checked_in or q.riding:
+			continue
+		if q.state != ST_IDLE and q.state != ST_WALK and q.state != ST_QUEUE:
+			continue
+		if q.pos.distance_to(p.pos) > reach or deck_of(tile_of(q.pos)) != deck_of(where) or not Order.minds(q.type):
+			continue
+		var before: float = q.happy
+		if q.rowdy_by.has(id):
+			q.happy = clampf(q.happy - Order.HIT * float(q.T.get("fuss", 1.0)), 0.0, 100.0)
+		else:
+			q.rowdy_by[id] = true
+			v_rowdy_gripes += 1
+			complain(q, Order.COMPLAINT, Order.HIT)
+		v_rowdy_mood += before - q.happy
+	var best = null
+	var best_d := INF
+	for r in rooms:
+		if not DIRT.has(r.type) or not r.rect.grow(Order.MESS_REACH).has_point(where) or deck_of(r.rect.position) != deck_of(where):
+			continue
+		var d: float = Vector2(where).distance_to(Vector2(r.rect.get_center()))
+		if d < best_d:
+			best_d = d
+			best = r
+	if best != null:
+		best.dirt = minf(100.0, best.dirt + Order.MESS * refit.value("dirt_mult"))
+
+
+func rowdy_decide(p) -> void:
+	# What a rowdy passenger does next: lurch off down the corridor. No rooms, no trips ashore.
+	p.need = ""
+	p.room = null
+	if bool(p.tour.get("want", false)):
+		p.tour["want"] = false
+	if not p.shore_plan.is_empty():
+		refund_trip(p)      # in no state to go ashore today
+		p.shore_plan = {}
+	var here: Vector2i = tile_of(p.pos)
+	if randf() < Order.CROWD_PULL:
+		# Singing wants an audience: make for a door with a queue outside it.
+		var door = null
+		var door_s := 0.0
+		for r in rooms:
+			if r.type == "cabins" or deck_of(r.entry) != deck_of(here) or r.entry == here:
+				continue
+			var s: float = (1.0 + r.queue.size()) * randf()
+			if s > door_s:
+				door_s = s
+				door = r
+		if door != null and start_walk(p, door.entry, "wander"):
+			return
+	for i in 4:
+		var c: Vector2i = here + Vector2i(randi_range(-Order.ROAM, Order.ROAM), randi_range(-Order.ROAM, Order.ROAM))
+		if c != here and walkable(c) and deck_of(c) == deck_of(here) and not grid_room.has(c) and start_walk(p, c, "wander"):
+			return
+	p.timer = randf_range(1.0, 2.0)
+
+
+func officer_decide(c) -> void:
+	# The nearest rowdy passenger nobody else is after, once the singing has gone on long enough to notice.
+	if not rowdy_on or phase == PH_DISEMBARK:
+		c.timer = 2.0
+		return
+	var here: Vector2i = tile_of(c.pos)
+	var best = null
+	var best_d := INF
+	for p in pax:
+		if not p.rowdy or p.escort != null or p.state == ST_GONE or p.state == ST_ASHORE or p.state == ST_INSIDE:
+			continue
+		if p.cabin == null or p.cabin.dead or p.rowdy_t < Order.notice_time(c.notice_mult):
+			continue
+		var d: float = walk_dist(here, tile_of(p.pos))
+		if d < best_d:
+			best_d = d
+			best = p
+	if best == null:
+		c.timer = 1.0
+		return
+	if start_walk(c, tile_of(best.pos), "collar"):
+		c.charge = best
+		best.escort = c
+	else:
+		c.timer = 1.0
+
+
+func take_in_hand(c, p) -> void:
+	# Caught up with them. From here the passenger goes where the officer goes: their cabin.
+	p.state = ST_IDLE
+	p.timer = 0.5
+	p.path = []
+	p.goal = ""
+	p.room = null
+	p.need = ""
+	p.climb = 0.0
+	p.lift_t = 0.0
+	if not start_walk(c, p.cabin.entry, "escort", p.cabin):
+		crew_release(c)      # no way to the cabin: let them go and think again
+		c.timer = 3.0
+		return
+	c.charge = p      # start_walk kept it; said again for the reader
+	p.escort = c
+
+
+func put_to_bed(c, p) -> void:
+	var cabin = p.cabin
+	c.charge = null
+	p.escort = null
+	crew_release(c)
+	p.pos = centre(cabin.entry) + p.offset
+	p.room = cabin
+	p.goal = "cabin"
+	p.need = "sleepoff"
+	p.state = ST_INSIDE
+	p.timer = Order.SLEEP
+	cabin.inside.append(p)
+	v_escorted += 1
+
+
+func step_officer(c, dt: float) -> void:
+	# A Master-at-Arms on the move: after somebody (collar) or walking them to their cabin (escort).
+	var p = c.charge
+	if p == null or not p.rowdy or p.escort != c or p.state == ST_GONE or p.state == ST_ASHORE or phase == PH_DISEMBARK \
+			or p.cabin == null or p.cabin.dead or asleep_it_off(p):
+		crew_release(c)
+		return
+	var on_stairs: bool = c.riding or (c.climb > 0.0 and not is_lift(tile_of(c.pos)))
+	if c.goal == "collar":
+		c.energy = maxf(0.0, c.energy - 0.4 * c.drain * refit.value("crew_drain_mult") * dt)
+		var near: bool = c.pos.distance_to(p.pos) <= Order.CATCH * TILE and deck_of(tile_of(c.pos)) == deck_of(tile_of(p.pos))
+		if near and not on_stairs and not p.riding and p.climb <= 0.0 and p.state != ST_INSIDE:
+			take_in_hand(c, p)
+			return
+		c.repath_t -= dt
+		if (c.repath_t <= 0.0 or c.path_i >= c.path.size()) and not on_stairs:
+			# They will not stand still: aim again for wherever they have got to.
+			c.repath_t = randf_range(1.0, 1.6)
+			var np: Array = find_path(tile_of(c.pos), tile_of(p.pos))
+			if np.is_empty():
+				crew_release(c)
+				c.timer = 2.0
+				return
+			c.path = np
+			c.path_i = 1 if np.size() > 1 else 0
+			if not (np.size() > 1 and stairs.get(np[0]) == np[1]):
+				c.lift_t = 0.0
+		move_along(c, dt)
+		return
+	c.energy = maxf(0.0, c.energy - 0.8 * c.drain * refit.value("crew_drain_mult") * dt)
+	c.repath_t -= dt
+	if c.repath_t <= 0.0 and c.path_i < c.path.size() and not on_stairs:
+		c.repath_t = randf_range(2.0, 3.5)
+		var np2: Array = find_path(tile_of(c.pos), c.path[c.path.size() - 1])
+		if np2.is_empty():
+			crew_release(c)
+			return
+		c.path = np2
+		c.path_i = 1 if np2.size() > 1 else 0
+		if not (np2.size() > 1 and stairs.get(np2[0]) == np2[1]):
+			c.lift_t = 0.0
+	var own_pace: float = c.speed
+	c.speed = own_pace * Order.MARCH * c.march_mult
+	var there: bool = move_along(c, dt)
+	c.speed = own_pace
+	p.pos = c.pos + Vector2(9, 2)
+	if there:
+		put_to_bed(c, p)
+
+
 # ================================================================ passengers
 func complain(p, text: String, hit: float = 0.0) -> void:
 	p.thought = text
@@ -2176,6 +2520,9 @@ func decide(p) -> void:
 		if p.state == ST_IDLE:
 			p.timer = 2.0
 		return
+	if p.rowdy and rowdy_on:
+		rowdy_decide(p)
+		return
 	if p.ill and sick_on:
 		sick_decide(p)
 		return
@@ -2188,7 +2535,7 @@ func decide(p) -> void:
 			return
 		else:
 			p.shore_plan = {}
-	var frail: bool = off_colour(p)      # cured, and still off the bar, the shops and the Tour Desk
+	var frail: bool = off_colour(p) or hungover(p)      # cured, or sobered up, and still off the bar, the shops and the Tour Desk
 	if not frail and bool(p.tour.get("want", false)) and float(p.cooldown.get("tour", 0.0)) <= 0.0 and count_rooms("desk") > 0:
 		# Wants an excursion: off to the Tour Desk, unless something is really pressing.
 		var target: Dictionary = tour_target()
@@ -2278,8 +2625,10 @@ func step_pax(p, dt: float) -> void:
 
 	if p.checked_in and phase != PH_DISEMBARK:
 		var miserable := false
+		var merry: bool = rowdy_on and p.rowdy      # too far gone to notice being hungry
+		var sore: bool = hungover(p)
 		for k in DECAY:
-			if off_colour(p) and Sickbay.avoids(k):
+			if merry or ((sore or off_colour(p)) and Sickbay.avoids(k)):
 				continue      # too ill to be bored: fun and shopping wait until they are better
 			p.needs[k] = maxf(0.0, float(p.needs[k]) - float(DECAY[k]) * float(p.T["decay"][k]) * dt)
 			if k != "shop" and float(p.needs[k]) < CRITICAL:
@@ -2297,6 +2646,8 @@ func step_pax(p, dt: float) -> void:
 			p.ill_t += dt
 			if p.ill_t >= Sickbay.alone_time(DAY_LEN):
 				get_well(p)
+		if rowdy_on and (p.rowdy or p.tipsy > 0.0):
+			rowdy_tick(p, dt)
 	# Queues and the gangway scrum are judged separately, so they do not count as a crush.
 	if p.state == ST_WALK and tile_of(p.pos).x > 2 and not entries.has(tile_of(p.pos)) and not stairs.has(tile_of(p.pos)) and int(occ.get(tile_of(p.pos), 0)) >= CROWD_LIMIT:
 		p.happy -= 0.8 * dt
@@ -2307,6 +2658,8 @@ func step_pax(p, dt: float) -> void:
 
 	if p.riding:
 		return      # in the lift: nothing to do but study the ceiling
+	if in_hand(p):
+		return      # being walked to bed: the Master-at-Arms does the steering
 	if p.state == ST_IDLE:
 		p.timer -= dt
 		if p.timer <= 0.0:
@@ -2460,6 +2813,11 @@ func leave_room(p) -> void:
 			return
 		return
 	if r.type == "cabins":
+		if rowdy_on:
+			if p.need == "sleepoff":
+				sober_up(p, true)
+			elif p.need == "rest" and not p.rowdy:
+				p.tipsy = Order.add(p.tipsy, -Order.soak("cabins"))
 		if p.need == "rest" or p.need == "sickbed":
 			p.needs["rest"] = 100.0
 		p.need = ""
@@ -2503,6 +2861,7 @@ func leave_room(p) -> void:
 		else:
 			price = stake
 			joy += 0.0 if spend >= 0.9 else -1.5
+	var dry := false      # the shelves were bare: nothing was drunk
 	var show_slot := -2
 	if r.type == "theatre":
 		# What is on stage decides what a seat is worth, and to whom.
@@ -2523,6 +2882,7 @@ func leave_room(p) -> void:
 			joy = 0.0
 			price = 0.0
 			gain *= 0.5
+			dry = true
 			complain(p, str(res["complaint"]), -float(res["happy"]))
 	p.needs[p.need] = minf(100.0, float(p.needs[p.need]) + gain)
 	p.happy = clampf(p.happy + joy, 0.0, 100.0)
@@ -2537,6 +2897,8 @@ func leave_room(p) -> void:
 		if show_slot != -2:
 			ent.record_sale(day, show_slot, price)
 	p.need = ""
+	if rowdy_on and not dry:
+		have_one(p, r.type)
 
 
 # ================================================================ HUD
@@ -2692,6 +3054,8 @@ func pax_line(p) -> String:
 	var said: String = "" if p.thought == "" else "  Last grumble: \"%s\"." % p.thought
 	if p.ill:
 		said = "  Has the lurgy." + said
+	if p.rowdy:
+		said = "  %s." % Order.STATE["rowdy"] + said
 	return "%s: mood %d%%, %s.  Food %d  Toilet %d  Fun %d  Rest %d  Shopping %d.%s" % [
 		str(PaxTypes.get_type(p.type).get("short", "Passenger")), int(p.happy), doing,
 		int(p.needs["food"]), int(p.needs["loo"]), int(p.needs["fun"]), int(p.needs["rest"]), int(p.needs["shop"]), said]
@@ -2964,6 +3328,8 @@ func room_tip(t: String) -> String:
 		s += "\nNeeds a steward, or it stays CLOSED."
 	if Engineering.wears(t):
 		s += "\nWears out with use. An engineer keeps it going."
+	if Order.serves(t):
+		s += "\n" + Order.tip()
 	s += "\nCosts $%d a day to run." % int(d["upkeep"])
 	return s
 
@@ -3114,6 +3480,7 @@ func build_demo_ship() -> void:
 	var stewards := 3 if starter else 6
 	var cleaners := 1 if starter else 2
 	var engineers := 0
+	var officers := 0
 	var extras: PackedStringArray = PackedStringArray()      # --extras=desk,casino,boutique
 	var nodesk: bool = args.has("--nodesk")
 	for a in args:
@@ -3123,6 +3490,8 @@ func build_demo_ship() -> void:
 			cleaners = int(a.get_slice("=", 1))
 		elif a.begins_with("--engineers="):
 			engineers = int(a.get_slice("=", 1))
+		elif a.begins_with("--officers="):
+			officers = int(a.get_slice("=", 1))
 		elif a.begins_with("--blocks="):
 			blocks = int(a.get_slice("=", 1))
 		elif a == "--refit=max":
@@ -3246,6 +3615,8 @@ func build_demo_ship() -> void:
 		hire("cleaner")
 	for i in engineers:
 		hire("engineer")
+	for i in officers:
+		hire("officer")
 	for a in args:
 		if a.begins_with("--worn="):      # every room that wears starts this worn: --worn=95 for breakdowns on day one
 			for r in rooms:
@@ -3257,6 +3628,8 @@ func build_demo_ship() -> void:
 			print("SHIP: wear %s, %d engineers" % ["on" if wear_on else "off", engineers])
 		if sick_on or count_rooms("sickbay") > 0:
 			print("SHIP: lurgy %s, %d Sick Bay" % ["on" if sick_on else "off", count_rooms("sickbay")])
+		if rowdy_on or officers > 0:
+			print("SHIP: rowdiness %s, %d %s" % ["on" if rowdy_on else "off", officers, "Master-at-Arms" if officers == 1 else "Masters-at-Arms"])
 		if not starter:
 			input_self_test()
 
@@ -4074,7 +4447,7 @@ func career_stats(at_end: bool) -> Dictionary:
 		"reputation": reputation, "pax": v_n if at_end else 0, "furious": v_furious if at_end else 0,
 		"queue_walkouts": walkouts if at_end else 0, "days": schedule.size() if at_end else 0,
 		"ports_this_cruise": ports_seen if at_end else [], "unlocked_ports": unlocked.size(), "beds": total_beds(),
-		"rooms": counts, "stewards": count_crew("steward"), "cleaners": count_crew("cleaner"), "engineers": count_crew("engineer"),
+		"rooms": counts, "stewards": count_crew("steward"), "cleaners": count_crew("cleaner"), "engineers": count_crew("engineer"), "officers": count_crew("officer"),
 		"refit_levels": levels, "refit_maxed": maxed, "tours_sold": tours if at_end else 0,
 		"casino_income": casino if at_end else 0.0, "shop_income": shop if at_end else 0.0}
 
@@ -4121,7 +4494,7 @@ func save_data() -> Dictionary:
 	return {"money": money, "voyage": voyage, "demand": demand, "reputation": reputation,
 		"ticket_price": ticket_price, "rating": rating, "unlocked": unlocked, "stops": stops, "rooms": rs,
 		"walls": SaveGame.cells_to(walls.keys()), "carpets": SaveGame.cells_to(carpets.keys()),
-		"stewards": count_crew("steward"), "cleaners": count_crew("cleaner"), "engineers": count_crew("engineer"),
+		"stewards": count_crew("steward"), "cleaners": count_crew("cleaner"), "engineers": count_crew("engineer"), "officers": count_crew("officer"), "last_rowdy": last_rowdy,
 		"crew": who, "applicants": applicants, "newcomer_serial": newcomer_serial,
 		"upper_deck": upper_deck, "stairs": SaveGame.cells_to(stair_feet()), "lifts": SaveGame.cells_to(lifts.keys()),
 		"signed_acts": signed_acts, "learned_rate": learned_rate, "v_prov": v_prov,
@@ -4302,6 +4675,17 @@ func load_game(slot: int) -> bool:
 		for e in Roster.engineers():
 			if not known.has(e["name"]):
 				applicants.append(e)
+	if not d.has("officers"):
+		# And one from before there was a Master-at-Arms: the same goes for them.
+		var met := {}
+		for c in crew:
+			met[c.name] = true
+		for a in applicants:
+			met[a["name"]] = true
+		for e in Roster.officers():
+			if not met.has(e["name"]):
+				applicants.append(e)
+	last_rowdy = clampi(int(save_num(d, "last_rowdy", 0.0)), 0, 999)
 	office.visible = false
 	money = save_num(d, "money", START_MONEY) + refund
 	voyage = int(save_num(d, "voyage", 0.0))
@@ -4480,12 +4864,13 @@ func save_self_test() -> void:
 	stagger_rises = true
 	var left_ok: bool = who_asks == stayed - 1 and crew.size() == 1 and not crew.any(func(c): return c.name == sulker) and crew[-1].wage == 66.0
 	print("PAY RISE TEST: ", "PASS" if asked_ok and left_ok else "FAIL", "  asked ", asked_ok, ", left ", left_ok, ", wage bill ", int(wage_bill()))
-	var crew_ok: bool = names == names2 and names2.any(func(n): return n.begins_with("%s/steward/%d/" % [hired, Roster.pace_of(hired)])) and applicants.size() == quay and quay == 38 + Roster.ENGINEERS.size() and crew[-1].face != ""
+	var crew_ok: bool = names == names2 and names2.any(func(n): return n.begins_with("%s/steward/%d/" % [hired, Roster.pace_of(hired)])) and applicants.size() == quay and quay == 38 + Roster.ENGINEERS.size() + Roster.OFFICERS.size() and crew[-1].face != ""
 	print("CREW SAVE TEST: ", "PASS" if crew_ok else "FAIL", "  ", names2.size(), " aboard, ", applicants.size(), " on the quay, last hired ", crew[-1].name)
 	print("SAVE SELF-TEST: ", "PASS" if ok and before == after else "FAIL", "  ", before, " -> ", after)
 	breakdown_self_test()
 	callout_self_test()
 	sick_self_test()
+	order_self_test()
 
 
 func callout_self_test() -> void:
@@ -4978,6 +5363,377 @@ func sick_self_test() -> void:
 	print("SICK TEST: ", "PASS" if off_ok and catch_ok and mess_ok and avoid_ok and alone_ok and shut_ok and cure_ok and save_ok and event_ok and refund_ok and words_ok and frail_ok and bust_ok and dozed_ok and guess_ok else "FAIL",
 		"  off-switch ", off_ok, ", caught ", catch_ok, ", toilet mess ", mess_ok, ", avoids fun ", avoid_ok, ", alone ", alone_ok, " (", snappedf(t_alone, 0.1), "s, mood ", snappedf(mood0, 0.1), " to ", snappedf(a.happy, 0.1),
 		"), bay shut ", shut_ok, ", cured ", cure_ok, " (", snappedf(t_bay, 0.1), "s), saved ", save_ok, ", event ", event_ok, ", refund ", refund_ok, " ($", int(owed), "), words ", words_ok, ", frail ", frail_ok, ", bust ", bust_ok, ", bulldozed ", dozed_ok, ", forecast ", guess_ok)
+
+
+func order_self_test() -> void:
+	# Rowdy passengers from end to end: nothing at all with the switch off; tipsy at the Bar and
+	# sober again with time, food and sleep; over the line and singing; the neighbours cross
+	# about it once each; the headache; the Master-at-Arms and the walk to bed; and nobody
+	# left stuck when the officer is dismissed or the cabin goes from under them.
+	var was_on: bool = rowdy_on
+	var was_sick: bool = sick_on
+	quiet_under = 0
+	var was_wear: bool = wear_on
+	var was_phase: int = phase
+	var was_auto: bool = autotest
+	var was_day: int = day
+	autotest = false
+	sick_on = false
+	wear_on = false
+	phase = PH_SEA
+	day = 1
+	pax.clear()
+	complaints.clear()
+	for c in crew.duplicate():
+		if c.role == "officer":
+			dismiss(c)
+	for r in rooms:
+		r.dirt = 0.0
+		r.wear = 0.0
+		r.queue.clear()
+		r.inside.clear()
+	for c in crew:
+		crew_release(c)
+	rebuild_occ()
+	v_rowdy = 0
+	v_escorted = 0
+	v_sobered = 0
+	v_rowdy_gripes = 0
+	v_rowdy_mood = 0.0
+	rowdy_said = false
+	prov.buy("drink", "", 60, Ports.HOME)      # something behind the bar
+	prov.buy("food", "decent", 20, Ports.HOME)
+	var bar = first_room("bar")
+	var buffet = first_room("buffet")
+	var one: float = Order.drink("bar", PaxTypes.default_type())
+	var step := 0.05
+
+	# ---- the off-switch first: drinks, a passenger marked rowdy by hand, an officer with nothing to do. Nothing.
+	rowdy_on = false
+	var o1 = test_pax(bar.entry)
+	pax.append(o1)
+	seed(4242)
+	var want_next: float = randf()
+	seed(4242)
+	for i in 6:
+		test_visit(o1, bar, "fun")
+	var dice_untouched: bool = randf() == want_next      # six drinks drew nothing from the dice
+	var off_ok: bool = dice_untouched and o1.tipsy == 0.0 and not o1.rowdy and v_rowdy == 0 and bar.served == 6
+	var o2 = test_pax(bar.entry + Vector2i(1, 0))
+	pax.append(o2)
+	o1.rowdy = true      # even somebody marked rowdy by hand is ignored
+	o1.hung_day = day
+	o1.state = ST_IDLE
+	o1.timer = 999.0
+	var food0: float = float(o1.needs["food"])
+	var dirt0: float = bar.dirt
+	for i in 200:
+		step_pax(o1, step)
+	off_ok = off_ok and o1.rowdy_t == 0.0 and float(o1.needs["food"]) < food0 and o2.happy == 70.0 and complaints.is_empty() and bar.dirt == dirt0 and not hungover(o1) and v_sobered == 0
+	hire("officer")
+	var idle_officer = crew[-1]
+	seed(4242)
+	for i in 100:
+		step_crew(idle_officer, step)
+	off_ok = off_ok and randf() == want_next and idle_officer.charge == null and idle_officer.state == ST_IDLE and o1.escort == null \
+		and Order.report_line(v_rowdy, v_escorted) == ""
+	dismiss(idle_officer)
+	pax.clear()
+
+	# ---- tipsy builds at the Bar, less at the Casino, and fades: with time, with a plate of food, with a lie down
+	rowdy_on = true
+	var a = test_pax(bar.entry)
+	pax.append(a)
+	test_visit(a, bar, "fun")
+	var build_ok: bool = a.tipsy == one and one == float(Order.DRINK["bar"]) and Order.drink("casino", a.type) < one and Order.drink("casino", a.type) > 0.0 \
+		and Order.drink("bar", "party") > one and Order.drink("bar", "pensioner") < one and Order.drink("pool", a.type) == 0.0
+	a.state = ST_IDLE
+	a.timer = 999.0
+	for i in 200:
+		step_pax(a, step)
+	var fade_ok: bool = absf(a.tipsy - (one - Order.FADE * 10.0)) < 0.05
+	a.tipsy = 80.0
+	test_visit(a, buffet, "food")
+	fade_ok = fade_ok and is_equal_approx(a.tipsy, 80.0 - Order.BUFFET_SOAK)
+	a.tipsy = 80.0
+	test_visit(a, a.cabin, "rest")
+	fade_ok = fade_ok and is_equal_approx(a.tipsy, 80.0 - Order.REST_SOAK)
+	var dry_stock: Dictionary = prov.save_state()      # empty shelves: no drink, no tipsiness
+	a.tipsy = 0.0
+	while prov.units("drink") > 0:
+		prov.consume("drink")
+	test_visit(a, bar, "fun")
+	build_ok = build_ok and a.tipsy == 0.0
+	prov.load_state(dry_stock)
+	complaints.clear()
+
+	# ---- the threshold: three are merry, the fourth is one over the eight, and the tannoy says who is not coming
+	a.tipsy = 0.0
+	var before_line := true
+	var visits := 0
+	while not a.rowdy and visits < 20:
+		before_line = before_line and v_rowdy == 0 and not rowdy_said
+		test_visit(a, bar, "fun")
+		visits += 1
+	var turn_ok: bool = before_line and a.rowdy and visits == ceili(Order.ROWDY_AT / one) and v_rowdy == 1 and rowdy_said and a.thought == Order.SONG \
+		and lbl_tannoy.text.contains("no Master-at-Arms") and order_state() == "none" and rowdy_aboard() == 1
+	turn_rowdy(a)
+	turn_ok = turn_ok and v_rowdy == 1      # not counted twice
+	# One singer is the most a ship this empty gets in a cruise: the next drinker stops at merry.
+	var merry = test_pax(bar.entry)
+	pax.append(merry)
+	for i in 8:
+		test_visit(merry, bar, "fun")
+	turn_ok = turn_ok and not merry.rowdy and v_rowdy == 1 and merry.tipsy == Order.ROWDY_AT - 1.0 and Order.most(2) == 1 and Order.most(13) == 1 and Order.most(32) == 4 and Order.most(0) == 1
+	pax.erase(merry)
+	# A rowdy passenger uses no rooms, however bored, and loses the trip ashore.
+	a.needs["fun"] = 5.0
+	a.tour = {"day": 1, "ashore": true, "want": true, "booked": {}}
+	a.state = ST_IDLE
+	decide(a)
+	turn_ok = turn_ok and a.room == null and a.need == "" and (a.state == ST_IDLE or (a.state == ST_WALK and a.goal == "wander")) and not bool(a.tour["want"])
+	a.needs["fun"] = 100.0
+
+	# ---- the neighbours: near ones lose mood every verse and complain once; far ones, party people and anyone indoors do not
+	a.state = ST_IDLE
+	a.timer = 999.0
+	a.pos = centre(bar.entry)
+	a.rowdy_pulse = Order.PULSE
+	a.rowdy_t = 0.0
+	var near = test_pax(bar.entry)
+	near.pos = a.pos + Vector2(TILE * 1.5, 0)
+	var far = test_pax(bar.entry)
+	far.pos = a.pos + Vector2(TILE * (Order.REACH + 1.5), 0)
+	var reveller = test_pax(bar.entry)
+	reveller.type = "party"
+	reveller.T = PaxTypes.get_type("party")
+	reveller.pos = a.pos + Vector2(0, TILE)
+	var indoors = test_pax(bar.entry)
+	indoors.pos = a.pos
+	indoors.state = ST_INSIDE
+	for q in [near, far, reveller, indoors]:
+		pax.append(q)
+	var all_dirt := 0.0
+	for r in rooms:
+		all_dirt += r.dirt
+	var food_then: float = float(a.needs["food"])
+	for i in int((Order.PULSE * 3.0 + 1.0) / step):
+		step_pax(a, step)
+	var dirt_now := 0.0
+	for r in rooms:
+		dirt_now += r.dirt
+	var verse_ok: bool = absf(near.happy - (70.0 - 3.0 * Order.HIT)) < 0.01 and far.happy == 70.0 and reveller.happy == 70.0 and indoors.happy == 70.0 \
+		and int(complaints.get(Order.COMPLAINT, 0)) == 1 and v_rowdy_gripes == 1 and absf(v_rowdy_mood - 3.0 * Order.HIT) < 0.01 and near.thought == Order.COMPLAINT \
+		and absf(dirt_now - all_dirt - 3.0 * Order.MESS * refit.value("dirt_mult")) < 0.01 and float(a.needs["food"]) == food_then
+	# A second singer is a second complaint from the same neighbour, and only one.
+	var b = test_pax(bar.entry)
+	b.pos = a.pos + Vector2(TILE, TILE)
+	pax.append(b)
+	b.tipsy = Order.ROWDY_AT
+	turn_rowdy(b)
+	b.state = ST_IDLE
+	b.timer = 999.0
+	a.rowdy_pulse = 999.0
+	for i in int((Order.PULSE * 2.0 + 1.0) / step):
+		step_pax(b, step)
+	verse_ok = verse_ok and int(complaints.get(Order.COMPLAINT, 0)) == 2 and v_rowdy_gripes == 2 and absf(near.happy - (70.0 - 5.0 * Order.HIT)) < 0.01 and v_rowdy == 2
+	pax.erase(b)
+	for q in [near, far, reveller, indoors]:
+		pax.erase(q)
+
+	# ---- left alone: sober after a sea day, with a headache, and nothing spent until tomorrow
+	a.rowdy_t = 0.0
+	a.happy = 70.0
+	var t_alone := 0.0
+	for i in 4000:
+		if not a.rowdy:
+			break
+		step_pax(a, step)
+		t_alone += step
+	var crash: float = 70.0 - a.happy
+	var alone_ok: bool = not a.rowdy and absf(t_alone - Order.alone_time(DAY_LEN)) < 0.2 and crash > Order.HANGOVER - 2.5 and crash <= Order.HANGOVER and a.tipsy == 0.0 \
+		and v_sobered == 1 and a.thought == Order.HEADACHE and hungover(a) and v_escorted == 0
+	a.needs["fun"] = 5.0
+	a.needs["shop"] = 5.0
+	a.state = ST_IDLE
+	a.room = null
+	decide(a)
+	var skint: bool = not (a.room != null and str(DEFS[a.room.type]["need"]) in ["fun", "shop"])
+	day = 2      # tomorrow is another day
+	a.state = ST_IDLE
+	a.room = null
+	a.need = ""
+	decide(a)
+	alone_ok = alone_ok and skint and not hungover(a) and a.state == ST_WALK and a.room != null and str(DEFS[a.room.type]["need"]) in ["fun", "shop"]
+	day = 1
+	pax.erase(a)
+
+	# ---- the Master-at-Arms: notices, walks over, takes them to their cabin, and it is over in a fraction of the time
+	hire("officer")
+	var e = crew[-1]
+	e.energy = 100.0
+	e.pos = centre(GANGWAY + Vector2i(1, 0))
+	rowdy_said = false
+	var z = test_pax(bar.entry)
+	pax.append(z)
+	z.tipsy = Order.ROWDY_AT
+	turn_rowdy(z)
+	var said_coming: bool = lbl_tannoy.text.contains("on the way") and order_state() == "coming"
+	z.happy = 70.0
+	z.state = ST_IDLE
+	z.timer = 0.2
+	var t_noticed := -1.0
+	var t_escort := 0.0
+	var saw_collar := false
+	var saw_hand := false
+	var saw_bed := false
+	var tired0: float = e.energy
+	for i in 4000:
+		if not z.rowdy:
+			break
+		rebuild_occ()
+		step_pax(z, step)
+		step_crew(e, step)
+		t_escort += step
+		if t_noticed < 0.0 and e.charge == z:
+			t_noticed = t_escort
+		saw_collar = saw_collar or (e.goal == "collar" and z.escort == e and not in_hand(z))
+		saw_hand = saw_hand or (in_hand(z) and e.goal == "escort" and e.room == z.cabin)
+		saw_bed = saw_bed or (asleep_it_off(z) and z.cabin.inside.has(z) and e.charge == null and z.escort == null)
+	var escort_ok: bool = said_coming and not z.rowdy and saw_collar and saw_hand and saw_bed and t_noticed >= Order.NOTICE - 0.1 and t_escort < Order.alone_time(DAY_LEN) * 0.75 \
+		and v_escorted == 1 and v_sobered == 1 and absf(70.0 - z.happy - Order.BED_HIT) < 2.0 and not hungover(z) and z.tipsy == 0.0 and e.charge == null and z.escort == null \
+		and e.energy < tired0 and e.wage == float(WAGE["officer"]) and not z.cabin.inside.has(z)
+	# They tire and take breaks like anyone else: a tired one makes for the Crew Mess and leaves the singer to it.
+	var z0 = test_pax(bar.entry)
+	pax.append(z0)
+	z0.tipsy = Order.ROWDY_AT
+	turn_rowdy(z0)
+	z0.rowdy_t = Order.NOTICE * 4.0
+	z0.state = ST_IDLE
+	z0.timer = 999.0
+	crew_release(e)
+	e.energy = TIRED - 1.0
+	crew_decide(e)
+	var break_ok: bool = e.charge == null and z0.escort == null and (e.goal == "rest" or e.goal == "skulk") and order_state() == "break"
+	crew_release(e)
+	e.energy = 100.0
+	pax.erase(z0)
+	pax.erase(z)
+
+	# ---- dismissed on the way over, and dismissed with a passenger by the elbow: nobody is left stuck
+	var z2 = test_pax(bar.entry)
+	pax.append(z2)
+	z2.tipsy = Order.ROWDY_AT
+	turn_rowdy(z2)
+	z2.rowdy_t = Order.NOTICE * 4.0
+	z2.state = ST_IDLE
+	z2.timer = 999.0
+	e.pos = centre(GANGWAY + Vector2i(1, 0))
+	for i in 200:
+		step_crew(e, step)
+		if e.goal == "collar":
+			break
+	var on_way: bool = e.goal == "collar" and z2.escort == e and e.charge == z2
+	dismiss(e)
+	var stuck_ok: bool = on_way and z2.escort == null and e.charge == null and not crew.has(e) and z2.rowdy
+	hire("officer")
+	e = crew[-1]
+	e.energy = 100.0
+	for i in 2000:
+		rebuild_occ()
+		step_pax(z2, step)
+		step_crew(e, step)
+		if in_hand(z2):
+			break
+	var held: bool = in_hand(z2) and e.goal == "escort"
+	dismiss(e)
+	stuck_ok = stuck_ok and held and z2.escort == null and not in_hand(z2) and e.charge == null and z2.rowdy and z2.state == ST_IDLE and z2.timer <= 0.5
+	for i in 40:
+		step_pax(z2, step)
+	stuck_ok = stuck_ok and (z2.state == ST_WALK or z2.timer < 5.0) and z2.rowdy      # off again, singing
+
+	# ---- the cabin they were being walked to is bulldozed: the officer lets go, and the passenger sobers up the slow way
+	var doomed = null
+	for r in rooms:
+		if r.type == "cabins" and r != first_room("cabins"):
+			doomed = r
+	z2.cabin = doomed
+	z2.rowdy_t = Order.NOTICE * 4.0
+	hire("officer")
+	e = crew[-1]
+	e.energy = 100.0
+	for i in 2000:
+		rebuild_occ()
+		step_pax(z2, step)
+		step_crew(e, step)
+		if in_hand(z2):
+			break
+	var held2: bool = in_hand(z2) and e.room == doomed
+	phase = PH_PORT      # the only time cabins can go
+	demolish(doomed)
+	phase = PH_SEA
+	for i in 200:
+		rebuild_occ()
+		step_pax(z2, step)
+		step_crew(e, step)
+	var doomed_ok: bool = doomed != null and held2 and doomed.dead and e.charge == null and e.room == null and z2.escort == null and z2.rowdy and not in_hand(z2) \
+		and (z2.state == ST_WALK or z2.state == ST_IDLE) and e.goal != "escort" and e.goal != "collar"
+	z2.rowdy_t = Order.alone_time(DAY_LEN) - 1.0
+	for i in 60:
+		step_pax(z2, step)
+		step_crew(e, step)
+	doomed_ok = doomed_ok and not z2.rowdy and v_sobered == 2 and hungover(z2) and e.charge == null
+	dismiss(e)
+	pax.clear()
+
+	# ---- through a save: one Master-at-Arms from the quay, with service behind them. Then the same ship as a save from before the job existed.
+	var on_quay: Array = applicants.filter(func(ap): return ap["job"] == "officer")
+	var save_ok: bool = on_quay.size() == Roster.OFFICERS.size()
+	hire_applicant(on_quay[0])
+	var o = crew[-1]
+	o.trips = 4
+	o.wage = float(WAGE["officer"]) + Roster.raise_for(float(WAGE["officer"]))
+	crew_tune(o)
+	var who: String = o.name
+	var kept: String = "%s/%s/%d/%s/%d/%d" % [o.name, o.role, o.pace, o.trait_id, o.trips, int(o.wage)]
+	last_rowdy = 3
+	phase = PH_PORT
+	var crew_n: int = crew.size()
+	save_ok = save_ok and SaveGame.write(96, save_data())
+	var old_save: Dictionary = save_data()
+	old_save.erase("officers")
+	old_save.erase("last_rowdy")
+	old_save["crew"] = (old_save["crew"] as Array).filter(func(c): return c["job"] != "officer")
+	old_save["applicants"] = (old_save["applicants"] as Array).filter(func(ap): return ap["job"] != "officer")
+	dismiss(o)
+	last_rowdy = 0
+	save_ok = save_ok and load_game(96) and crew.size() == crew_n and count_crew("officer") == 1 and last_rowdy == 3 \
+		and crew.any(func(c): return "%s/%s/%d/%s/%d/%d" % [c.name, c.role, c.pace, c.trait_id, c.trips, int(c.wage)] == kept) \
+		and applicants.filter(func(ap): return ap["job"] == "officer").size() == Roster.OFFICERS.size() - 1 and not applicants.any(func(ap): return ap["name"] == who)
+	var old_ok: bool = SaveGame.write(96, old_save) and load_game(96) and crew.size() == crew_n - 1 and count_crew("officer") == 0 and last_rowdy == 0 \
+		and applicants.filter(func(ap): return ap["job"] == "officer").size() == Roster.OFFICERS.size() and applicants.any(func(ap): return ap["name"] == who)
+	SaveGame.remove(96)
+
+	# ---- the words
+	var lines := {}
+	for i in Order.LINES.size():
+		lines[Order.line(i, "none")] = true
+	var words_ok: bool = Order.report_line(5, 3) == "Rowdy passengers: 5. Escorted to bed: 3." and Order.report_line(0, 0) == "" and lines.size() >= 4 \
+		and Order.line(1, "coming").contains("on the way") and Order.line(2, "break").contains("tea break") and Order.how(0, 0) == "none" and Order.how(2, 1) == "coming" and Order.how(2, 2) == "break" \
+		and Order.hint(4, 0).begins_with("4 passengers turned rowdy last cruise") and Order.hint(4, 1) == "" and Order.hint(0, 0) == "" \
+		and Roster.job_name("officer") == "Master-at-Arms" and Roster.job_name("steward") == "Steward"
+	pax.clear()
+	complaints.clear()
+	rowdy_on = was_on
+	quiet_under = Order.QUIET_UNDER
+	sick_on = was_sick
+	wear_on = was_wear
+	phase = was_phase
+	autotest = was_auto
+	day = was_day
+	print("ORDER TEST: ", "PASS" if off_ok and build_ok and fade_ok and turn_ok and verse_ok and alone_ok and escort_ok and break_ok and stuck_ok and doomed_ok and save_ok and old_ok and words_ok else "FAIL",
+		"  off-switch ", off_ok, ", builds ", build_ok, ", fades ", fade_ok, ", turns rowdy ", turn_ok, " (", visits, " drinks), neighbours ", verse_ok, ", sobers alone ", alone_ok, " (", snappedf(t_alone, 0.1), "s, mood -", snappedf(crash, 0.1),
+		"), escorted ", escort_ok, " (noticed ", snappedf(t_noticed, 0.1), "s, over in ", snappedf(t_escort, 0.1), "s), break ", break_ok, ", dismissed ", stuck_ok, ", cabin bulldozed ", doomed_ok, ", saved ", save_ok, ", old save ", old_ok, ", words ", words_ok)
 
 
 func save_arr(d: Dictionary, key: String) -> Array:

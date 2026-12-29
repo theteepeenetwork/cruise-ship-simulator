@@ -23,7 +23,7 @@ const BODY := {
 	"regular": Color(0.82, 0.83, 0.87), "pensioner": Color(0.72, 0.62, 0.92), "family": Color(1.0, 0.6, 0.2),
 	"party": Color(1.0, 0.3, 0.65), "roller": Color(1.0, 0.84, 0.25), "culture": Color(0.2, 0.7, 0.65),
 	"pincher": Color(0.55, 0.65, 0.4), "steward": Color(0.97, 0.97, 0.97), "cleaner": Color(0.25, 0.5, 0.95),
-	"engineer": Color(0.33, 0.36, 0.42),
+	"engineer": Color(0.33, 0.36, 0.42), "officer": Color(0.13, 0.2, 0.45),
 }
 
 
@@ -47,7 +47,7 @@ var TILE := 30
 var atlas: ImageTexture = null
 var sea_t := 1.0
 var widths := {}
-const KINDS := ["regular", "pensioner", "family", "party", "roller", "culture", "pincher", "steward", "cleaner", "engineer"]
+const KINDS := ["regular", "pensioner", "family", "party", "roller", "culture", "pincher", "steward", "cleaner", "engineer", "officer"]
 const CELL := Vector2(36, 40)
 const ShelfButton = preload("res://scripts/shelf_button.gd")
 const MINT := Color("80d0bf")
@@ -259,7 +259,8 @@ func draw_live(ci: CanvasItem) -> void:
 		if g.seen(c) and g.is_lift(c):
 			lift_live(ci, c)
 	# Crew: stewards in white with a cap, cleaners in blue with a mop, engineers in a
-	# grey boiler suit and an orange hard hat, with a spanner when there is work.
+	# grey boiler suit and an orange hard hat, with a spanner when there is work, and the
+	# Master-at-Arms in navy with a white cap and a firm hand for whoever is singing.
 	var mess_n := {}
 	for c in g.crew:
 		if c.riding:
@@ -286,7 +287,15 @@ func draw_live(ci: CanvasItem) -> void:
 				pose = "sit"
 		if not g.seen(g.tile_of(cp)):
 			continue
+		if c.goal == "escort" and c.charge != null and c.state == g.ST_WALK:
+			# by the elbow
+			ci.draw_line(cp + Vector2(4, 1), c.charge.pos + Vector2(-3, 1), INK, 4.0)
+			ci.draw_line(cp + Vector2(4, 1), c.charge.pos + Vector2(-3, 1), BODY["officer"].lightened(0.15), 2.0)
 		person(ci, cp, c.role, -1.0, vid(c), pose, c.energy < g.TIRED)
+		if c.goal == "collar" and c.state == g.ST_WALK and fmod(at * 2.0 + vid(c), 1.0) < 0.6:
+			# on the way to have a word
+			ci.draw_rect(Rect2(cp + Vector2(-1, -21), Vector2(2, 5)), Color(0.2, 0.45, 0.95))
+			ci.draw_rect(Rect2(cp + Vector2(-1, -15), Vector2(2, 2)), Color(0.2, 0.45, 0.95))
 		if c == g.sel_crew:
 			ci.draw_arc(cp, 11.0 + sin(t * 6.0) * 1.5, 0.0, TAU, 24, Color.WHITE, 2.0)
 		if mop:
@@ -313,9 +322,20 @@ func draw_live(ci: CanvasItem) -> void:
 		if not g.seen(g.tile_of(p.pos)):
 			elsewhere += 1
 			continue
-		if p.state == g.ST_INSIDE or p.riding:
+		if p.state == g.ST_INSIDE or p.riding or (p.escort != null and p.escort.riding and g.in_hand(p)):
 			continue
 		var pose2 := "walk" if p.state == g.ST_WALK and p.climb <= 0.0 and p.lift_t <= 0.0 else "stand"
+		if p.rowdy:
+			var held: bool = g.in_hand(p)
+			if held and p.escort.state == g.ST_WALK:
+				pose2 = "walk"
+			# three sheets to the wind: they sway, unless somebody has them by the elbow
+			var sway := Vector2.ZERO if held else Vector2(roundf(sin(at * 4.0 + vid(p)) * 2.5), 0)
+			person(ci, p.pos + sway, p.type, p.happy, vid(p), pose2, false)
+			singing(ci, p.pos + sway, vid(p), held)
+			if p == g.sel_pax:
+				ci.draw_arc(p.pos, 11.0 + sin(t * 6.0) * 1.5, 0.0, TAU, 24, Color.WHITE, 2.0)
+			continue
 		person(ci, p.pos, p.type, p.happy, vid(p), pose2, false)
 		if p.ill:
 			lurgy(ci, p.pos, pose2, vid(p))
@@ -579,7 +599,7 @@ func bake() -> void:
 func draw_sheet(ci: CanvasItem) -> void:
 	for row in KINDS.size():
 		var kind: String = KINDS[row]
-		var is_crew: bool = kind == "steward" or kind == "cleaner" or kind == "engineer"
+		var is_crew: bool = kind == "steward" or kind == "cleaner" or kind == "engineer" or kind == "officer"
 		for b in 6:
 			for f in 6:
 				var base := Vector2((b * 6 + f) * CELL.x, row * CELL.y) + CELL_O
@@ -623,6 +643,10 @@ func person_vec(ci: CanvasItem, base: Vector2, pos: Vector2, kind: String, mood:
 			ci.draw_rect(Rect2(bc + Vector2(-1, 0), Vector2(2, 4)), Color(0.1, 0.2, 0.4))
 		elif kind == "engineer":
 			ci.draw_rect(Rect2(bc + Vector2(-4.2, 1.2), Vector2(8.4, 1.8)), Color(1.0, 0.85, 0.2))      # the hi-vis stripe
+		elif kind == "officer":
+			ci.draw_rect(Rect2(bc + Vector2(-4.4, 2.2), Vector2(8.8, 1.4)), Color(0.97, 0.97, 0.97))      # a white belt
+			ci.draw_circle(bc + Vector2(0, 0.3), 0.9, BRASS)      # and brass buttons
+			ci.draw_circle(bc + Vector2(0, 4.6), 0.9, BRASS)
 		elif kind == "culture":
 			ci.draw_rect(Rect2(bc + Vector2(-2.5, 1), Vector2(5, 3.5)), INK)      # the camera
 			ci.draw_circle(bc + Vector2(0, 2.7), 1.0, Color(0.7, 0.85, 1.0))
@@ -677,6 +701,42 @@ func person_vec(ci: CanvasItem, base: Vector2, pos: Vector2, kind: String, mood:
 			ci.draw_colored_polygon(PackedVector2Array([hc + Vector2(-4.0, -2.4), hc + Vector2(-3.4, -4.6), hc + Vector2(-1.6, -6.1), hc + Vector2(1.6, -6.1), hc + Vector2(3.4, -4.6), hc + Vector2(4.0, -2.4)]), Color(1.0, 0.5, 0.1))
 			ci.draw_rect(Rect2(hc + Vector2(-6.2, -2.8), Vector2(12.4, 1.8)), INK)
 			ci.draw_rect(Rect2(hc + Vector2(-5.4, -2.5), Vector2(10.8, 1.1)), Color(1.0, 0.5, 0.1))
+		"officer":
+			# a white peaked cap with a navy peak and a brass badge
+			ci.draw_colored_polygon(PackedVector2Array([hc + Vector2(-5.6, -2.0), hc + Vector2(-5.2, -6.2), hc + Vector2(-2.4, -7.6), hc + Vector2(2.4, -7.6), hc + Vector2(5.2, -6.2), hc + Vector2(5.6, -2.0)]), INK)
+			ci.draw_colored_polygon(PackedVector2Array([hc + Vector2(-4.6, -2.8), hc + Vector2(-4.2, -5.6), hc + Vector2(-2.0, -6.7), hc + Vector2(2.0, -6.7), hc + Vector2(4.2, -5.6), hc + Vector2(4.6, -2.8)]), Color(0.97, 0.97, 0.97))
+			ci.draw_rect(Rect2(hc + Vector2(-5.6, -3.2), Vector2(11.2, 2.0)), INK)
+			ci.draw_rect(Rect2(hc + Vector2(-4.8, -2.9), Vector2(9.6, 1.3)), Color(0.13, 0.2, 0.45))
+			ci.draw_circle(hc + Vector2(0, -4.7), 1.2, BRASS)
+
+
+func singing(ci: CanvasItem, pos: Vector2, id: int, held: bool) -> void:
+	# Somebody three sheets to the wind: flushed, a bottle in one hand and the tune getting
+	# out at the top. Once a Master-at-Arms has them by the elbow the tune stops. Drawn on
+	# top of the stamp from the sprite sheet.
+	var hc: Vector2 = (pos + Vector2(0, -3.0 * PS)).round()
+	ci.draw_circle(hc + Vector2(-2.9, 1.3), 1.3, Color(1.0, 0.3, 0.35, 0.85))
+	ci.draw_circle(hc + Vector2(2.9, 1.3), 1.3, Color(1.0, 0.3, 0.35, 0.85))
+	var hand: Vector2 = pos + Vector2(7.0, 4.0)
+	var tilt: float = 0.2 if held else sin(at * 4.0 + id) * 0.5
+	var neck: Vector2 = hand + Vector2(0, -8.0).rotated(tilt)
+	ci.draw_line(hand, neck, INK, 4.6)
+	ci.draw_line(hand + (neck - hand) * 0.08, hand + (neck - hand) * 0.62, Color(0.3, 0.7, 0.35), 2.6)
+	ci.draw_line(hand + (neck - hand) * 0.62, hand + (neck - hand) * 0.94, Color(0.3, 0.7, 0.35), 1.4)
+	if held:
+		return
+	var cols := [Color(1.0, 0.85, 0.2), Color(1.0, 0.5, 0.75), Color(0.45, 0.9, 1.0)]
+	for i in 3:
+		var ph: float = fmod(at * 0.55 + i * 0.33 + id * 0.37, 1.0)
+		var np: Vector2 = pos + Vector2(-9.0 + i * 8.0 + sin(at * 2.5 + i * 2.0 + id) * 2.0, -15.0 - ph * 15.0)
+		var fade: float = clampf(1.6 - ph * 1.6, 0.0, 1.0)
+		# a quaver: a head, a stem and a tail
+		ci.draw_circle(np, 3.0, Color(INK, fade))
+		ci.draw_line(np + Vector2(2.2, 0.5), np + Vector2(2.2, -8.5), Color(INK, fade), 3.0)
+		ci.draw_line(np + Vector2(2.2, -8.0), np + Vector2(6.0, -5.5), Color(INK, fade), 3.0)
+		ci.draw_circle(np, 2.0, Color(cols[i], fade))
+		ci.draw_line(np + Vector2(2.2, 0.0), np + Vector2(2.2, -8.0), Color(cols[i], fade), 1.2)
+		ci.draw_line(np + Vector2(2.2, -7.7), np + Vector2(5.5, -5.6), Color(cols[i], fade), 1.2)
 
 
 func lurgy(ci: CanvasItem, pos: Vector2, pose: String, id: int) -> void:

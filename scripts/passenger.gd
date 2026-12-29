@@ -39,3 +39,11 @@ var ill_t := 0.0         # seconds spent ill so far
 var ill_griped := false  # has already complained that there is nowhere to be cured
 var immune := false      # had it this cruise: nobody catches it twice
 var frail_t := 0.0       # seconds of getting over it still to go: cured, but off the bar and the shops
+
+var tipsy := 0.0         # 0 to 130: what the Bar has done to them so far (scripts/order.gd)
+var rowdy := false       # past the threshold, and singing
+var rowdy_t := 0.0       # seconds spent rowdy so far
+var rowdy_pulse := 0.0   # seconds until the next verse
+var rowdy_by := {}       # the rowdy passengers this one has already complained about
+var escort = null        # the Master-at-Arms coming for them, or walking them to bed
+var hung_day := -1       # the day they woke with a headache: no spending until it is over

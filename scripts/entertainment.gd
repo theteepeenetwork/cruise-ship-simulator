@@ -848,8 +848,8 @@ func report_text() -> String:
 	if int(s["shows"]) == 0 and int(s["noshows"]) == 0:
 		t += "Theatre: house band all cruise. %d tickets, %s.\n" % [int(s["tickets"]), _money(float(s["income"]))]
 		return t
-	t += "Theatre: %d shows, fees %s. %d tickets, %s.\n" % [
-		int(s["shows"]), _money(float(s["fees"])), int(s["tickets"]), _money(float(s["income"]))]
+	t += "Theatre: %d %s, fees %s. %d tickets, %s.\n" % [
+		int(s["shows"]), "show" if int(s["shows"]) == 1 else "shows", _money(float(s["fees"])), int(s["tickets"]), _money(float(s["income"]))]
 	for r in rows:
 		var row: Dictionary = r
 		if row["id"] == s["hit"]:

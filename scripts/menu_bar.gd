@@ -8,6 +8,7 @@ extends Control
 
 const ShelfButton = preload("res://scripts/shelf_button.gd")
 const Engineering = preload("res://scripts/engineering.gd")
+const Order = preload("res://scripts/order.gd")
 
 const BAR_Y := 704.0
 const PANEL := Color("122134")
@@ -252,6 +253,9 @@ func refresh(delta: float) -> void:
 	var worn: String = Engineering.hint(g.rooms, g.count_crew("engineer"))      # worn rooms and no engineer
 	if worn != "":
 		btn["crew"].tip = worn if asks == 0 else btn["crew"].tip + "\n" + worn
+	var loud: String = Order.hint(g.last_rowdy, g.count_crew("officer")) if g.rowdy_on else ""      # last cruise was noisy and nobody keeps order
+	if loud != "":
+		btn["crew"].tip = loud if btn["crew"].tip == "" else btn["crew"].tip + "\n" + loud
 
 	var boats: String = g.boats_tip()
 	var boats_buy: bool = boats != "" and not g.refit.is_maxed("lifeboats")

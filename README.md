@@ -21,10 +21,11 @@ A new game starts with a short tour that points at each thing to click, from the
 - A second deck joined by stairs (cheap, single file, tiring) and lifts (dear, one car carrying eight); Tab swaps decks
 - A dinner gong every sea day that sends the peckish to the buffet all at once
 - Click any passenger to see their mood, needs and where they are going
-- Crew: stewards who run the rooms, cleaners, and engineers, all of whom need breaks
+- Crew: stewards who run the rooms, cleaners, engineers and a Master-at-Arms, all of whom need breaks
 - Wear and tear: rooms that serve passengers wear out with use and end up OUT OF ORDER. An engineer services them before they break and mends them when they do, and the job takes longer the more worn and the bigger the room is, so one engineer keeps up with about sixty beds and a big ship wants two. With none aboard, rooms stay broken until the shipyard mends them back home, at $200 a room. At sea you can call the shipyard out to one broken room for $350, cash
 - The lurgy: a filthy room can send a passenger away ill, and ten points crosser about it. The ill go green, mope, make three times the mess in the Toilets and keep away from the bar, the shops and the Tour Desk, and stay off all three for half a day after they are better. A Sick Bay with a steward as its nurse cures them for $35; without one they take to their cabins for a day and a half, and anyone still ill at the gangway claims a quarter of the fare back. The Sick Bay wears out like any other room
-- The Purser's Office: named applicants, each with a walking pace and sometimes a trait (tireless, charmer, demon scrubber, fond of a nap, percussive methods)
+- Rowdy passengers: every drink at the Bar (and, less so, the Casino) makes a passenger tipsier, party people fastest; time, a plate from the Buffet or a lie down wears it off. Three or four quick ones and they turn rowdy (one passenger in seven a cruise at most, and nobody at all with fewer than twenty aboard; the rest stop at merry): they sing, roam the corridors instead of using the rooms, spill things, and knock the mood of everybody in earshot, who complain (except the party crowd, who join in). Left alone they sober up after a sea day with a headache and spend nothing more that day. A Master-at-Arms ($65 a day) walks them to their cabin instead, where they sleep it off in seconds. One copes with about forty beds and a Bar; a big ship with two Bars wants two
+- The Purser's Office: named applicants, each with a walking pace and sometimes a trait (tireless, charmer, demon scrubber, fond of a nap, percussive methods, firm but fair)
 - Service stripes: every third cruise earns a stripe, a tenth less tiring, and a request for a pay rise. Ignore it for two cruises and they leave
 - A forecast before you sail that sets money aside for refunds, surprises, the shipyard's bill for rooms about to give with no engineer aboard, and the lurgy on a ship with no cleaners
 - Voyage planner with twelve ports, provisions, theatre bookings, random events and six passenger types
@@ -48,11 +49,15 @@ Wear is off under `--autotest` so the saved outputs still match. `--autotest --w
 
 The lurgy is off under `--autotest` for the same reason. `--autotest --sick` turns it on and prints a `SICK:` line for each cruise, `--sickbay` adds a Sick Bay and a steward to be its nurse, and `--cleaners=0` is the quickest way to an outbreak. `--savetest` includes a `SICK TEST`. For a picture, `--shot=play --select=pax:ill` gives a few passengers the lurgy and follows one.
 
+Rowdiness is off under `--autotest` too. `--autotest --rowdy` turns it on and prints an `ORDER:` line for each cruise, and `--officers=1` hires a Master-at-Arms for the test ship. `--savetest` includes an `ORDER TEST`. For a picture, `--shot=play --select=pax:rowdy` makes three passengers rowdy and follows one, and `--select=pax:rowdy:escort --officers=1` has the Master-at-Arms take that one by the elbow.
+
 ## Where things live
 
 - `scripts/game.gd`: the rules, the HUD wiring and input
 - `scripts/engineering.gd`: wear, breakdowns, the engineer's sums and the shipyard's bill
 - `scripts/sickbay.gd`: the lurgy: how it is caught, what it costs, the Sick Bay's fee and the tannoy's lines
+- `scripts/order.gd`: rowdy passengers: how tipsy a drink makes them, what the singing costs the neighbours, the Master-at-Arms's numbers and the tannoy's lines
+- `scripts/roster.gd`, `scripts/purser_office.gd`: who is on the quay, their traits, and the office that hires them
 - `scripts/ship_view.gd`, `scripts/room_art.gd`: everything drawn on deck
 - `scripts/audio.gd`: every sound, synthesised at startup
 - `scripts/guide.gd`: the first-voyage tour

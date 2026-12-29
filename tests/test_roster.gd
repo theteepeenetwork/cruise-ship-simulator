@@ -15,24 +15,27 @@ func check(ok: bool, what: String) -> void:
 
 func _init() -> void:
 	var c: Array = Roster.candidates()
-	check(c.size() == 48, "48 applicants on the quay (%d)" % c.size())
+	check(c.size() == 56, "56 applicants on the quay (%d)" % c.size())
 	check(c.filter(func(a): return a["job"] == "steward").size() == 25, "25 of them stewards")
 	check(c.filter(func(a): return a["job"] == "cleaner").size() == 15, "15 of them cleaners")
 	var eng: Array = c.filter(func(a): return a["job"] == "engineer")
 	check(eng.size() == 8 and eng == Roster.engineers(), "8 of them engineers, the same eight each time")
+	var off: Array = c.filter(func(a): return a["job"] == "officer")
+	check(off.size() == 8 and off == Roster.officers(), "8 of them Masters-at-Arms, the same eight each time")
 	var seen := {}
 	var faces := 0
 	var pace_sum := 0
 	for a in c:
 		seen[a["name"]] = true
-		if a["job"] == "engineer":
+		if a["job"] == "engineer" or a["job"] == "officer":
 			continue      # no portraits: they wear the sprite they have on deck
 		pace_sum += int(a["pace"])
 		if FileAccess.file_exists("res://assets/portraits/%s.png" % a["face"]):
 			faces += 1
-	check(seen.size() == 48, "every applicant has a different name")
+	check(seen.size() == 56, "every applicant has a different name")
 	check(faces == 40, "every steward and cleaner has a portrait file (%d)" % faces)
 	check(eng.all(func(a): return a["face"] == "" and str(a["quip"]).length() > 20 and int(a["pace"]) >= 1 and int(a["pace"]) <= 5), "every engineer has a quip, a pace and no portrait")
+	check(off.all(func(a): return a["face"] == "" and str(a["quip"]).length() > 20 and int(a["pace"]) >= 1 and int(a["pace"]) <= 5), "every Master-at-Arms has a quip, a pace and no portrait")
 	check(pace_sum >= 100 and pace_sum <= 140, "average pace is near the middle (total %d of 40 x 3 = 120)" % pace_sum)
 	var clash := 0
 	for i in 120:
@@ -40,7 +43,7 @@ func _init() -> void:
 		if seen.has(n):
 			clash += 1
 		seen[n] = true
-	check(clash == 0 and seen.size() == 168, "120 spare names, all different from each other and the applicants")
+	check(clash == 0 and seen.size() == 176, "120 spare names, all different from each other and the applicants")
 	for i in 60:
 		var nc: Dictionary = Roster.newcomer(i, "steward")
 		if seen.has(nc["name"]):
@@ -66,7 +69,7 @@ func _init() -> void:
 			jobs_ok = jobs_ok and Roster.TRAITS.has(tr) and str(Roster.TRAITS[tr].get("job", a["job"])) == a["job"]
 		jobs_ok = jobs_ok and tr == Roster.trait_of(a["name"], a["job"])
 	check(jobs_ok, "every trait suits the job and is the same each time it is asked for")
-	check(with_trait >= 19 and with_trait <= 41, "roughly six in ten applicants have a trait (%d of 48)" % with_trait)
+	check(with_trait >= 22 and with_trait <= 46, "roughly six in ten applicants have a trait (%d of 56)" % with_trait)
 	var notes_ok := true
 	for id in Roster.TRAITS:
 		notes_ok = notes_ok and Roster.trait_name(id).length() <= 18 and Roster.trait_note(id).ends_with(".")
@@ -79,7 +82,8 @@ func _init() -> void:
 	var odd: Dictionary = Roster.clean({"name": "A B", "job": "steward", "trait": "scrubber", "wage": 9999, "ask": -4, "trips": "lots", "waited": 2}, wages)
 	check(odd["trait"] != "scrubber" and odd["wage"] == 180.0 and odd["ask"] == 0.0 and odd["trips"] == 0 and odd["waited"] == 2, "a cleaner's trait on a steward, a silly wage and a silly rise are all put right")
 	# Engineers.
-	var ewages := {"steward": 60.0, "cleaner": 45.0, "engineer": 70.0}
+	var ewages := {"steward": 60.0, "cleaner": 45.0, "engineer": 70.0, "officer": 65.0}
+	var before_officers := {"steward": 60.0, "cleaner": 45.0, "engineer": 70.0}
 	check(Roster.TRAIT_HAT.has("engineer") and Roster.TRAIT_HAT["engineer"].size() == 10 and Roster.TRAIT_HAT["engineer"].has("thumper") and Roster.TRAIT_HAT["engineer"].has("manual")
 		and not Roster.TRAIT_HAT["engineer"].has("scrubber") and not Roster.TRAIT_HAT["steward"].has("thumper") and not Roster.TRAIT_HAT["cleaner"].has("manual"), "engineers draw from their own hat of ten, and nobody else gets their traits")
 	check(str(Roster.TRAITS["thumper"]["job"]) == "engineer" and str(Roster.TRAITS["manual"]["job"]) == "engineer" and Roster.trait_num("thumper", "fix", 1.0) < 1.0
@@ -95,18 +99,34 @@ func _init() -> void:
 		for k in ["name", "job", "quip", "pace", "face", "trait"]:
 			round_ok = round_ok and back.get(k) == a[k]
 		round_ok = round_ok and back["wage"] == ewages[a["job"]] and back["trips"] == 0
-	check(round_ok, "all 48 applicants come back from a save as they went in")
+	check(round_ok, "all 56 applicants come back from a save as they went in")
 	var kept: Dictionary = Roster.clean({"name": "Mavis Sprocket", "job": "engineer", "quip": "q", "pace": 2, "face": "", "trait": "thumper", "trips": 7, "wage": 84.0, "ask": 7.0, "waited": 1}, ewages)
 	check(kept == {"name": "Mavis Sprocket", "job": "engineer", "quip": "q", "pace": 2, "face": "", "trait": "thumper", "trips": 7, "wage": 84.0, "ask": 7.0, "waited": 1}, "an engineer with service, a rise and a request round-trips through clean()")
 	var wrong: Dictionary = Roster.clean({"name": "A B", "job": "engineer", "trait": "scrubber", "wage": 10}, ewages)
 	check(wrong["trait"] == Roster.trait_of("A B", "engineer") and wrong["wage"] == 70.0, "a cleaner's trait on an engineer and a wage below the basic are put right")
 	check(Roster.raise_for(70.0) == 7.0, "an engineer's rise is $7")
-	var turn_up := {"steward": 0, "cleaner": 0, "engineer": 0}
+	var turn_up := {"steward": 0, "cleaner": 0, "engineer": 0, "officer": 0}
 	for i in 42:
 		turn_up[Roster.newcomer_job(i)] += 1
 		var ne: Dictionary = Roster.newcomer(i, Roster.newcomer_job(i))
-		if ne["job"] == "engineer":
-			jobs_ok = jobs_ok and ne["trait"] == Roster.trait_of(ne["name"], "engineer")
-	check(turn_up["engineer"] == 6 and turn_up["cleaner"] == 12 and turn_up["steward"] == 24 and jobs_ok, "of 42 newcomers, 6 are engineers, 12 cleaners and 24 stewards")
+		if ne["job"] == "engineer" or ne["job"] == "officer":
+			jobs_ok = jobs_ok and ne["trait"] == Roster.trait_of(ne["name"], ne["job"])
+	check(turn_up["engineer"] == 6 and turn_up["cleaner"] == 12 and turn_up["steward"] == 21 and turn_up["officer"] == 3 and jobs_ok, "of 42 newcomers, 6 are engineers, 12 cleaners, 21 stewards and 3 Masters-at-Arms (%s)" % str(turn_up))
+	# The Master-at-Arms: job id "officer".
+	check(Roster.TRAIT_HAT.has("officer") and Roster.TRAIT_HAT["officer"].size() == 10 and Roster.TRAIT_HAT["officer"].has("firm") and Roster.TRAIT_HAT["officer"].has("blind")
+		and not Roster.TRAIT_HAT["officer"].has("thumper") and not Roster.TRAIT_HAT["engineer"].has("firm") and not Roster.TRAIT_HAT["steward"].has("blind"), "officers draw from their own hat of ten, and nobody else gets their traits")
+	check(str(Roster.TRAITS["firm"]["job"]) == "officer" and str(Roster.TRAITS["blind"]["job"]) == "officer" and Roster.trait_num("firm", "march", 1.0) > 1.0
+		and Roster.trait_num("blind", "notice", 1.0) > 1.0 and Roster.trait_num("firm", "notice", 1.0) == 1.0 and Roster.trait_num("blind", "march", 1.0) == 1.0 and Roster.trait_num("thumper", "march", 1.0) == 1.0,
+		"one officer trait walks them to bed faster, one is slower to notice, and neither does anything else")
+	var off_seen := {}
+	for i in 400:
+		off_seen[Roster.trait_of("Officer %d" % i, "officer")] = true
+	check(off_seen.has("firm") and off_seen.has("blind") and off_seen.has("") and not off_seen.has("thumper") and not off_seen.has("charmer"), "names hand officers both their traits, and none of anyone else's")
+	check(Roster.clean({"name": "A B", "job": "officer"}, before_officers).is_empty() and not Roster.clean({"name": "A B", "job": "officer"}, ewages).is_empty(), "a Master-at-Arms is only read back by a game that pays them")
+	var kept_o: Dictionary = Roster.clean({"name": "Hamish Brigg", "job": "officer", "quip": "q", "pace": 4, "face": "", "trait": "firm", "trips": 6, "wage": 78.0, "ask": 7.0, "waited": 1}, ewages)
+	check(kept_o == {"name": "Hamish Brigg", "job": "officer", "quip": "q", "pace": 4, "face": "", "trait": "firm", "trips": 6, "wage": 78.0, "ask": 7.0, "waited": 1}, "a Master-at-Arms with service, a rise and a request round-trips through clean()")
+	var wrong_o: Dictionary = Roster.clean({"name": "A B", "job": "officer", "trait": "thumper", "wage": 10}, ewages)
+	check(wrong_o["trait"] == Roster.trait_of("A B", "officer") and wrong_o["wage"] == 65.0, "an engineer's trait on an officer and a wage below the basic are put right")
+	check(Roster.job_name("officer") == "Master-at-Arms" and Roster.job_plural("officer") == "Masters-at-Arms" and Roster.job_name("cleaner") == "Cleaner" and Roster.job_plural("engineer") == "Engineers", "the job is called Master-at-Arms on paper, and the others keep their names")
 	print("ROSTER: %s" % ("PASS" if failed == 0 else "FAIL (%d)" % failed))
 	quit()

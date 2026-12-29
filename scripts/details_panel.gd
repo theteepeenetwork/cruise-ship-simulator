@@ -12,6 +12,7 @@ const Ports = preload("res://scripts/ports.gd")
 const Roster = preload("res://scripts/roster.gd")
 const Engineering = preload("res://scripts/engineering.gd")
 const Sickbay = preload("res://scripts/sickbay.gd")
+const Order = preload("res://scripts/order.gd")
 
 const AT := Vector2(944, 56)
 const W := 320.0
@@ -208,6 +209,8 @@ func fill_build(t: String) -> void:
 	elif float(d["price"]) > 0.0:
 		row("Guests pay", "%s a visit" % money(d["price"]))
 	row("Running cost", "%s a day" % money(d["upkeep"]))
+	if Order.serves(t) and g.rowdy_on:
+		items.append({"k": "text", "v": Order.tip()})
 
 
 func fill_room(r) -> void:
@@ -289,6 +292,10 @@ func fill_room(r) -> void:
 		row("The lurgy", "Nobody aboard has it" if ill == 0 else ("One passenger has it" if ill == 1 else "%d passengers have it" % ill), LOSS if ill > 0 else CREAM)
 		if g.v_treated > 0:
 			row("Cured", "%d this cruise, at %s each" % [g.v_treated, money(Sickbay.FEE)], MINT)
+	if Order.serves(r.type) and g.rowdy_on and not in_port:
+		var loud: int = g.rowdy_aboard()
+		if loud > 0 or g.v_rowdy > 0:
+			row("Rowdy", "%s now, %d so far this cruise" % ["Nobody" if loud == 0 else str(loud), g.v_rowdy], LOSS if loud > 0 else CREAM)
 	row("Running cost", "%s a day" % money(d["upkeep"]))
 	if g.can_call_out(r):
 		act = "callout"
@@ -326,8 +333,17 @@ func fill_pax(p) -> void:
 		doing = "Heading ashore"
 	if p.ill and p.need == "sickbed" and p.room != null and not p.room.dead:
 		doing = "In bed with the lurgy" if p.state == g.ST_INSIDE else "Off to bed with the lurgy"
+	if p.rowdy:
+		doing = "Singing in the corridor"
+		if g.in_hand(p):
+			doing = "Being walked to bed"
+		elif g.asleep_it_off(p):
+			doing = "Sleeping it off"
 	sub = doing
 	row("One of the", str(ty.get("short", "Regulars")))
+	var drink: String = drink_word(p)
+	if drink != "":
+		row("Drink", drink, LOSS if p.rowdy else CREAM)
 	if p.ill:
 		var cure: String = Sickbay.WHERE[g.sick_state()]
 		row("Health", "Has the lurgy. %s" % cure, LOSS)
@@ -343,11 +359,32 @@ func fill_pax(p) -> void:
 		items.append({"k": "text", "v": "Last grumble: \"%s\"" % p.thought})
 
 
+func drink_word(p) -> String:
+	# What the Bar has done to them, or "" if nothing worth a line.
+	if not g.rowdy_on:
+		return ""
+	if p.rowdy:
+		if g.asleep_it_off(p):
+			return Order.STATE["bed"]
+		if g.in_hand(p):
+			return Order.STATE["held"] % p.escort.name
+		if p.escort != null:
+			return Order.STATE["wanted"] % p.escort.name
+		return Order.STATE["rowdy"]
+	if g.hungover(p):
+		return Order.STATE["headache"]
+	return Order.STATE["merry"] if p.tipsy >= Order.MERRY else ""
+
+
 func crew_doing(c) -> String:
 	if c.goal == "skulk":
 		return "Slumped against a wall. No Crew Mess."
 	if c.goal == "rest":
 		return "On a break" if c.state == g.ST_INSIDE else "Off to the Crew Mess"
+	if c.goal == "collar":
+		return "Off to have a word with a rowdy passenger"
+	if c.goal == "escort":
+		return "Seeing a rowdy passenger to bed"
 	if c.room != null and not c.room.dead:
 		var rn: String = g.DEFS[c.room.type]["name"]
 		if c.goal == "work":
@@ -357,16 +394,18 @@ func crew_doing(c) -> String:
 		if c.goal == "mend":
 			var task: String = "mend" if Engineering.broken(c.room) else "service"
 			return "%s the %s" % ["Mending" if task == "mend" else "Servicing", rn] if c.state == g.ST_INSIDE else "Off to %s the %s" % [task, rn]
+	if c.role == "officer":
+		return "On patrol. All quiet."
 	return "Waiting for something to do"
 
 
 func fill_crew(c) -> void:
-	title = c.name if c.name != "" else c.role.capitalize()
+	title = c.name if c.name != "" else Roster.job_name(c.role)
 	sub = crew_doing(c)
 	if c.goal == "skulk":
 		sub_col = LOSS
 	row("Energy", "%d%%" % (int(c.energy / 5.0) * 5), CREAM, float(int(c.energy / 5.0) * 5))
-	row("Job", c.role.capitalize())
+	row("Job", Roster.job_name(c.role))
 	row("Wage", "%s a day" % money(c.wage))
 	var stripes: int = Roster.stripes_for(c.trips)
 	row("Service", "%s, %s" % ["1 cruise" if c.trips == 1 else "%d cruises" % c.trips, "1 stripe" if stripes == 1 else "%d stripes" % stripes])
@@ -427,6 +466,9 @@ func fill_forecast() -> void:
 	var worn: String = Engineering.hint(g.rooms, g.count_crew("engineer"))
 	if worn != "" and roundi(float(fc["yard"])) == 0:
 		items.append({"k": "text", "v": worn})
+	var loud_last: String = Order.hint(g.last_rowdy, g.count_crew("officer")) if g.rowdy_on else ""
+	if loud_last != "":
+		items.append({"k": "text", "v": loud_last})
 	var w: Dictionary = PaxTypes.mix_weights(g.mix_ctx())
 	var ids: Array = w.keys()
 	ids.sort_custom(func(a, b): return float(w[a]) > float(w[b]))

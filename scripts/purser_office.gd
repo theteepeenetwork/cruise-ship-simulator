@@ -11,7 +11,8 @@ extends Control
 const ShelfButton = preload("res://scripts/shelf_button.gd")
 const Roster = preload("res://scripts/roster.gd")
 const Engineering = preload("res://scripts/engineering.gd")
-const JOBS := ["steward", "cleaner", "engineer"]
+const Order = preload("res://scripts/order.gd")
+const JOBS := ["steward", "cleaner", "engineer", "officer"]      # officer: the Master-at-Arms
 
 const TOP := 40.0
 const PANEL := Color("122134")
@@ -30,8 +31,8 @@ const LIST := Rect2(209, 225, 862, 434)
 var g
 var tab := "hire"            # hire or crew
 var job := "steward"
-var at := {"steward": 0, "cleaner": 0, "engineer": 0}      # which applicant is on the card, per job
-var filt := "all"            # all, steward, cleaner, engineer, break, rise
+var at := {"steward": 0, "cleaner": 0, "engineer": 0, "officer": 0}      # which applicant is on the card, per job
+var filt := "all"            # all, steward, cleaner, engineer, officer, break, rise
 var scroll := 0.0
 var asking = null            # the crew member we are asking about dismissing
 var b := {}
@@ -86,15 +87,16 @@ func setup(game) -> void:
 	make("tab_hire", "plain", "Hire crew", R(756, 69, 110, 40), self)
 	make("tab_crew", "plain", "Current crew", R(874, 69, 152, 40), self)
 	make("close", "close", "", R(1043, 69, 40, 40), self)
-	make("job_steward", "plain", "Steward", R(213, 134, 180, 42), self)
-	make("job_cleaner", "plain", "Cleaner", R(400, 134, 180, 42), self)
-	make("job_engineer", "plain", "Engineer", R(587, 134, 182, 42), self)
+	make("job_steward", "plain", "Steward", R(213, 134, 124, 42), self)
+	make("job_cleaner", "plain", "Cleaner", R(342, 134, 124, 42), self)
+	make("job_engineer", "plain", "Engineer", R(471, 134, 124, 42), self)
+	make("job_officer", "plain", "Master-at-Arms", R(600, 134, 169, 42), self)
 	make("prev", "plain", "Previous", R(215, 608, 150, 46), self)
 	make("next", "plain", "Next", R(617, 608, 150, 46), self)
 	make("hire", "hire", "Hire", R(802, 434, 266, 64), self)
 	make("see", "plain", "See current crew", R(802, 434, 266, 46), self)
 	var fx := 207.0
-	for f in [["all", 100.0], ["steward", 104.0], ["cleaner", 100.0], ["engineer", 108.0], ["break", 118.0], ["rise", 108.0]]:
+	for f in [["all", 100.0], ["steward", 104.0], ["cleaner", 100.0], ["engineer", 108.0], ["officer", 150.0], ["break", 118.0], ["rise", 108.0]]:
 		make("f_" + str(f[0]), "plain", "", R(fx, 134, f[1], 40), self)
 		b["f_" + str(f[0])].chosen.connect(func():
 			filt = f[0]
@@ -107,6 +109,7 @@ func setup(game) -> void:
 	b["job_steward"].chosen.connect(func(): job = "steward")
 	b["job_cleaner"].chosen.connect(func(): job = "cleaner")
 	b["job_engineer"].chosen.connect(func(): job = "engineer")
+	b["job_officer"].chosen.connect(func(): job = "officer")
 	b["prev"].chosen.connect(step.bind(-1))
 	b["next"].chosen.connect(step.bind(1))
 	b["hire"].chosen.connect(hire)
@@ -178,7 +181,7 @@ func on_break(c) -> bool:
 
 func shown() -> Array:
 	match filt:
-		"steward", "cleaner", "engineer":
+		"steward", "cleaner", "engineer", "officer":
 			return g.crew.filter(func(c): return c.role == filt)
 		"break":
 			return g.crew.filter(on_break)
@@ -208,7 +211,7 @@ func refresh() -> void:
 		var jb = b["job_" + role]
 		jb.visible = hiring
 		jb.active = job == role
-		jb.title = "%s  ·  %d waiting" % [role.capitalize(), waiting(role).size()]
+		jb.title = "%s  ·  %d" % [Roster.job_name(role), waiting(role).size()]      # how many are waiting on the quay
 	for id in ["prev", "next", "hire"]:
 		b[id].visible = hiring and not w.is_empty()
 	b["see"].visible = hiring and w.is_empty()
@@ -216,7 +219,7 @@ func refresh() -> void:
 	var resting: int = g.crew.filter(on_break).size()
 	var slump: bool = g.count_rooms("mess") == 0
 	var names := {"all": "Everyone: %d" % g.crew.size(), "steward": "Stewards: %d" % g.count_crew("steward"),
-		"cleaner": "Cleaners: %d" % g.count_crew("cleaner"), "engineer": "Engineers: %d" % g.count_crew("engineer"), "break": ("Slumped: %d" if slump else "On a break: %d") % resting,
+		"cleaner": "Cleaners: %d" % g.count_crew("cleaner"), "engineer": "Engineers: %d" % g.count_crew("engineer"), "officer": "Masters-at-Arms: %d" % g.count_crew("officer"), "break": ("Slumped: %d" if slump else "On a break: %d") % resting,
 		"rise": "Pay rises: %d" % g.rises_asked()}
 	for f in names:
 		b["f_" + f].visible = not hiring
@@ -369,6 +372,20 @@ func draw_hire() -> void:
 		elif havee > 0 and g.total_beds() > havee * Engineering.BEDS_EACH * 1.2:
 			smalle = "%d beds is a stretch for %s. One keeps up with about %d." % [g.total_beds(), "one engineer" if havee == 1 else "%d engineers" % havee, Engineering.BEDS_EACH]
 		info_box("%d %s with use. You have %d %s." % [wearing, "room wears out" if wearing == 1 else "rooms wear out", havee, "engineer" if havee == 1 else "engineers"], smalle)
+	elif job == "officer":
+		var bars: int = Order.count_bars(g.rooms)
+		var haveo: int = g.count_crew("officer")
+		var loud: int = g.rowdy_aboard()
+		var smallo: String = "One copes with about %d beds and a Bar. Without one, the rowdy sing until the headache." % Order.BEDS_EACH
+		if bars == 0:
+			smallo = "Nowhere aboard serves drink, so there is nobody to keep in order."
+		elif loud > 0:
+			smallo = "%s rowdy right now%s" % ["One passenger is" if loud == 1 else "%d passengers are" % loud, "." if haveo > 0 else ", and nobody to see them to bed."]
+		elif Order.hint(g.last_rowdy, haveo) != "":
+			smallo = Order.hint(g.last_rowdy, haveo)
+		elif haveo > 0 and (g.total_beds() > haveo * Order.BEDS_EACH * 1.5 or bars > haveo * 2):
+			smallo = "%d beds and %d %s is a stretch for %s." % [g.total_beds(), bars, "room serving drink" if bars == 1 else "rooms serving drink", "one" if haveo == 1 else "%d of them" % haveo]
+		info_box("%d %s drink. You have %d %s." % [bars, "room serves" if bars == 1 else "rooms serve", haveo, Roster.job_name("officer") if haveo == 1 else Roster.job_plural("officer")], smallo)
 	else:
 		var havec: int = g.count_crew("cleaner")
 		info_box("%d %s to keep clean. You have %d %s." % [dirty, "room" if dirty == 1 else "rooms", havec, "cleaner" if havec == 1 else "cleaners"],
@@ -379,7 +396,7 @@ func draw_hire() -> void:
 		ShelfButton.dashed(self, R(216, 194, 550, 388), CREAM, 2.0, 4.0)
 		if hat != null:
 			draw_texture_rect(hat, R(455, 290, 72, 72), false, CREAM)
-		draw_string(type, P(215, 410), "No %ss left on the quay." % job, HORIZONTAL_ALIGNMENT_CENTER, 552, 24, CREAM)
+		draw_string(type, P(215, 410), "No %s left on the quay." % (Roster.job_plural(job) if job == "officer" else job + "s"), HORIZONTAL_ALIGNMENT_CENTER, 552, 24, CREAM)
 		draw_multiline_string(font, P(291, 452), "You have hired every last one of them. A few more turn up each time the ship comes home.", HORIZONTAL_ALIGNMENT_CENTER, 400, 15, -1, CREAM)
 		wage_box("Daily wage bill", "%s a day" % cash(wages))
 		return
@@ -416,7 +433,7 @@ func draw_hire() -> void:
 		qy += lh
 
 	field("Name", str(a["name"]), 239, 467, 268)
-	field("Job", str(a["job"]).capitalize(), 531, 467, 212)
+	field("Job", Roster.job_name(str(a["job"])), 531, 467, 212)
 	field("Wage", "%s a day" % cash(g.WAGE[job]), 239, 523, 268)
 	field("Walking pace", "", 531, 523, 212)
 	var pace: int = int(a["pace"])
@@ -438,10 +455,10 @@ func draw_crew_frame() -> void:
 	var bill := "%s a day" % cash(g.wage_bill())
 	var bw: float = font.get_string_size("Wage bill ", HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
 	var fw: float = bold.get_string_size(bill, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
-	var px: float = 1073.0 - (bw + fw + 28.0)
-	draw_style_box(ShelfButton.box(PANEL, PANEL, 0, 6), R(px, 137, bw + fw + 28.0, 34))
-	draw_string(font, P(px + 14.0, 159), "Wage bill ", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, CREAM)
-	draw_string(bold, P(px + 14.0 + bw, 159), bill, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, MINT)
+	# In the header, left of the tabs: seven filters need the whole row below.
+	var px: float = 742.0 - (bw + fw)
+	draw_string(font, P(px, 94), "Wage bill ", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, CREAM)
+	draw_string(bold, P(px + bw, 94), bill, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, MINT)
 	draw_rect(R(207, 185, 866, 476), CREAM)
 	draw_rect(R(209, 187, 862, 38), FILL)
 	for h in [["Name", 221.0], ["Job", 490.0], ["Energy", 590.0], ["Doing now", 746.0], ["Let go", 955.0]]:
@@ -486,7 +503,7 @@ func draw_list() -> void:
 			if c.trait_id != "":
 				served += "  ·  " + Roster.trait_name(c.trait_id)
 			list.draw_string(font, Vector2(sx, y + 38.0), served, HORIZONTAL_ALIGNMENT_LEFT, 276.0 - sx, 12, Color(INK, 0.85))
-		list.draw_string(font, Vector2(281, y + 20.0), c.role.capitalize(), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, INK)
+		list.draw_string(font, Vector2(281, y + 20.0), Roster.job_name(c.role), HORIZONTAL_ALIGNMENT_LEFT, -1, 14 if c.role != "officer" else 12, INK)
 		list.draw_string(font, Vector2(281, y + 38.0), "%s a day" % cash(c.wage), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(INK, 0.85))
 		var br := Rect2(381, y + 16.0, 88, 14)
 		list.draw_rect(br, Color.WHITE)
@@ -560,9 +577,11 @@ func draw_modal() -> void:
 	var left: int = g.count_crew(asking.role) - 1
 	var need := 0
 	for r in g.rooms:
-		if (g.STAFFED if asking.role == "steward" else (Engineering.WEAR if asking.role == "engineer" else g.DIRT)).has(r.type):
+		if (g.STAFFED if asking.role == "steward" else (Engineering.WEAR if asking.role == "engineer" else (Order.DRINK if asking.role == "officer" else g.DIRT))).has(r.type):
 			need += 1
 	var word: String = asking.role if left == 1 else asking.role + "s"
+	if asking.role == "officer":
+		word = Roster.job_name("officer") if left == 1 else Roster.job_plural("officer")
 	modal.draw_multiline_string(font, P(549, 376), "You will have %d %s for %d %s." % [left, word, need, "room" if need == 1 else "rooms"], HORIZONTAL_ALIGNMENT_LEFT, 290, 14, -1, CREAM)
 	var wages: float = g.wage_bill()
 	var lw: float = font.get_string_size("Daily wage bill: ", HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
