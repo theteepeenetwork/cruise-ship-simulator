@@ -238,6 +238,11 @@ func _refresh_row(cat: String) -> void:
 	name_lbl.modulate = faded
 	var none_lbl: Label = r["none"]
 	none_lbl.text = "" if have else "(none aboard)"
+	none_lbl.add_theme_color_override("font_color", C_FAINT)
+	if cat == "fare" and float(d.get("suite_mult", 0.0)) > 0.0 and base > 0.0:
+		# Suites are sold at a fixed multiple of the fare, so they get a line of their own under it.
+		none_lbl.text = "Suite fare: %s" % money_text(base * prices.mult(cat) * float(d["suite_mult"]))
+		none_lbl.add_theme_color_override("font_color", C_GOLD)
 
 	var btns: Array = r["btns"]
 	for n in btns.size():

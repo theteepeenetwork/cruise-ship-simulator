@@ -25,8 +25,8 @@ const CORK := Color("b5824d")
 const INK := Color("2b2118")
 const SKY := Color("4a9db5")
 const BOX := Rect2(180, 56, 920, 632)
-const ROW := 47.0
-const LIST := Rect2(209, 225, 862, 434)
+const ROW := 48.0             # nine whole rows fit the list: nobody is left half showing below the fold
+const LIST := Rect2(209, 225, 862, 432)
 
 var g
 var tab := "hire"            # hire or crew
@@ -35,6 +35,8 @@ var at := {"steward": 0, "cleaner": 0, "engineer": 0, "officer": 0}      # which
 var filt := "all"            # all, steward, cleaner, engineer, officer, break, rise
 var scroll := 0.0
 var asking = null            # the crew member we are asking about dismissing
+var fresh = null             # whoever was hired last: the crew list opens with them in view
+var fresh_seen := false     # the list has been opened on them
 var b := {}
 var list: Control
 var modal: Control
@@ -145,6 +147,8 @@ func toggle() -> void:
 	visible = not visible
 	if visible:
 		asking = null
+		if fresh_seen:
+			fresh = null      # they have been seen: next time the list opens at the top as usual
 		scroll = 0.0
 		t_next = 0.0
 		refresh()
@@ -171,6 +175,8 @@ func hire() -> void:
 	if w.is_empty():
 		return
 	g.hire_applicant(w[clampi(int(at[job]), 0, w.size() - 1)])
+	fresh = g.crew[-1]
+	fresh_seen = false
 	# The next applicant takes the same place in the queue.
 	at[job] = 0 if w.size() <= 1 else mini(int(at[job]), w.size() - 2)
 
@@ -226,7 +232,17 @@ func refresh() -> void:
 		b["f_" + f].title = names[f]
 		b["f_" + f].active = filt == f
 	list.visible = not hiring
+	if fresh != null and not g.crew.has(fresh):
+		fresh = null
+	if not hiring and fresh != null and not fresh_seen and not shown().has(fresh):
+		filt = "all"      # a filter that hides the new hand would hide the point
+		for f in names:
+			b["f_" + f].active = filt == f
 	rows = shown()
+	if not hiring and fresh != null and not fresh_seen:
+		# New hires join the end of the list, which is below the fold on any ship worth the name.
+		fresh_seen = true
+		scroll = maxf(0.0, (rows.find(fresh) + 1) * ROW - LIST.size.y)
 	scroll = clampf(scroll, 0.0, max_scroll())
 	modal.visible = asking != null
 	queue_redraw()
@@ -465,11 +481,11 @@ func draw_crew_frame() -> void:
 	var px: float = 742.0 - (bw + fw)
 	draw_string(font, P(px, 94), "Wage bill ", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, CREAM)
 	draw_string(bold, P(px + bw, 94), bill, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, MINT)
-	draw_rect(R(207, 185, 866, 476), CREAM)
+	draw_rect(R(207, 185, 866, 474), CREAM)
 	draw_rect(R(209, 187, 862, 38), FILL)
 	for h in [["Name", 221.0], ["Job", 490.0], ["Energy", 590.0], ["Doing now", 746.0], ["Let go", 955.0]]:
 		draw_string(bold, P(h[1], 211), h[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, CREAM)
-	draw_rect(R(207, 185, 866, 476), INK, false, 2.0)
+	draw_rect(R(207, 185, 866, 474), INK, false, 2.0)
 
 
 func pay_rect(i: int) -> Rect2:
@@ -489,6 +505,15 @@ func fitted(text: String, width: float, fs: int) -> String:
 	return out.rstrip(".,:") + "..."
 
 
+func wait_rect(i: int) -> Rect2:
+	return Rect2(582, i * ROW - scroll + 6.0, 76, 34)
+
+
+func wait_words(c) -> String:
+	# What "Not now" buys: the same patience they have when nobody answers at all.
+	return "Leaves after this cruise." if Roster.PATIENCE - c.waited <= 1 else "Will ask once more."
+
+
 func dismiss_rect(i: int) -> Rect2:
 	return Rect2(746, i * ROW - scroll + 6.0, 76, 34)
 
@@ -503,12 +528,20 @@ func draw_list() -> void:
 		if y < -ROW or y > LIST.size.y:
 			continue
 		var c = rows[i]
+		if c == fresh:
+			list.draw_rect(Rect2(0, y, LIST.size.x, ROW - 1.0), Color(MINT, 0.28))      # the new hand, so the eye finds them
 		face(list, Rect2(12, y + 4.0, 38, 38), c)
 		list.draw_string(bold, Vector2(60, y + 20.0), c.name, HORIZONTAL_ALIGNMENT_LEFT, 212, 15, INK)
 		var asks: bool = c.ask > 0.0
 		if asks:
 			var left: int = Roster.PATIENCE - c.waited
-			list.draw_string(bold, Vector2(60, y + 38.0), "Wants %s. Leaves %s." % [cash(c.wage + c.ask), "after this cruise" if left <= 1 else "in %d cruises" % left], HORIZONTAL_ALIGNMENT_LEFT, 216, 12, Color("a8361f"))
+			var wants: String = "Wants %s. Leaves %s." % [cash(c.wage + c.ask), "after this cruise" if left <= 1 else "in %d cruises" % left]
+			if c.put_off:
+				wants = "Told \"not now\". %s" % wait_words(c)
+			var wfs := 12
+			while wfs > 10 and bold.get_string_size(wants, HORIZONTAL_ALIGNMENT_LEFT, -1, wfs).x > 216.0:
+				wfs -= 1
+			list.draw_string(bold, Vector2(60, y + 38.0), wants, HORIZONTAL_ALIGNMENT_LEFT, 216, wfs, Color("a8361f"))
 		else:
 			# Sleeve stripes for service, then what the purser noted.
 			var sx := 60.0
@@ -534,7 +567,14 @@ func draw_list() -> void:
 		list.draw_rect(Rect2(br.position, Vector2(br.size.x * clampf(c.energy, 0.0, 100.0) / 100.0, br.size.y)), colr)
 		list.draw_rect(br, INK, false, 2.0)
 		list.draw_string(font, Vector2(479, y + 28.0), "%d%%" % int(c.energy), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, INK)
-		list.draw_string(font, Vector2(537, y + 28.0), fitted(g.details.crew_doing(c), 120.0 if asks else 200.0, 14), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, INK)
+		var undecided: bool = asks and not c.put_off      # two buttons to choose from, where what they are doing would be
+		if not undecided:
+			list.draw_string(font, Vector2(537, y + 28.0), fitted(g.details.crew_doing(c), 120.0 if asks else 200.0, 14), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, INK)
+		else:
+			var wr: Rect2 = wait_rect(i)
+			var wover: bool = wr.has_point(mouse) and hover_row == i
+			list.draw_style_box(ShelfButton.box(Color("38628b") if wover else FILL, Color("a9c9e6") if wover else EDGE, 2, 8), wr)
+			list.draw_string(font, Vector2(wr.position.x, wr.position.y + 22.0), "Not now", HORIZONTAL_ALIGNMENT_CENTER, wr.size.x, 14, CREAM)
 		if asks:
 			var pr: Rect2 = pay_rect(i)
 			var pover: bool = pr.has_point(mouse) and hover_row == i
@@ -567,6 +607,9 @@ func list_input(e: InputEvent) -> void:
 				var i: int = int((e.position.y + scroll) / ROW)
 				if i >= 0 and i < rows.size() and rows[i].ask > 0.0 and pay_rect(i).has_point(e.position):
 					g.pay_rise(rows[i])
+					t_next = 0.0
+				elif i >= 0 and i < rows.size() and rows[i].ask > 0.0 and not rows[i].put_off and wait_rect(i).has_point(e.position):
+					g.put_off_rise(rows[i])
 					t_next = 0.0
 				elif i >= 0 and i < rows.size() and dismiss_rect(i).has_point(e.position):
 					asking = rows[i]

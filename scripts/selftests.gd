@@ -15,6 +15,7 @@ const Ports = preload("res://scripts/ports.gd")
 const Roster = preload("res://scripts/roster.gd")
 const SaveGame = preload("res://scripts/savegame.gd")
 const Sickbay = preload("res://scripts/sickbay.gd")
+const Suites = preload("res://scripts/suites.gd")
 const Tannoy = preload("res://scripts/tannoy.gd")
 
 var g
@@ -110,7 +111,15 @@ func save_self_test() -> void:
 	var asked_ok: bool = paid.ask == 6.0 and waiting.ask == 6.0 and g.rises_asked() == g.crew.size()
 	g.pay_rise(paid)
 	asked_ok = asked_ok and paid.wage == 66.0 and paid.ask == 0.0 and paid.drain < sulking and is_equal_approx(g.wage_bill(), (g.crew.size() - 2) * 60.0 + 126.0 - 15.0 * g.count_crew("cleaner"))
+	# "Not now" is the same as saying nothing: the wait is no shorter and no longer, and the office can say which it was.
+	var other = g.crew[0]      # asked too, and is simply ignored
+	g.put_off_rise(waiting)
+	g.put_off_rise(paid)      # nothing to put off: they have been paid
+	var put_ok: bool = waiting.put_off and not paid.put_off and waiting.ask == 6.0 and waiting.waited == 0 and waiting.wage == 60.0 and g.office.wait_words(waiting) == "Will ask once more."
 	g.crew_homecoming()
+	put_ok = put_ok and not waiting.put_off and waiting.waited == 1 and other.waited == 1 and waiting.ask == 6.0 and g.crew.has(waiting) and g.crew.has(other)
+	g.put_off_rise(waiting)
+	put_ok = put_ok and waiting.put_off and g.office.wait_words(waiting) == "Leaves after this cruise."
 	var names: Array = g.crew.map(func(c): return "%s/%s/%d/%s/%d/%d/%d/%d" % [c.name, c.role, c.pace, c.trait_id, c.trips, int(c.wage), int(c.ask), c.waited])
 	var quay: int = g.applicants.size()
 	var ok: bool = SaveGame.write(96, g.save_data())
@@ -126,12 +135,13 @@ func save_self_test() -> void:
 	var names2: Array = g.crew.map(func(c): return "%s/%s/%d/%s/%d/%d/%d/%d" % [c.name, c.role, c.pace, c.trait_id, c.trips, int(c.wage), int(c.ask), c.waited])
 	var stayed: int = g.crew.size()
 	var sulker: String = g.crew[-1].name
+	put_ok = put_ok and g.crew[-1].put_off and not g.crew[-2].put_off and not g.crew[0].put_off      # the answer is in the save, and only theirs
 	var who_asks: int = g.rises_asked()
 	g.crew_homecoming()
 	g.autotest = was_auto
 	g.stagger_rises = true
 	var left_ok: bool = who_asks == stayed - 1 and g.crew.size() == 1 and not g.crew.any(func(c): return c.name == sulker) and g.crew[-1].wage == 66.0
-	print("PAY RISE TEST: ", "PASS" if asked_ok and left_ok else "FAIL", "  asked ", asked_ok, ", left ", left_ok, ", wage bill ", int(g.wage_bill()))
+	print("PAY RISE TEST: ", "PASS" if asked_ok and put_ok and left_ok else "FAIL", "  asked ", asked_ok, ", put off ", put_ok, ", left ", left_ok, ", wage bill ", int(g.wage_bill()))
 	var crew_ok: bool = names == names2 and names2.any(func(n): return n.begins_with("%s/steward/%d/" % [hired, Roster.pace_of(hired)])) and g.applicants.size() == quay and quay == 38 + Roster.ENGINEERS.size() + Roster.OFFICERS.size() and g.crew[-1].face != ""
 	print("CREW SAVE TEST: ", "PASS" if crew_ok else "FAIL", "  ", names2.size(), " aboard, ", g.applicants.size(), " on the quay, last hired ", g.crew[-1].name)
 	print("SAVE SELF-TEST: ", "PASS" if ok and before == after else "FAIL", "  ", before, " -> ", after)
@@ -139,6 +149,7 @@ func save_self_test() -> void:
 	callout_self_test()
 	sick_self_test()
 	order_self_test()
+	suite_self_test()
 
 
 func callout_self_test() -> void:
@@ -1361,3 +1372,330 @@ func order_edges() -> Dictionary:
 	g.v_sick_refunds = keep_gone[5]
 	g.v_ill = keep_gone[6]
 	return out
+
+
+func swell_pax(suite, at: Vector2i = g.GANGWAY + Vector2i(1, 0)):
+	# A checked-in Suite guest with nothing on their mind, whose Suite is the one given.
+	var p = test_pax(at)
+	p.type = Suites.GUEST
+	p.T = PaxTypes.get_type(p.type)
+	p.cabin = suite
+	return p
+
+
+func gangway(moods: Array, swells: int, suite) -> float:
+	# A whole ship's company walks off with the moods given, the first `swells` of them Suite guests,
+	# and the real end of the cruise is worked out. Returns the reputation the ship comes home with.
+	g.pax.clear()
+	g.phase = g.PH_DISEMBARK
+	g.voyage = 5
+	g.reputation = 60.0
+	g.v_happy_sum = 0.0
+	g.v_left = 0
+	g.v_rep = 0.0
+	g.v_n = moods.size()
+	g.v_suite_n = swells
+	g.v_suite_left = 0
+	g.v_suite_happy = 0
+	g.v_suite_cross = 0
+	g.v_suite_mood = 0.0
+	for i in moods.size():
+		var p = swell_pax(suite) if i < swells else test_pax()
+		p.happy = float(moods[i])
+		g.leave_ship(p)
+	g.finish_voyage()
+	g.report_panel.visible = false
+	g.game_over = false
+	return g.reputation
+
+
+func suite_self_test() -> void:
+	# Suites from end to end: nothing at all on a ship without one; sold by reputation, and more steeply
+	# than cabins; the premium fare charged, counted and refunded; guests who board first and live only
+	# in their own Suite; double the spending aboard and ashore; less patience with dirt, queues and
+	# singing; what they do to the ship's name both ways; a Suite that cannot go while it is sold, and
+	# guests who cope when it does; lifeboat seats; the forecast; and the save file.
+	var was_phase: int = g.phase
+	var was_auto: bool = g.autotest
+	var was_rep: float = g.reputation
+	var was_demand: float = g.demand
+	var was_sick: bool = g.sick_on
+	var was_rowdy: bool = g.rowdy_on
+	var was_wear: bool = g.wear_on
+	var was_voyage: int = g.voyage
+	var was_boats: int = g.refit.level("lifeboats")
+	g.autotest = false
+	g.sick_on = false
+	g.wear_on = false
+	g.rowdy_on = true
+	g.phase = g.PH_PORT
+	g.pax.clear()
+	g.complaints.clear()
+	for r in g.rooms:
+		r.dirt = 0.0
+		r.wear = 0.0
+		r.queue.clear()
+		r.inside.clear()
+		r.residents.clear()
+	for c in g.crew:
+		g.crew_release(c)
+	if g.count_crew("steward") == 0:
+		g.hire("steward")
+	g.rebuild_occ()
+	g.career = load("res://scripts/career.gd").new()      # the cruises below are not for the record
+	g.reputation = 60.0
+	g.demand = 0.8
+	var days: int = Ports.plan_days(g.stops).size()
+
+	# ---- no Suite aboard: nothing is sold, nothing is forecast, and the dice are not touched
+	seed(4242)
+	var want_next: float = randf()
+	seed(4242)
+	var b0: int = g.bookings()
+	var fc0: Dictionary = g.forecast()
+	var none_ok: bool = randf() == want_next and g.count_rooms("suite") == 0 and g.suite_beds() == 0 and g.suite_bookings() == 0 and g.total_beds() == g.cabin_beds() \
+		and b0 == maxi(1, mini(int(round(g.total_beds() * g.fill())), g.pax_limit())) and int(fc0["suite_pax"]) == 0 and float(fc0["income"]) == b0 * g.quote_ticket() + b0 * days * 28.0
+	g.reputation = 100.0
+	none_ok = none_ok and g.suite_bookings() == 0 and g.bookings() == b0 and Suites.report_line(0, 0, 0, 0.0) == ""
+	var plain = test_pax()
+	plain.happy = 95.0
+	g.leave_ship(plain)      # an ordinary passenger, however pleased, is nobody's Suite guest
+	none_ok = none_ok and g.v_suite_left == 0 and g.v_suite_happy == 0 and not Suites.is_guest(PaxTypes.default_type()) and not PaxTypes.ids().has(Suites.GUEST)
+
+	# ---- bookings: by reputation, and steeper than the cabins
+	var s1 = g.place_room("suite", Vector2i(17, 0), 0, true)
+	var s2 = g.place_room("suite", Vector2i(20, 0), 0, true)
+	var book_ok: bool = s1 != null and s2 != null
+	if not book_ok:
+		print("SUITE TEST: FAIL  the test ship has no room for two Suites at (17, 0) and (20, 0)")
+		return
+	book_ok = g.suite_beds() == 2 * Suites.BEDS and g.total_beds() == g.cabin_beds() + 4 and int(g.DEFS["suite"]["cap"]) == Suites.BEDS and g.DEFS["suite"]["size"] == g.DEFS["cabins"]["size"]
+	var sold := {}
+	for rep in [10, 20, 40, 50, 60, 70, 75, 80, 100]:
+		g.reputation = float(rep)
+		sold[rep] = g.suite_bookings()
+	book_ok = book_ok and sold[10] == 0 and sold[20] == 0 and sold[40] == 0 and sold[50] == 1 and sold[60] == 3 and sold[70] == 4 and sold[75] == 4 and sold[80] == 4 and sold[100] == 4
+	# One star sells no Suite while the cabins are still two fifths full; from there the Suites climb more than twice as fast.
+	book_ok = book_ok and Suites.fill(20.0) == 0.0 and clampf(0.2 + 20.0 / 100.0, 0.2, 1.0) > 0.3 and (Suites.fill(Suites.SELLS_OUT) - Suites.fill(Suites.SELLS_FROM)) > 2.0 * (Suites.SELLS_OUT - Suites.SELLS_FROM) / 100.0
+	g.reputation = 80.0
+	g.demand = 1.0
+	var n: int = g.bookings()
+	book_ok = book_ok and n == mini(int(round(g.cabin_beds() * g.fill())) + 4, g.pax_limit())
+
+	# ---- lifeboats: seats cap everybody, and Suite guests are seated first
+	g.refit.set_level("lifeboats", 0)
+	g.apply_refit()
+	var seats: int = g.pax_limit()
+	var boats_ok: bool = g.total_beds() > seats and g.bookings() == seats and g.suite_bookings() == 4 and g.boats_short() == g.total_beds() - seats
+	g.refit.set_level("lifeboats", g.refit.max_level("lifeboats"))
+	g.apply_refit()
+	boats_ok = boats_ok and g.bookings() == n and g.pax_limit() >= n
+
+	# ---- the forecast counts their fares and their spending
+	var quote: float = g.quote_ticket()
+	var fc: Dictionary = g.forecast()
+	var extra: float = 4 * quote * (Suites.fare_mult() - 1.0) + 4 * days * 28.0 * (Suites.spend_mult() - 1.0)
+	var fc_ok: bool = int(fc["suite_pax"]) == 4 and int(fc["pax"]) == n and is_equal_approx(float(fc["income"]), n * quote + n * days * 28.0 + extra) and extra > 4 * quote \
+		and is_equal_approx(Suites.extra_income(4, quote, days, 28.0), extra) and float(fc["refunds"]) > float(g.fury_guess(n)["share"]) * n * quote * 0.5
+
+	# ---- sailing: the premium fare is charged and counted, they board first, and each has a bed in a Suite
+	for flag in ["crew_warned", "stairs_warned", "loss_warned", "prov_warned", "wear_warned"]:
+		g.set(flag, true)      # every warning has been heard
+	var purse: float = g.money
+	g.start_voyage()
+	var fare_ok: bool = g.phase == g.PH_BOARDING and g.v_n == n and g.v_suite_n == 4 and g.mix_all.count(Suites.GUEST) == 4 and g.mix_all.size() == n and not g.pax_mix.has(Suites.GUEST) and g.pax_mix.size() == n - 4
+	var plain_fares := 0.0
+	for tid in g.pax_mix:
+		plain_fares += g.ticket_price * float(PaxTypes.get_type(tid)["fare"])
+	fare_ok = fare_ok and Suites.fare_mult() >= 2.0 and is_equal_approx(g.ticket_price, quote) and is_equal_approx(g.v_suite_fares, 4 * Suites.fare_mult() * g.ticket_price) \
+		and is_equal_approx(g.v_tickets, plain_fares + g.v_suite_fares) and is_equal_approx(g.money, purse + g.v_tickets)
+	for i in n:
+		g.spawn_passenger()
+	var swells: Array = g.pax.filter(func(p): return Suites.is_guest(p.type))
+	var own_ok: bool = swells.size() == 4 and g.pax.size() == n and Suites.is_guest(g.pax[0].type) and Suites.is_guest(g.pax[3].type) and not Suites.is_guest(g.pax[4].type) \
+		and swells.all(func(p): return p.cabin != null and p.cabin.type == "suite" and p.cabin.residents.has(p)) and s1.residents.size() == 2 and s2.residents.size() == 2 \
+		and g.pax.all(func(p): return Suites.is_guest(p.type) or (p.cabin != null and p.cabin.type == "cabins"))
+	var back0: float = g.v_refunds
+	swells[0].happy = 10.0
+	g.leave_ship(swells[0])      # furious: an ordinary passenger gets half back; a Suite guest, the lot
+	fare_ok = fare_ok and is_equal_approx(g.v_refunds - back0, Suites.fare(g.ticket_price) * Suites.REFUND) and Suites.REFUND > 0.5 and g.v_suite_cross == 1
+	g.to_spawn = 0
+	g.pax.clear()
+	g.phase = g.PH_SEA
+
+	# ---- spending: double at the till, and the private car ashore
+	var pool = first_room("pool")
+	var reg = test_pax()
+	var sw = swell_pax(s1)
+	var spend0: float = g.v_spend
+	g.v_suite_spend = 0.0
+	test_visit(reg, pool, "fun")
+	var paid_r: float = g.v_spend - spend0
+	test_visit(sw, pool, "fun")
+	var paid_s: float = g.v_spend - spend0 - paid_r
+	var spend_ok: bool = paid_r > 0.0 and Suites.spend_mult() >= 2.0 and is_equal_approx(paid_s, paid_r * Suites.spend_mult()) and is_equal_approx(g.v_suite_spend, paid_s) and is_equal_approx(pool.income, paid_r + paid_s)
+	var trip_ok := false
+	var port_i := -1
+	for i in g.schedule.size():
+		if port_i < 0 and str(g.schedule[i]["type"]) == "port":
+			port_i = i
+	if port_i >= 0:
+		g.day = port_i      # the Tour Desk is selling tomorrow's port
+		g.port_today = {}
+		var target: Dictionary = g.tour_target()
+		if not target.is_empty() and g.exc.offer(str(target["port"])).is_empty():
+			g.exc.auto_plan(g.stops)
+		for attempt in 80:
+			if target.is_empty():
+				break
+			sw.tour = {"day": int(target["day"]), "ashore": true, "want": true, "booked": {}}
+			var exc0: float = g.v_exc
+			if g.book_excursion(sw):
+				var b: Dictionary = sw.tour["booked"]
+				var listed := 0.0
+				for ex in g.exc.offer(str(target["port"])):
+					if str(ex["name"]) == str(b["name"]):
+						listed = float(ex["price"])
+				trip_ok = listed > 0.0 and is_equal_approx(float(b["price"]), listed * Suites.TRIP_MULT) and is_equal_approx(g.v_exc - exc0, float(b["price"]) - float(b["cost"]))
+				g.refund_trip(sw)      # and all of it comes back if they miss the car
+				trip_ok = trip_ok and is_equal_approx(g.v_exc, exc0)
+				break
+	spend_ok = spend_ok and trip_ok
+
+	# ---- fussier: a room an ordinary passenger shrugs at, and a queue they would have sat out
+	g.complaints.clear()
+	var grubby: float = g.FILTHY * 0.75
+	pool.dirt = grubby
+	test_visit(test_pax(), pool, "fun")
+	var shrugged: bool = g.complaints.is_empty()
+	pool.dirt = grubby
+	var sw2 = swell_pax(s1)
+	test_visit(sw2, pool, "fun")
+	var fuss_ok: bool = shrugged and int(g.complaints.get("Disgusting state of the Pool", 0)) == 1 and float(sw2.T["dirt_tolerance"]) < 0.75 and grubby > g.FILTHY * float(sw2.T["dirt_tolerance"])
+	pool.dirt = 0.0
+	var waiting: Array = [test_pax(pool.entry), test_pax(pool.entry), swell_pax(s1, pool.entry)]
+	for q in waiting:
+		q.room = pool
+		q.need = "fun"
+		q.state = g.ST_QUEUE
+		q.wait = g.PATIENCE * 0.8      # long enough for one of them
+		pool.queue.append(q)
+	var gave0: int = pool.giveups
+	g.step_queue(waiting[1], 0.05)
+	g.step_queue(waiting[2], 0.05)
+	fuss_ok = fuss_ok and pool.queue.has(waiting[1]) and not pool.queue.has(waiting[2]) and pool.giveups == gave0 + 1 and waiting[2].state == g.ST_IDLE \
+		and int(g.complaints.get("Queue for the Pool!", 0)) == 1 and float(waiting[2].T["patience"]) < 0.8
+	pool.queue.clear()
+
+	# ---- singing in the corridor: the same verse costs a Suite guest far more
+	g.pax.clear()
+	var singer = test_pax(Vector2i(12, 9))
+	singer.rowdy = true
+	var near_r = test_pax(Vector2i(13, 9))
+	var near_s = swell_pax(s1, Vector2i(11, 9))
+	for p in [singer, near_r, near_s]:
+		g.pax.append(p)
+	g.rowdy_verse(singer)
+	var lost_r: float = 70.0 - near_r.happy
+	var lost_s: float = 70.0 - near_s.happy
+	var sing_ok: bool = is_equal_approx(lost_r, Order.HIT) and is_equal_approx(lost_s, Order.HIT * Suites.ROWDY_MULT * float(near_s.T["fuss"])) and lost_s > lost_r * 2.0
+	g.pax.clear()
+	g.complaints.clear()
+
+	# ---- the ship's name: the same moods at the gangway, with and without a Suite ticket in their pockets
+	var keep_money: float = g.money
+	var crowd: Array = [60, 60, 60, 60, 60, 60, 60, 60, 60, 60]
+	var up: float = gangway([90, 90] + crowd, 2, s1) - gangway([90, 90] + crowd, 0, s1)
+	var happy_line: bool = g.last_report.contains("Suites:") == false      # the second of those had no Suite guests: no line
+	gangway([90, 90] + crowd, 2, s1)
+	happy_line = happy_line and g.last_report.contains("Suites: 2 guests, 2 went home happy. Word gets round: reputation +2.") and g.career.t_swells == 4
+	var down: float = gangway([40, 40] + crowd, 2, s1) - gangway([40, 40] + crowd, 0, s1)
+	var middling: float = gangway([60, 60] + crowd, 2, s1) - gangway([60, 60] + crowd, 0, s1)
+	var mob: Array = []
+	for i in 12:
+		mob.append(40)
+	var capped: float = gangway(mob, 12, s1) - gangway(mob, 0, s1)
+	var rep_ok: bool = is_equal_approx(up, 2.0 * Suites.REP_UP) and is_equal_approx(down, -2.0 * Suites.REP_DOWN) and is_zero_approx(middling) and is_equal_approx(capped, -Suites.REP_CAP) \
+		and Suites.REP_DOWN > Suites.REP_UP and happy_line and Suites.verdict(Suites.HAPPY_AT) == 1 and Suites.verdict(Suites.HAPPY_AT - 0.1) == 0 and Suites.verdict(Suites.CROSS_BELOW) == 0 and Suites.verdict(Suites.CROSS_BELOW - 0.1) == -1
+	# One cross Suite guest among forty costs the ship's name more than their own mood does on the ratings sheet.
+	rep_ok = rep_ok and Suites.REP_DOWN > 0.6 * (60.0 - 40.0) / 40.0 and Suites.REP_UP > 0.6 * (90.0 - 60.0) / 40.0
+	g.money = keep_money
+	g.phase = g.PH_SEA
+	g.pax.clear()
+
+	# ---- they rest in their own Suite and nowhere else
+	var h = swell_pax(s1, Vector2i(12, 9))
+	g.pax.append(h)
+	h.needs["rest"] = 10.0
+	g.seek(h, "rest")
+	var rest_ok: bool = h.state == g.ST_WALK and h.goal == "cabin" and h.room == s1 and g.pick_room(h, "rest") == null
+	var other = swell_pax(s2, Vector2i(12, 9))
+	other.needs["rest"] = 10.0
+	g.seek(other, "rest")
+	rest_ok = rest_ok and other.room == s2
+	var lodger = test_pax(Vector2i(12, 9))
+	lodger.needs["rest"] = 10.0
+	g.seek(lodger, "rest")
+	rest_ok = rest_ok and lodger.room != null and lodger.room.type == "cabins"
+	test_visit(other, s2, "rest")
+	rest_ok = rest_ok and float(other.needs["rest"]) == 100.0 and is_equal_approx(s2.dirt, float(g.DIRT["suite"]) * float(other.T["mess"]) * g.refit.value("dirt_mult"))
+
+	# ---- a sold Suite stays; and if it goes all the same, its guests cope as cabin passengers do: they complain, and carry on
+	var cash0: float = g.money
+	g.demolish(s1)
+	var bull_ok: bool = not s1.dead and g.rooms.has(s1) and g.lbl_tannoy.text.contains(Suites.SOLD) and g.money == cash0 and h.state == g.ST_WALK and h.room == s1
+	g.phase = g.PH_PORT      # the only time a Suite can go
+	g.demolish(s1)
+	g.phase = g.PH_SEA
+	bull_ok = bull_ok and s1.dead and not g.rooms.has(s1) and is_equal_approx(g.money, cash0 + float(g.DEFS["suite"]["cost"]) * 0.5) and g.suite_beds() == Suites.BEDS
+	var slummed := false
+	for i in 600:      # half a minute with nowhere to lie down
+		g.rebuild_occ()
+		g.step_pax(h, 0.05)
+		if h.room != null and not h.room.dead and g.BERTHS.has(h.room.type):
+			slummed = true      # somebody else's bed
+	bull_ok = bull_ok and not slummed and int(g.complaints.get(Suites.COMPLAINT, 0)) >= 1 and int(g.complaints.get("Can't get to my cabin!", 0)) == 0 and h.state != g.ST_GONE and h.cabin == s1 and h.happy < 70.0
+	g.pax.clear()
+	g.complaints.clear()
+
+	# ---- the save file: a Suite is a room like any other, and a save from before there were any still loads
+	g.phase = g.PH_PORT
+	for r in g.rooms:
+		r.residents.clear()
+		r.inside.clear()
+		r.queue.clear()
+	var cell: Vector2i = s2.rect.position
+	var rooms_n: int = g.rooms.size()
+	var beds: int = g.total_beds()
+	var data: Dictionary = g.save_data()
+	var save_ok: bool = SaveGame.write(96, data)
+	g.demolish(s2)
+	save_ok = save_ok and g.count_rooms("suite") == 0 and g.load_game(96)
+	var back = first_room("suite")
+	save_ok = save_ok and g.count_rooms("suite") == 1 and back != null and back.rect.position == cell and back.door == 0 and g.rooms.size() == rooms_n and g.total_beds() == beds and g.suite_beds() == Suites.BEDS and g.career.t_swells == 4
+	var old: Dictionary = data.duplicate(true)
+	old["rooms"] = (old["rooms"] as Array).filter(func(it): return str(it["type"]) != "suite")
+	(old["career"] as Dictionary).erase("t_swells")
+	for it in old["crew"]:
+		(it as Dictionary).erase("put_off")
+	var old_ok: bool = SaveGame.write(96, old) and g.load_game(96) and g.count_rooms("suite") == 0 and g.rooms.size() == rooms_n - 1 and g.total_beds() == beds - Suites.BEDS and g.suite_bookings() == 0 and g.career.t_swells == 0 \
+		and not g.crew.any(func(c): return c.put_off)
+	SaveGame.remove(96)
+
+	var words_ok: bool = Suites.report_line(4, 3, 0, 2.4) == "Suites: 4 guests, 3 went home happy. Word gets round: reputation +2." and Suites.report_line(2, 0, 0, 0.0) == "Suites: 2 guests, 0 went home happy." \
+		and Suites.report_line(1, 0, 1, -2.0) == "Suites: 1 guest, 0 went home happy, 1 went home cross. Word gets round: reputation -2." \
+		and Suites.booking_text(4, 80.0) == "Sold out" and Suites.booking_text(4, 30.0).begins_with("None sold") and Suites.booking_text(4, 60.0).begins_with("3 of 4 beds sold") and Suites.mult_text() == "2.5"
+	g.refit.set_level("lifeboats", was_boats)
+	g.apply_refit()
+	g.reputation = was_rep
+	g.demand = was_demand
+	g.sick_on = was_sick
+	g.rowdy_on = was_rowdy
+	g.wear_on = was_wear
+	g.voyage = was_voyage
+	g.phase = was_phase
+	g.autotest = was_auto
+	print("SUITE TEST: ", "PASS" if none_ok and book_ok and boats_ok and fc_ok and fare_ok and own_ok and spend_ok and fuss_ok and sing_ok and rep_ok and rest_ok and bull_ok and save_ok and old_ok and words_ok else "FAIL",
+		"  no suite ", none_ok, ", bookings ", book_ok, " (", sold[20], " at 20%, ", sold[60], " at 60%, ", sold[80], " at 80%), lifeboats ", boats_ok, " (", seats, " seats), forecast ", fc_ok, ", fare ", fare_ok, " (x", Suites.mult_text(),
+		"), boards first into own suite ", own_ok, ", double spend ", spend_ok, " ($", snappedf(paid_r, 0.01), " and $", snappedf(paid_s, 0.01), ", trip ", trip_ok, "), fussier ", fuss_ok, ", singing ", sing_ok, " (mood -", snappedf(lost_r, 0.1), " and -", snappedf(lost_s, 0.1),
+		"), reputation ", rep_ok, " (", "%+.1f" % up, " and ", "%+.1f" % down, ", capped ", "%+.1f" % capped, "), rests in own suite ", rest_ok, ", bulldozed ", bull_ok, ", saved ", save_ok, ", old save ", old_ok, ", words ", words_ok)

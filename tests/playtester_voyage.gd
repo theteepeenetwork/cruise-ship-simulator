@@ -507,8 +507,10 @@ func step_1() -> void:
 	check(g.office.b["f_engineer"].title == "Engineers: 1" and g.office.b["f_officer"].title == "Masters-at-Arms: 1", "the filters read \"%s\" and \"%s\"" % [g.office.b["f_engineer"].title, g.office.b["f_officer"].title])
 	check(g.office.rows.has(eng) and g.office.rows.has(off), "both are in the crew list")
 	var last_y: float = g.office.rows.size() * g.office.ROW
-	if last_y > g.office.LIST.size.y:
-		note("the crew list holds %d rows and shows nine and a bit: the new hires are at the bottom, below the fold, until the wheel is turned" % g.office.rows.size())
+	check(is_zero_approx(fmod(g.office.LIST.size.y, g.office.ROW)), "the crew list shows whole rows: %d of them" % int(g.office.LIST.size.y / g.office.ROW))
+	var at: int = g.office.rows.find(off)
+	var top: float = at * g.office.ROW - g.office.scroll
+	check(at >= 0 and top >= 0.0 and top + g.office.ROW <= g.office.LIST.size.y, "the list opens with the newest hire in view, no wheel needed (row %d of %d, scrolled %d)" % [at + 1, g.office.rows.size(), int(g.office.scroll)])
 	await shot("crew_list")
 	var p: Vector2 = await row_point(off, g.office.dismiss_rect(0))
 	check(g.office.scroll > 0.0 or last_y <= g.office.LIST.size.y, "the mouse wheel scrolls the list to the last row (scroll %d)" % int(g.office.scroll))
@@ -939,8 +941,21 @@ func step_9() -> void:
 	check(is_equal_approx(g.wage_bill(), bill + rise), "the wage bill rises by $%d" % int(rise))
 	check(not g.office.rows.has(lucky) and g.office.b["f_rise"].title == "Pay rises: %d" % (asking.size() - 1), "they leave the list, which now reads \"%s\"" % g.office.b["f_rise"].title)
 	await shot("rise_granted")
-	# There is no button that says no. Saying no is leaving them unpaid, or showing them the gangway.
-	note("the office offers \"Pay $N\" and \"Dismiss\" on a pay-rise row and nothing else: there is no control that refuses a rise. Refusing is not clicking, and they leave after %d cruises" % Roster.PATIENCE)
+	# "Not now" says no for this cruise. It changes what the row shows and nothing else: they wait as long as they would have anyway.
+	var waited: int = unlucky.waited
+	var np: Vector2 = await row_point(unlucky, g.office.wait_rect(0))
+	await move(np)
+	check(get_viewport().gui_get_hovered_control() == g.office.list, "the Not now button on %s's row is what the pointer is over" % unlucky.name)
+	say("click (%d, %d)  \"Not now\" on %s's row" % [int(np.x), int(np.y), unlucky.name])
+	await press(np)
+	await sleep(0.4)
+	check(unlucky.put_off and unlucky.ask > 0.0 and unlucky.waited == waited and g.crew.has(unlucky) and is_equal_approx(g.wage_bill(), bill + rise), "\"Not now\" leaves %s aboard, unpaid and still asking, and the wage bill where it was" % unlucky.name)
+	check(g.office.rows.has(unlucky) and g.office.wait_words(unlucky) == ("Will ask once more." if Roster.PATIENCE - waited > 1 else "Leaves after this cruise."), "their row now reads: Told \"not now\". %s" % g.office.wait_words(unlucky))
+	await shot("rise_put_off")
+	# Pay is still there for a change of heart; Not now has gone, having been said.
+	await press(np)
+	await sleep(0.3)
+	check(unlucky.put_off and unlucky.ask > 0.0 and g.office.asking == null, "a second click where Not now was does nothing")
 	await dismiss(unlucky, false)
 	check(unlucky.ask > 0.0 and g.crew.has(unlucky), "\"Keep them\" leaves %s aboard and still asking" % unlucky.name)
 	await dismiss(unlucky, true)

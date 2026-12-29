@@ -28,6 +28,7 @@ var trips := 0             # cruises served
 var wage := 0.0            # what they are paid a day
 var ask := 0.0             # the rise they are waiting for, or 0
 var waited := 0            # cruises they have waited for it
+var put_off := false       # told "Not now" this cruise: nothing changes but what the office shows
 # Worked out from the above by game.crew_tune():
 var drain := 1.0
 var rest_mult := 1.0

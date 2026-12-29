@@ -13,6 +13,7 @@ const Roster = preload("res://scripts/roster.gd")
 const Engineering = preload("res://scripts/engineering.gd")
 const Sickbay = preload("res://scripts/sickbay.gd")
 const Order = preload("res://scripts/order.gd")
+const Suites = preload("res://scripts/suites.gd")
 
 const AT := Vector2(944, 56)
 const W := 320.0
@@ -175,7 +176,7 @@ func fill_build(t: String) -> void:
 				items.append({"k": "text", "v": "One car carrying %d at a time. People queue at the doors, so leave them room. Nobody gets tired." % g.LIFT_CAP})
 			"bulldoze":
 				sub = "Click a room, or drag over walls and corridor."
-				items.append({"k": "text", "v": "You get half the price back. Cabins that are sold stay until the cruise ends."})
+				items.append({"k": "text", "v": "You get half the price back. Cabins and Suites that are sold stay until the cruise ends."})
 		if float(costs.get(t, 0.0)) > 0.0:
 			row("Price", "%s a square" % money(costs[t]) if t == "wall" or t == "carpet" else money(costs[t]))
 		return
@@ -199,6 +200,9 @@ func fill_build(t: String) -> void:
 		row("Upkeep", "Wears out with use")
 	if t == "cabins":
 		row("Holds", "Four beds")
+	elif t == "suite":
+		row("Holds", "Two beds")
+		row("Guests pay", "%s x the fare: %s today" % [Suites.mult_text(), money(Suites.fare(g.quote_ticket()))])
 	elif t == "mess":
 		row("Holds", "%d crew on a break" % int(d["cap"]))
 	elif t != "checkin" and t != "desk":
@@ -209,6 +213,8 @@ func fill_build(t: String) -> void:
 	elif float(d["price"]) > 0.0:
 		row("Guests pay", "%s a visit" % money(d["price"]))
 	row("Running cost", "%s a day" % money(d["upkeep"]))
+	if t == "suite":
+		items.append({"k": "text", "v": "Its guests spend double and book by reputation: none at %d%%, all from %d%%. Queues, dirt and singing upset them, and their word makes or breaks the ship's name." % [int(Suites.SELLS_FROM), int(Suites.SELLS_OUT)]})
 	if Order.serves(t) and g.rowdy_on:
 		items.append({"k": "text", "v": Order.tip()})
 
@@ -288,8 +294,21 @@ func fill_room(r) -> void:
 		row("Cleanliness", word, LOSS if r.dirt >= g.FILTHY else CREAM)
 	if Engineering.wears(r.type):
 		row("Condition", Engineering.word(r), LOSS if Engineering.broken(r) else CREAM, float(int(Engineering.condition(r) / 5.0) * 5))
-	if r.type == "cabins":
+	if g.BERTHS.has(r.type):
 		row("Inside now", "Nobody. We are in port." if in_port else "%d of %d residents" % [r.inside.size(), r.residents.size()])
+		if r.type == "suite":
+			if in_port:
+				row("Bookings", "All the Suites: %s" % Suites.booking_text(g.suite_beds(), g.reputation).to_lower() if g.count_rooms("suite") > 1 else Suites.booking_text(g.suite_beds(), g.reputation), LOSS if g.suite_bookings() == 0 else CREAM)
+				row("Fare", "%s each, %s times the ticket" % [money(Suites.fare(g.quote_ticket())), Suites.mult_text()])
+			else:
+				row("Guests", "Nobody booked it" if r.residents.is_empty() else "%d, at %s each" % [r.residents.size(), money(Suites.fare(g.ticket_price))], MINT if not r.residents.is_empty() else LOSS)
+				var glad := 0
+				var cross := 0
+				for q in r.residents:
+					glad += 1 if Suites.verdict(q.happy) > 0 else 0
+					cross += 1 if Suites.verdict(q.happy) < 0 else 0
+				if not r.residents.is_empty():
+					row("Their verdict", verdict_words(glad, cross, r.residents.size()), LOSS if cross > 0 else (MINT if glad == r.residents.size() else CREAM))
 	elif r.type == "mess":
 		row("Inside now", "%d crew on a break" % r.inside.size() if r.inside.size() > 0 else "Nobody")
 	else:
@@ -300,7 +319,7 @@ func fill_room(r) -> void:
 		if r.served > 0 or r.income > 0.0:
 			row("This cruise", "Served %d, earned %s" % [r.served, money(r.income)], MINT if r.income > 0.0 else CREAM)
 		if r.max_queue > 0 or r.giveups > 0:
-			row("Worst queue", "%d, and %d gave up" % [r.max_queue, r.giveups], LOSS if r.giveups > 0 else CREAM)
+			row("Longest queue", "%d, and %d gave up" % [r.max_queue, r.giveups], LOSS if r.giveups > 0 else CREAM)
 	if r.type == "sickbay" and not in_port:
 		var ill: int = g.ill_aboard()
 		row("The lurgy", "Nobody aboard has it" if ill == 0 else ("One passenger has it" if ill == 1 else "%d passengers have it" % ill), LOSS if ill > 0 else CREAM)
@@ -357,6 +376,10 @@ func fill_pax(p) -> void:
 			doing = "Sleeping it off"
 	sub = doing
 	row("One of the", str(ty.get("short", "Regulars")))
+	if Suites.is_guest(p.type):
+		row("Staying in", "A Suite, at %s times the fare" % Suites.mult_text())
+		var word: int = Suites.verdict(p.happy)
+		row("Will tell", "Everybody, and none of it good" if word < 0 else ("Their friends to book" if word > 0 else "Nobody in particular"), LOSS if word < 0 else (MINT if word > 0 else CREAM))
 	var drink: String = drink_word(p)
 	if drink != "":
 		row("Drink", drink, LOSS if p.rowdy else CREAM)
@@ -373,6 +396,15 @@ func fill_pax(p) -> void:
 		row(n[1], "%d%%" % (int(v / 5.0) * 5), CREAM, float(int(v / 5.0) * 5))
 	if p.thought != "":
 		items.append({"k": "text", "v": "Last grumble: \"%s\"" % p.thought})
+
+
+func verdict_words(glad: int, cross: int, of: int) -> String:
+	# What a Suite's guests would say of the ship if they went home this minute.
+	if cross > 0:
+		return "Cross" if cross == of else "%d cross" % cross
+	if glad == of:
+		return "Happy"
+	return "Not yet won over" if glad == 0 else "%d happy" % glad
 
 
 func drink_word(p) -> String:
@@ -455,6 +487,9 @@ func fill_forecast() -> void:
 		row("Passengers", "%d, lifeboats full" % int(fc["pax"]), LOSS)
 	else:
 		row("Passengers", "%d, for %d beds" % [int(fc["pax"]), g.total_beds()])
+	if g.suite_beds() > 0:
+		var sold: int = int(fc.get("suite_pax", 0))
+		row("Suites", "%d of %d beds sold, at %s each" % [sold, g.suite_beds(), money(Suites.fare(g.quote_ticket()))] if sold > 0 else Suites.booking_text(g.suite_beds(), g.reputation), LOSS if sold == 0 else CREAM)
 	row("Money in", money(roundi(float(fc["income"]))), MINT)
 	row("Money out", money(roundi(float(fc["costs"]))), LOSS)
 	var furious: int = roundi(float(fc["furious"]))
@@ -566,7 +601,10 @@ func _draw() -> void:
 				RoomArt.icon(self, str(it["room"]), box.grow(-12), d["color"], d["size"])
 			"row":
 				draw_rect(Rect2(PAD, y, W - PAD * 2.0, 1), RULE)
-				draw_string(font, Vector2(PAD, y + 8.0 + font.get_ascent(14)), str(it["l"]), HORIZONTAL_ALIGNMENT_LEFT, VALUE_X - PAD - 6.0, 14, SOFT)
+				var lfs := 14      # a label a shade too long for its column is set a shade smaller, not cut short
+				while lfs > 11 and font.get_string_size(str(it["l"]), HORIZONTAL_ALIGNMENT_LEFT, -1, lfs).x > VALUE_X - PAD - 6.0:
+					lfs -= 1
+				draw_string(font, Vector2(PAD, y + 8.0 + font.get_ascent(14)), str(it["l"]), HORIZONTAL_ALIGNMENT_LEFT, VALUE_X - PAD - 6.0, lfs, SOFT)
 				var vx := VALUE_X
 				var bar: float = float(it["bar"])
 				if bar >= 0.0:

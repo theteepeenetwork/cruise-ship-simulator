@@ -159,6 +159,19 @@ const TYPES := {
 		"dirt_tolerance": 1.5, "mess": 1.0, "shore_go": 1.1, "shore_paid": 0.4,
 		"exc_risk": 0.0, "exc_price": -0.9, "fare": 0.85, "fuss": 0.6, "price_sens": 2.5,
 	},
+	# Not in ORDER: nobody books this type through the mix. They book a Suite (scripts/suites.gd),
+	# one for every Suite bed the ship's reputation sells, and with no Suite aboard there are none.
+	"swell": {
+		"id": "swell", "name": "The Frightfully Grand", "short": "Swells", "crowd": "swells",
+		"desc": "Booked the Suite and brought the pearls. Spend double, wait for nothing, and have the ear of everyone who matters.",
+		"tag": "G", "color": Color(0.58, 0.3, 0.72),
+		"lines": ["One simply does not queue", "Is there a quieter deck?", "Charge it to the Suite", "Where is my steward?", "We usually winter in Antibes"],
+		"decay": {"food": 0.9, "loo": 1.0, "fun": 1.0, "rest": 1.1, "shop": 1.6},
+		"speed": 0.95, "patience": 0.6, "spend": 2.0,
+		"pref": {"buffet": 0.8, "toilet": 1.0, "bar": 1.3, "theatre": 1.4, "shop": 1.8, "pool": 0.8, "cabins": 1.0},
+		"dirt_tolerance": 0.5, "mess": 0.6, "shore_go": 1.0, "shore_paid": 1.4,
+		"exc_risk": 0.0, "exc_price": 0.9, "fare": 2.5, "fuss": 1.4, "price_sens": -1.0,
+	},
 }
 
 # What draws each type to a cruise. Used only by mix_weights / mix_reasons.

@@ -83,15 +83,15 @@ func _init() -> void:
 		tm[0] = minf(tm[0], float(g["reward"]))
 		tm[1] = maxf(tm[1], float(g["reward"]))
 	check(shape_ok, "every goal has a unique id, a tier, title, desc, 1-3 anchors, $500-$8,000 and conditions")
-	check(Career.GOALS.size() == 25 and c.goal_count() == 25, "25 goals in the catalogue")
-	check(per_tier["early"] == 8 and per_tier["mid"] == 8 and per_tier["late"] == 9, "8 early, 8 mid, 9 late")
+	check(Career.GOALS.size() == 26 and c.goal_count() == 26, "26 goals in the catalogue")
+	check(per_tier["early"] == 8 and per_tier["mid"] == 9 and per_tier["late"] == 9, "8 early, 9 mid, 9 late")
 	check(tier_money["early"][1] < tier_money["mid"][0] and tier_money["mid"][1] < tier_money["late"][0], "rewards grow by tier: early < mid < late")
-	check(anchor_sum == 50, "all the goals together are worth 50 anchors (%d)" % anchor_sum)
+	check(anchor_sum == 52, "all the goals together are worth 52 anchors (%d)" % anchor_sum)
 
 	# ---------------------------------------------------------------- a fresh career
 	check(c.rank() == 0 and c.rank_name() == "Pedalo Operator" and c.anchors() == 0, "starts as a Pedalo Operator with no anchors")
 	check(c.next_rank_at() == 3 and near(c.total_rewards(), 0.0) and not c.took_rank_up(), "next rank at 3 anchors, nothing paid, no rank-up pending")
-	check(c.goals().size() == 25 and c.done_count() == 0, "goals() lists all 25, none done")
+	check(c.goals().size() == 26 and c.done_count() == 0, "goals() lists all 26, none done")
 	check(c.check(stats()).is_empty(), "check() on a brand new ship completes nothing")
 	check(c.report_text([]) == "", "report_text of nothing is empty")
 
@@ -198,6 +198,23 @@ func _init() -> void:
 	got = k.record_cruise(cruise(100.0, 50.0, 110, {"furious": 0, "queue_walkouts": 0}))
 	check(ids_of(got) == ["serene"], "110 aboard, nobody furious, nobody lost to a queue: Suspiciously Serene")
 
+	# ---------------------------------------------------------------- Suite guests sent home happy
+	var sw = Career.new()
+	got = sw.record_cruise(cruise(100.0, 80.0, 40, {"suite_happy": 4}))
+	check(not ids_of(got).has("carriage_trade") and sw.t_swells == 4 and view(sw, "carriage_trade")["progress"] == "4 / 10", "four happy Suite guests: not yet The Carriage Trade (%s)" % view(sw, "carriage_trade")["progress"])
+	got = sw.record_cruise(cruise(100.0, 80.0, 40))
+	check(not ids_of(got).has("carriage_trade") and sw.t_swells == 4, "a cruise with no Suite adds none")
+	got = sw.record_cruise(cruise(100.0, 80.0, 40, {"suite_happy": 6}))
+	check(ids_of(got).has("carriage_trade") and sw.t_swells == 10, "six more over a later cruise makes ten: The Carriage Trade")
+	var sw2 = Career.new()
+	sw2.load_state(JSON.parse_string(JSON.stringify(sw.save_state())))
+	check(sw2.t_swells == 10 and typeof(sw2.t_swells) == TYPE_INT and sw2.is_done("carriage_trade"), "the count of them survives a save")
+	var before_suites: Dictionary = sw.save_state()
+	before_suites.erase("t_swells")
+	before_suites["done"] = ["maiden", "in_the_black"]
+	sw2.load_state(before_suites)
+	check(sw2.t_swells == 0 and sw2.done.size() == 2 and not sw2.is_done("carriage_trade") and view(sw2, "carriage_trade")["progress"] == "0 / 10", "a save from before Suites loads with none counted and its goals intact")
+
 	# ---------------------------------------------------------------- next_goals
 	var fresh = Career.new()
 	var hint: Array = fresh.next_goals(stats(), 3)
@@ -207,15 +224,15 @@ func _init() -> void:
 		if g["tier"] != "early" or g["done"]:
 			all_early = false
 	check(all_early, "next_goals: all three hints are unfinished early goals")
-	check(fresh.next_goals(stats(), 0).is_empty() and fresh.next_goals(stats(), 99).size() == 25, "next_goals: n is respected")
+	check(fresh.next_goals(stats(), 0).is_empty() and fresh.next_goals(stats(), 99).size() == 26, "next_goals: n is respected")
 	check(not ids_of(c.next_goals(stats(), 99)).has("maiden"), "next_goals never offers a finished goal")
 
 	# ---------------------------------------------------------------- everything, and the top rank
 	var top = Career.new()
 	for g in Career.GOALS:
 		top.done[g["id"]] = true
-	check(top.anchors() == 50 and top.rank() == 5 and top.rank_name() == "Admiral of the Buffet" and top.next_rank_at() == -1, "all goals: 50 anchors, Admiral of the Buffet, next_rank_at -1")
-	check(near(top.total_rewards(), 5600.0 + 17000.0 + 55000.0), "all the bonuses together come to $%d" % int(top.total_rewards()))
+	check(top.anchors() == 52 and top.rank() == 5 and top.rank_name() == "Admiral of the Buffet" and top.next_rank_at() == -1, "all goals: 52 anchors, Admiral of the Buffet, next_rank_at -1")
+	check(near(top.total_rewards(), 5600.0 + 19500.0 + 55000.0), "all the bonuses together come to $%d" % int(top.total_rewards()))
 	check(top.next_goals(stats(), 3).is_empty() and top.record_cruise(cruise(1.0, 1.0, 1)).is_empty(), "nothing left to earn at the top")
 	check(top.report_text([Career.GOALS[0]]).contains("no rank above Admiral of the Buffet"), "report_text at the top of the ladder")
 
@@ -255,7 +272,7 @@ func _init() -> void:
 	var p = CareerPanel.new()
 	root.add_child(p)
 	p.open(c, stats({"refit_levels": 1}))
-	check(p.visible and p.rows.size() == 25 and p.ladder.size() == 6 and p.heads.size() == 3, "panel: opens with 25 goal rows, 6 ranks and 3 tier headings")
+	check(p.visible and p.rows.size() == 26 and p.ladder.size() == 6 and p.heads.size() == 3, "panel: opens with 26 goal rows, 6 ranks and 3 tier headings")
 	check(p.lbl_title.text == "Career: Ferry Botherer" and p.lbl_anchors.text.contains("9 anchors") and p.lbl_anchors.text.contains("7 more for Captain of Some Repute"), "panel: title and anchor line (%s)" % p.lbl_anchors.text)
 	check(near(p.bar_fill.size.x, (p.BAR.size.x - 4.0) * (1.0 / 8.0)), "panel: the bar is one eighth of the way from rank 2 to rank 3")
 	check(p.rows["maiden"]["progress"].text == "Done" and p.rows["maiden"]["reward"].text == "Paid $500" and p.rows["tidy_sum"]["progress"].text == "$1,900 / $5,000", "panel: done and open rows read correctly")
@@ -292,7 +309,7 @@ func _init() -> void:
 			clipped += " rank:" + nl.text
 	check(clipped == "", "panel: no text is wider than its label, no description runs past two lines%s" % (("  [" + clipped + " ]") if clipped != "" else ""))
 	p.open(top, stats())
-	check(p.lbl_title.text == "Career: Admiral of the Buffet" and near(p.bar_fill.size.x, p.BAR.size.x - 4.0) and p.lbl_summary.text.begins_with("25 of 25"), "panel: a finished career fills the bar")
+	check(p.lbl_title.text == "Career: Admiral of the Buffet" and near(p.bar_fill.size.x, p.BAR.size.x - 4.0) and p.lbl_summary.text.begins_with("26 of 26"), "panel: a finished career fills the bar")
 	var closed_seen: Array = []
 	p.closed.connect(func() -> void: closed_seen.append(true))
 	p.btn_done.pressed.emit()

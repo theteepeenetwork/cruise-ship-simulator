@@ -38,6 +38,7 @@ const SaveGame = preload("res://scripts/savegame.gd")
 const Engineering = preload("res://scripts/engineering.gd")
 const Sickbay = preload("res://scripts/sickbay.gd")
 const Order = preload("res://scripts/order.gd")
+const Suites = preload("res://scripts/suites.gd")
 const SelfTests = preload("res://scripts/selftests.gd")
 
 # ---------------------------------------------------------------- layout
@@ -126,14 +127,17 @@ const DEFS := {
 		"time": 9.0, "need": "fun", "gain": 40.0, "price": 0.0, "upkeep": 60, "color": Color(0.25, 0.6, 0.35)},
 	"sickbay": {"name": "Sick Bay", "size": Vector2i(3, 2), "cost": 2200, "cap": 2,
 		"time": 6.0, "need": "sick", "gain": 0.0, "price": Sickbay.FEE, "upkeep": 40, "color": Color(0.45, 0.85, 0.72)},
+	"suite": {"name": "Suite", "size": Vector2i(3, 2), "cost": 4000, "cap": Suites.BEDS,
+		"time": 6.0, "need": "rest", "gain": 100.0, "price": 0.0, "upkeep": 60, "color": Color(0.86, 0.7, 0.38)},
 }
 const STAFFED := ["checkin", "buffet", "bar", "theatre", "shop", "boutique", "casino", "sickbay"]   # closed without a steward (the Sick Bay's is the nurse)
-const DIRT := {"toilet": 3.0, "buffet": 2.0, "bar": 1.2, "pool": 1.0, "theatre": 0.8, "shop": 0.6, "cabins": 2.5, "boutique": 0.4, "casino": 0.8}
+const DIRT := {"toilet": 3.0, "buffet": 2.0, "bar": 1.2, "pool": 1.0, "theatre": 0.8, "shop": 0.6, "cabins": 2.5, "boutique": 0.4, "casino": 0.8, "suite": 2.5}
+const BERTHS := ["cabins", "suite"]      # rooms people live in for the cruise: a Cabin Block, or a Suite (scripts/suites.gd)
 const FILTHY := 60.0
 # Wear, the other thing visits do to a room, has its table in scripts/engineering.gd: Engineering.WEAR.
 const WAGE := {"steward": 60.0, "cleaner": 45.0, "engineer": 70.0, "officer": 65.0}      # officer: the Master-at-Arms (scripts/order.gd)
 const TIRED := 25.0          # crew head for a break below this energy
-const BUILD_ORDER := ["checkin", "cabins", "buffet", "toilet", "bar", "theatre", "shop", "pool", "mess", "desk", "boutique", "casino", "sickbay"]
+const BUILD_ORDER := ["checkin", "cabins", "suite", "buffet", "toilet", "bar", "theatre", "shop", "pool", "mess", "desk", "boutique", "casino", "sickbay"]
 const NEED_WORD := {"food": "food", "loo": "toilets", "fun": "fun", "rest": "a lie down", "shop": "shops", "checkin": "check-in desk", "tour": "tour desk", "sick": "the lurgy"}
 
 const TANNOY := {
@@ -251,6 +255,15 @@ var v_sobered := 0           # and those who sobered up by themselves, with a he
 var v_rowdy_gripes := 0      # complaints about them
 var v_rowdy_mood := 0.0      # mood they knocked off everybody else
 var last_rowdy := 0          # how many turned rowdy on the cruise before this one, for the hint
+var v_suite_n := 0           # Suite guests booked this cruise (scripts/suites.gd)
+var swells_to_board := 0     # of those, still to come up the gangway: they board first
+var v_suite_left := 0        # Suite guests who have gone down the gangway
+var v_suite_happy := 0       # of those, the ones who went home happy
+var v_suite_cross := 0       # and the ones who went home cross
+var v_suite_mood := 0.0      # their moods at the gangway, added up
+var v_suite_fares := 0.0     # what they paid for their tickets
+var v_suite_spend := 0.0     # and what they spent aboard and on trips ashore
+var v_suite_rep := 0.0       # what they did to the ship's reputation between them
 var v_mood := 0.0            # arrival mood from the fare and stabilisers, fixed when tickets are sold
 var v_rep := 0.0             # reputation gained or lost to events this cruise
 var ent = Entertainment.new()   # the theatre booking sheet
@@ -546,6 +559,12 @@ func _process(delta: float) -> void:
 							if green < 6 and q.checked_in and (q == p or q.state == ST_WALK or q.state == ST_IDLE) and fall_ill(q):
 								green += 1
 					break
+		elif shot_sel == "pax:swell" and sel_pax == null:      # with --suites=N: follow a Suite guest who is out and about
+			for p in pax:
+				if Suites.is_guest(p.type) and p.checked_in and p.state == ST_WALK and seen(tile_of(p.pos)) and tile_of(p.pos).x > 8 and tile_of(p.pos).x < 28:
+					sel_pax = p
+					shot_t = minf(shot_t, 1.3)      # a moment for their details to be drawn
+					break
 		elif shot_sel.begins_with("pax:rowdy") and sel_pax == null:      # pax:rowdy, or pax:rowdy:escort with --officers=1
 			var loud: Array = []
 			for p in pax:
@@ -577,6 +596,9 @@ func _process(delta: float) -> void:
 			elif bits.size() > 1 and bits[1] == "hire":
 				office.job = bits[2] if bits.size() > 2 else "steward"
 				office.at[office.job] = int(bits[3]) if bits.size() > 3 else 0
+			elif bits.size() > 1 and bits[1] == "fresh":      # office:fresh: somebody has just been hired, and the crew list is opened to see them
+				office.hire()
+				office.tab = "crew"
 			elif bits.size() > 1:
 				office.tab = "crew"
 				if bits[1] == "dismiss":
@@ -590,6 +612,7 @@ func _process(delta: float) -> void:
 							crew[i].wage -= Roster.raise_for(float(WAGE[crew[i].role]))
 							crew[i].ask = Roster.raise_for(float(WAGE[crew[i].role]))
 							crew[i].waited = i % 2
+							crew[i].put_off = i % 4 == 1      # and one of them has been told "not now"
 						crew_tune(crew[i])
 			office.t_next = 0.0
 		elif shot_sel.begins_with("room:") and selected == null:
@@ -611,7 +634,7 @@ func _process(delta: float) -> void:
 									break
 					break
 		shot_t += delta
-		if shot_t > 1.5:
+		if shot_t > 1.5 and not (shot_sel == "pax:swell" and sel_pax == null):
 			var img := get_viewport().get_texture().get_image()
 			img.save_png(ProjectSettings.globalize_path("res://shot_%s.png" % shot_kind))
 			get_tree().quit()
@@ -975,6 +998,9 @@ func demolish(r) -> void:
 	if r.type == "cabins" and phase != PH_PORT and phase != PH_REPORT:
 		announce_text("Those cabins are sold. Wait until we're back in port.")
 		return
+	if r.type == "suite" and phase != PH_PORT and phase != PH_REPORT:
+		announce_text(Suites.SOLD)
+		return
 	r.dead = true
 	v_gone["walkouts"] = int(v_gone["walkouts"]) + int(r.giveups)
 	if r.type == "casino":
@@ -1112,8 +1138,16 @@ func count_rooms(type: String) -> int:
 	return n
 
 
-func total_beds() -> int:
+func cabin_beds() -> int:
 	return count_rooms("cabins") * int(DEFS["cabins"]["cap"])
+
+
+func suite_beds() -> int:
+	return count_rooms("suite") * Suites.BEDS
+
+
+func total_beds() -> int:
+	return cabin_beds() + suite_beds()
 
 
 # ================================================================ voyage
@@ -1207,6 +1241,13 @@ func start_voyage() -> void:
 	v_sobered = 0
 	v_rowdy_gripes = 0
 	v_rowdy_mood = 0.0
+	v_suite_left = 0
+	v_suite_happy = 0
+	v_suite_cross = 0
+	v_suite_mood = 0.0
+	v_suite_fares = 0.0
+	v_suite_spend = 0.0
+	v_suite_rep = 0.0
 	voyage += 1
 	pax.clear()
 	reset_lifts()
@@ -1228,6 +1269,8 @@ func start_voyage() -> void:
 		r.wanted = 0.0
 		r.wear_from = r.wear
 	v_n = bookings()
+	v_suite_n = mini(suite_bookings(), v_n)
+	swells_to_board = v_suite_n
 	schedule = Ports.plan_days(stops)
 	ticket_price = quote_ticket()
 	v_fees = 0.0
@@ -1250,14 +1293,17 @@ func start_voyage() -> void:
 	exc_late.clear()
 	exc.reset_stats()
 	prices.reset_stats()
-	pax_mix = forecast_mix(v_n)
+	pax_mix = forecast_mix(v_n - v_suite_n)      # the cabins fill from the usual crowds
 	mix_all = pax_mix.duplicate()
+	for i in v_suite_n:
+		mix_all.append(Suites.GUEST)      # and the Suites with their own
 	if autotest:
 		print("   ", forecast_line())
 	fc_sailed = forecast()
 	v_tickets = 0.0
-	for tid in pax_mix:
+	for tid in mix_all:
 		v_tickets += ticket_price * float(PaxTypes.get_type(tid)["fare"])
+	v_suite_fares = v_suite_n * Suites.fare(ticket_price)
 	v_spend = 0.0
 	v_upkeep = 0.0
 	v_happy_sum = 0.0
@@ -1276,14 +1322,19 @@ func spawn_passenger() -> void:
 	var p = PaxScript.new()
 	p.pos = centre(GANGWAY)
 	p.offset = Vector2(randf_range(-7, 7), randf_range(-7, 7))
-	p.type = pax_mix.pop_back() if not pax_mix.is_empty() else PaxTypes.default_type()
+	if swells_to_board > 0:
+		swells_to_board -= 1      # priority boarding: it was in the brochure
+		p.type = Suites.GUEST
+	else:
+		p.type = pax_mix.pop_back() if not pax_mix.is_empty() else PaxTypes.default_type()
 	p.T = PaxTypes.get_type(p.type)
 	p.speed = randf_range(52.0, 72.0) * float(p.T["speed"])
 	p.happy = clampf(START_HAPPY + v_mood, 0.0, 100.0)
 	for k in p.needs:
 		p.needs[k] = clampf(float(p.needs[k]) + randf_range(-15, 15), 30.0, 100.0)
+	var berth: String = "suite" if Suites.is_guest(p.type) else "cabins"      # each to their own: nobody is upgraded, and nobody slums it
 	for r in rooms:
-		if r.type == "cabins" and r.residents.size() < int(DEFS["cabins"]["cap"]):
+		if r.type == berth and r.residents.size() < int(DEFS[berth]["cap"]):
 			p.cabin = r
 			r.residents.append(p)
 			break
@@ -1419,6 +1470,9 @@ func begin_disembark() -> void:
 
 func finish_voyage() -> void:
 	rating = v_happy_sum / maxf(1.0, v_left)
+	if v_suite_n > 0:
+		v_suite_rep = Suites.rep_swing(v_suite_happy, v_suite_cross)
+		v_rep += v_suite_rep
 	reputation = rating if voyage <= 1 else 0.6 * rating + 0.4 * reputation
 	reputation = clampf(reputation + v_rep, 0.0, 100.0)      # what the events did to your name
 	demand = clampf(0.2 + reputation / 100.0, 0.2, 1.0)
@@ -1451,6 +1505,8 @@ func finish_voyage() -> void:
 		t += Sickbay.report_line(v_ill, v_treated, v_alone, v_sick_left, v_sick_refunds) + "\n"
 	if v_rowdy > 0:
 		t += Order.report_line(v_rowdy, v_escorted) + "\n"
+	if v_suite_n > 0:
+		t += Suites.report_line(v_suite_n, v_suite_happy, v_suite_cross, v_suite_rep) + "\n"
 	last_rowdy = v_rowdy
 	t += ent.report_text()
 	for extra_line in [exc.report_text(), prices.report_text()]:
@@ -1475,7 +1531,7 @@ func finish_voyage() -> void:
 			t += "  %dx  %s\n" % [complaints[keys[i]], keys[i]]
 	var worst = null
 	for r in rooms:
-		if r.type != "cabins" and (worst == null or r.max_queue > worst.max_queue):
+		if not BERTHS.has(r.type) and (worst == null or r.max_queue > worst.max_queue):
 			worst = r
 	if worst != null and worst.max_queue > 0:
 		t += "\nLongest queue: %s (%d people, %d gave up)\n" % [DEFS[worst.type]["name"], worst.max_queue, worst.giveups]
@@ -1504,7 +1560,7 @@ func finish_voyage() -> void:
 		print(t)
 		print("   Aboard: ", PaxTypes.summary(mix_all))
 		for r in rooms:
-			if r.type != "cabins":
+			if not BERTHS.has(r.type):
 				print("   %-14s served %3d  income $%4d  maxq %2d  gaveup %2d" % [
 					DEFS[r.type]["name"], r.served, int(r.income), r.max_queue, r.giveups])
 		if wear_on:
@@ -1523,6 +1579,8 @@ func finish_voyage() -> void:
 			print("   " + Sickbay.summary(v_ill, v_treated, v_alone, v_sick_left, v_sick_refunds, takings))
 		if rowdy_on:
 			print("   " + Order.summary(v_rowdy, v_escorted, v_sobered, v_rowdy_gripes, v_rowdy_mood, count_crew("officer")))
+		if count_rooms("suite") > 0:
+			print("   " + Suites.summary(count_rooms("suite"), v_suite_n, v_suite_happy, v_suite_cross, v_suite_mood / maxf(1.0, v_suite_left), v_suite_fares, v_suite_spend, v_suite_rep))
 		print("   money now $%d\n" % int(money))
 		if voyage >= test_cruises or game_over:
 			get_tree().quit()
@@ -1617,11 +1675,20 @@ func rises_asked() -> int:
 
 func pay_rise(c) -> void:
 	if crew.has(c) and c.ask > 0.0:
+		c.put_off = false
 		c.wage += c.ask
 		c.ask = 0.0
 		c.waited = 0
 		crew_tune(c)
 		sfx("spend")
+
+
+func put_off_rise(c) -> void:
+	# "Not now." The rules do not change: they wait exactly as they do when nobody answers at all,
+	# and the office shows how much longer they will.
+	if crew.has(c) and c.ask > 0.0:
+		c.put_off = true
+		sfx("click")
 
 
 var stagger_rises := true      # pay-rise requests arrive a few at a time (off for old test sums)
@@ -1636,6 +1703,7 @@ func crew_homecoming(first: String = "") -> void:
 	var last: Array = []
 	var ask_cap: int = maxi(1, ceili(crew.size() / 4.0))
 	for c in crew.duplicate():
+		c.put_off = false      # a new cruise, and the question is asked again
 		if c.ask > 0.0:
 			c.waited += 1
 			if c.waited >= Roster.PATIENCE:
@@ -2023,7 +2091,7 @@ func fall_ill(p, hit: float = 0.0) -> bool:
 	p.happy = clampf(p.happy - hit, 0.0, 100.0)
 	p.thought = Sickbay.THOUGHT
 	p.thought_t = 4.0
-	if p.room != null and p.room.type != "cabins" and Sickbay.avoids(str(DEFS[p.room.type]["need"])):
+	if p.room != null and not BERTHS.has(p.room.type) and Sickbay.avoids(str(DEFS[p.room.type]["need"])):
 		# On the way to the bar, or in the queue for it: not any more.
 		if p.state == ST_QUEUE:
 			p.room.queue.erase(p)
@@ -2234,9 +2302,9 @@ func rowdy_verse(p) -> void:
 		if q.rowdy_by.is_empty():
 			# The first singer they meet is worth a complaint. After that it is the same complaint, only louder.
 			v_rowdy_gripes += 1
-			complain(q, Order.COMPLAINT, Order.HIT)
+			complain(q, Order.COMPLAINT, Order.HIT * Suites.rowdy_mult(q.type))
 		else:
-			q.happy = clampf(q.happy - Order.HIT * float(q.T.get("fuss", 1.0)), 0.0, 100.0)
+			q.happy = clampf(q.happy - Order.HIT * Suites.rowdy_mult(q.type) * float(q.T.get("fuss", 1.0)), 0.0, 100.0)
 			if not q.rowdy_by.has(id):
 				q.thought = Order.COMPLAINT      # a new voice: the same face about it, but nothing new for the complaints book
 				q.thought_t = 3.0
@@ -2270,7 +2338,7 @@ func rowdy_decide(p) -> void:
 		var door = null
 		var door_s := 0.0
 		for r in rooms:
-			if r.type == "cabins" or deck_of(r.entry) != deck_of(here) or r.entry == here:
+			if BERTHS.has(r.type) or deck_of(r.entry) != deck_of(here) or r.entry == here:
 				continue
 			var s: float = (1.0 + r.queue.size()) * randf()
 			if s > door_s:
@@ -2494,7 +2562,7 @@ func pick_room(p, need: String):
 	var best_s := INF
 	var here: Vector2i = tile_of(p.pos)
 	for r in rooms:
-		if r.type == "cabins" or DEFS[r.type]["need"] != need:
+		if BERTHS.has(r.type) or DEFS[r.type]["need"] != need:
 			continue
 		if need != "checkin" and not room_open(r):
 			continue
@@ -2525,14 +2593,14 @@ func seek(p, need: String) -> void:
 			p.need = need
 			return
 		p.cooldown[need] = 12.0
-		complain(p, "Can't get to my cabin!", 4.0)
+		complain(p, Suites.COMPLAINT if Suites.is_guest(p.type) else "Can't get to my cabin!", 4.0)
 		return
 	var r = pick_room(p, need)
 	if r == null:
 		var shut = null
 		var bust = null
 		for other in rooms:
-			if other.type != "cabins" and DEFS[other.type]["need"] == need:
+			if not BERTHS.has(other.type) and DEFS[other.type]["need"] == need:
 				if other.wear >= Engineering.BROKEN:
 					bust = other      # no steward can open this one
 					continue
@@ -2646,9 +2714,18 @@ func leave_ship(p) -> void:
 	p.state = ST_GONE
 	v_happy_sum += p.happy
 	v_left += 1
+	if Suites.is_guest(p.type):
+		# Suite guests are listened to ashore: finish_voyage() adds up what they will say.
+		v_suite_left += 1
+		v_suite_mood += p.happy
+		var word: int = Suites.verdict(p.happy)
+		if word > 0:
+			v_suite_happy += 1
+		elif word < 0:
+			v_suite_cross += 1
 	if p.happy < REFUND_BELOW:
 		# Furious passengers march to the complaints desk and get their fare back.
-		var back: float = ticket_price * float(p.T["fare"]) * 0.5
+		var back: float = ticket_price * float(p.T["fare"]) * (Suites.REFUND if Suites.is_guest(p.type) else 0.5)      # half of it; a Suite guest, all of it
 		money -= back
 		v_refunds += back
 		v_furious += 1
@@ -2762,7 +2839,7 @@ func step_walk(p, dt: float) -> void:
 	elif p.goal == "cabin":
 		p.room.inside.append(p)
 		p.state = ST_INSIDE
-		p.timer = float(DEFS["cabins"]["time"]) if p.need == "rest" else (Sickbay.LIE_DOWN if p.need == "sickbed" else 2.0)
+		p.timer = float(DEFS[p.room.type]["time"]) if p.need == "rest" else (Sickbay.LIE_DOWN if p.need == "sickbed" else 2.0)
 	elif p.goal == "ashore":
 		go_ashore(p)
 	elif p.goal == "leave":
@@ -2862,7 +2939,7 @@ func leave_room(p) -> void:
 		if p.cabin != null and start_walk(p, p.cabin.entry, "cabin", p.cabin):
 			return
 		return
-	if r.type == "cabins":
+	if BERTHS.has(r.type):
 		if rowdy_on:
 			if p.need == "sleepoff":
 				sober_up(p, true)
@@ -2942,6 +3019,8 @@ func leave_room(p) -> void:
 		money += price
 		v_spend += price
 		r.income += price
+		if Suites.is_guest(p.type):
+			v_suite_spend += price
 		if cat != "":
 			prices.record_sale(cat, price)
 		if show_slot != -2:
@@ -3176,7 +3255,7 @@ func update_hud() -> void:
 		lbl_info.text = pax_line(sel_pax)
 	elif selected != null:
 		var d: Dictionary = DEFS[selected.type]
-		if selected.type == "cabins":
+		if BERTHS.has(selected.type):
 			lbl_info.text = "%s: %d residents, %d in right now. Costs $%d a day." % [d["name"], selected.residents.size(), selected.inside.size(), d["upkeep"]]
 		else:
 			var staff := ""
@@ -3364,6 +3443,8 @@ func room_tip(t: String) -> String:
 	var s := "%s  $%d\n" % [d["name"], int(d["cost"])]
 	if t == "cabins":
 		s += "Four beds. Passengers come back here to rest."
+	elif t == "suite":
+		s += Suites.tip()
 	elif t == "checkin":
 		s += "Nobody boards without it."
 	elif t == "mess":
@@ -3599,6 +3680,14 @@ func build_demo_ship() -> void:
 		for i in blocks:
 			plan.append(["cabins", Vector2i(2 + i * 3, 0), 0])
 			plan.append(["cabins", Vector2i(2 + i * 3, 18), 2])
+	for a in args:
+		if a.begins_with("--suites="):      # Suites carry on where the cabins leave off, top row then bottom: --blocks=6 is the same floor as --suites=2
+			var first: int = blocks
+			for item in plan:
+				if item[0] == "cabins" and item[1].y == 0:
+					first = maxi(first, (item[1].x - 2) / 3 + 1)
+			for i in clampi(int(a.get_slice("=", 1)), 0, 12):
+				plan.append(["suite", Vector2i(2 + (first + i / 2) * 3, 0 if i % 2 == 0 else 18), 0 if i % 2 == 0 else 2])
 	# Test ships get the full hull and enough lifeboats, so layouts and old balance runs still hold.
 	refit.set_level("hull", refit.max_level("hull"))
 	while total_beds_planned(plan) > int(refit.value("pax_limit")) and not refit.is_maxed("lifeboats"):
@@ -3676,6 +3765,8 @@ func build_demo_ship() -> void:
 					r.wear = clampf(float(a.get_slice("=", 1)), 0.0, Engineering.BROKEN - 1.0)
 	if autotest:
 		print("SHIP: %d beds, %d stewards, %d cleaners, money $%d" % [total_beds(), stewards, cleaners, int(money)])
+		if count_rooms("suite") > 0:
+			print("SHIP: %d Suites, %d of the beds" % [count_rooms("suite"), suite_beds()])
 		if wear_on or engineers > 0:
 			print("SHIP: wear %s, %d engineers" % ["on" if wear_on else "off", engineers])
 		if sick_on or count_rooms("sickbay") > 0:
@@ -4165,6 +4256,11 @@ func forecast() -> Dictionary:
 	var income: float = n * quote_ticket() + n * days * 28.0      # fares plus typical onboard spend
 	var fury: Dictionary = fury_guess(n)
 	var refunds: float = float(fury["share"]) * n * quote_ticket() * 0.5
+	var swells: int = mini(suite_bookings(), n) if phase == PH_PORT else v_suite_n
+	if swells > 0:
+		# Suite guests pay the fare several times over and spend twice as much. A furious one wants all of it back.
+		income += Suites.extra_income(swells, quote_ticket(), days, 28.0)
+		refunds += float(fury["share"]) * swells * (Suites.fare(quote_ticket()) * Suites.REFUND - quote_ticket() * 0.5)
 	var surprises: float = event_allowance(n)
 	# The two newer ways to lose money, and only the cases simple enough to call: rooms about to
 	# give with no engineer aboard (the shipyard's bill), and a ship with no cleaner at all (the lurgy's refunds).
@@ -4177,7 +4273,7 @@ func forecast() -> Dictionary:
 	var fixed: float = costs - n * days * 9.0 - fuel_per_bed() * total_beds() * days
 	# income and costs are the running figures; refunds and events are the two things that used
 	# to turn a forecast profit into a loss, so the net now sets money aside for both.
-	return {"pax": n, "income": income, "costs": costs, "plain_net": income - costs,
+	return {"pax": n, "suite_pax": swells, "income": income, "costs": costs, "plain_net": income - costs,
 		"refunds": refunds, "events": surprises, "furious": float(fury["share"]) * n, "why": str(fury["why"]),
 		"yard": yard, "lurgy": lurgy,
 		"net": income - costs - refunds - surprises - yard - lurgy,
@@ -4240,9 +4336,17 @@ func boats_tip() -> String:
 	return "%d beds, but lifeboat seats for only %d. Buy Lifeboats in Dry Dock ($%d) to carry more." % [total_beds(), pax_limit(), int(refit.next_cost("lifeboats"))]
 
 
+func suite_bookings() -> int:
+	# Suite beds sell by reputation alone, and more steeply than cabins do (scripts/suites.gd).
+	# Their guests are found a lifeboat seat before anybody else: they have paid for it several times over.
+	if suite_beds() == 0:
+		return 0
+	return mini(Suites.booked(suite_beds(), reputation), pax_limit())
+
+
 func bookings() -> int:
 	# The law wants a lifeboat seat for everyone, however many beds you have built.
-	return maxi(1, mini(int(round(total_beds() * fill())), pax_limit()))
+	return maxi(1, mini(int(round(cabin_beds() * fill())) + suite_bookings(), pax_limit()))
 
 
 func apply_refit() -> void:
@@ -4278,6 +4382,8 @@ func open_prices() -> void:
 		info[cat] = {"base": 0.0, "have": cat == "fare", "last_sales": prices.sales(cat), "last_balks": prices.balks_count(cat)}
 	info["fare"]["base"] = roundf(quote_ticket() / maxf(0.01, prices.fare_mult()))
 	info["fare"]["last_sales"] = v_tickets
+	if count_rooms("suite") > 0:
+		info["fare"]["suite_mult"] = Suites.fare_mult()      # a line of its own under the fare
 	for t in ["buffet", "bar", "shop", "pool", "theatre", "casino", "boutique"]:
 		var cat: String = prices.cat_for_room(t)
 		if cat == "":
@@ -4351,6 +4457,11 @@ func book_excursion(p) -> bool:
 	exc_sold[k] = int(exc_sold.get(k, 0)) + 1
 	if not exc_late.has(k):
 		exc_late[k] = randf() < float(best["risk"])      # one roll per coach
+	if Suites.is_guest(p.type):
+		# Not the coach: the private car, at a price to match. The same seat is gone either way.
+		best = best.duplicate()
+		best["price"] = float(best["price"]) * Suites.trip_mult(p.type)
+		v_suite_spend += float(best["price"]) - float(best["cost"])
 	p.tour["booked"] = best
 	var margin: float = float(best["price"]) - float(best["cost"])
 	money += margin
@@ -4380,6 +4491,8 @@ func total_beds_planned(plan: Array) -> int:
 	for item in plan:
 		if item[0] == "cabins":
 			n += int(DEFS["cabins"]["cap"])
+		elif item[0] == "suite":
+			n += Suites.BEDS
 	return n
 
 
@@ -4411,7 +4524,7 @@ func refund_trip(p) -> void:
 func career_stats(at_end: bool) -> Dictionary:
 	var counts := {}
 	for t in BUILD_ORDER:
-		if t != "sickbay":      # the goals were written for the twelve rooms that came first
+		if t != "sickbay" and t != "suite":      # the goals were written for the twelve rooms that came first
 			counts[t] = count_rooms(t)
 	var walkouts: int = int(v_gone["walkouts"])
 	var casino: float = float(v_gone["casino"])
@@ -4443,7 +4556,7 @@ func career_stats(at_end: bool) -> Dictionary:
 		"ports_this_cruise": ports_seen if at_end else [], "unlocked_ports": unlocked.size(), "beds": total_beds(),
 		"rooms": counts, "stewards": count_crew("steward"), "cleaners": count_crew("cleaner"), "engineers": count_crew("engineer"), "officers": count_crew("officer"),
 		"refit_levels": levels, "refit_maxed": maxed, "tours_sold": tours if at_end else 0,
-		"casino_income": casino if at_end else 0.0, "shop_income": shop if at_end else 0.0}
+		"casino_income": casino if at_end else 0.0, "shop_income": shop if at_end else 0.0, "suite_happy": v_suite_happy if at_end else 0}
 
 
 func pay_goals(done: Array) -> void:
@@ -4481,7 +4594,7 @@ func save_data() -> Dictionary:
 	var who: Array = []      # everyone aboard by name; the two counts beside it are for older versions of the game
 	for c in crew:
 		who.append({"name": c.name, "job": c.role, "quip": c.quip, "face": c.face, "pace": c.pace, "speed": c.speed,
-			"trait": c.trait_id, "trips": c.trips, "wage": c.wage, "ask": c.ask, "waited": c.waited})
+			"trait": c.trait_id, "trips": c.trips, "wage": c.wage, "ask": c.ask, "waited": c.waited, "put_off": c.put_off})
 	var rs: Array = []
 	for r in rooms:
 		rs.append({"type": r.type, "cell": SaveGame.cell_to(r.rect.position), "door": r.door, "wear": r.wear})
@@ -4637,6 +4750,7 @@ func load_game(slot: int) -> bool:
 			c.wage = cl["wage"]
 			c.ask = cl["ask"]
 			c.waited = cl["waited"]
+			c.put_off = c.ask > 0.0 and it.get("put_off") is bool and bool(it.get("put_off"))
 			# Crew saved before anyone had a trait keep a clean sheet unless they came from the quay.
 			c.trait_id = cl["trait"] if (it.has("trait") or c.face != "") else ""
 			crew_tune(c)

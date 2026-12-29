@@ -27,10 +27,11 @@ const SEATS := {
 	"boutique": [Vector2(21, 46), Vector2(53, 46), Vector2(85, 46)],
 	"casino": [Vector2(20, 52), Vector2(34, 52), Vector2(48, 52), Vector2(64, 32), Vector2(78, 54), Vector2(92, 58), Vector2(106, 54), Vector2(100, 70)],
 	"sickbay": [Vector2(16, 27), Vector2(39, 27)],
+	"suite": [Vector2(20, 28), Vector2(38, 28)],
 }
 # How the people in a room are posed: sit, bed, swim, hide (behind a cubicle door) or stand.
 const POSE := {"cabins": "bed", "buffet": "sit", "toilet": "hide", "bar": "sit", "theatre": "sit",
-	"pool": "swim", "mess": "sit", "casino": "sit", "sickbay": "bed"}
+	"pool": "swim", "mess": "sit", "casino": "sit", "sickbay": "bed", "suite": "bed"}
 # Where the steward running the room stands.
 const POST := {"checkin": Vector2(30, 17), "buffet": Vector2(108, 30), "bar": Vector2(78, 17), "theatre": Vector2(140, 108),
 	"shop": Vector2(81, 40), "boutique": Vector2(111, 38), "casino": Vector2(92, 20), "sickbay": Vector2(72, 44)}
@@ -265,6 +266,32 @@ static func furniture(ci: CanvasItem, type: String, o: Vector2, col: Color) -> v
 			ci.draw_rect(Rect2(o + Vector2(80.5, 41), Vector2(3, 1)), INK)
 			ci.draw_rect(Rect2(o + Vector2(80.5, 44), Vector2(3, 1)), INK)
 			ci.draw_rect(Rect2(o + Vector2(80.5, 47), Vector2(3, 1)), INK)
+		"suite":
+			# posher than a Cabin Block: gold trim round the walls, a rug, one big bed, a pot plant, and something on ice
+			ci.draw_rect(Rect2(o + Vector2(5, 15), Vector2(80, 40)), GOLD, false, 1.0)
+			box(ci, Rect2(o + Vector2(7, 40), Vector2(46, 14)), Color(0.62, 0.16, 0.24), 3, GOLD, 1)      # the rug the bed stands on
+			box(ci, Rect2(o + Vector2(9, 17), Vector2(40, 34)), WHITE, 4, INK, 1)      # the bed: one, and wide
+			box(ci, Rect2(o + Vector2(9, 17), Vector2(40, 5)), WOOD, 3, INK, 1)      # with a headboard
+			ci.draw_rect(Rect2(o + Vector2(12, 18), Vector2(34, 1)), GOLD)
+			box(ci, Rect2(o + Vector2(10, 33), Vector2(38, 17)), Color(0.48, 0.24, 0.62), 3)      # a plum counterpane
+			ci.draw_rect(Rect2(o + Vector2(10, 33), Vector2(38, 3)), WHITE)
+			ci.draw_rect(Rect2(o + Vector2(10, 44), Vector2(38, 2)), GOLD)
+			box(ci, Rect2(o + Vector2(13, 23), Vector2(15, 8)), Color(0.9, 0.92, 0.98), 3)      # two plump pillows
+			box(ci, Rect2(o + Vector2(30, 23), Vector2(15, 8)), Color(0.9, 0.92, 0.98), 3)
+			# the pot plant
+			box(ci, Rect2(o + Vector2(72, 25), Vector2(10, 8)), Color(0.78, 0.42, 0.26), 2, INK, 1)
+			ci.draw_circle(o + Vector2(77, 21), 5.5, INK)
+			ci.draw_circle(o + Vector2(77, 21), 4.6, Color(0.26, 0.62, 0.34))
+			ci.draw_circle(o + Vector2(74.5, 19.5), 2.4, Color(0.4, 0.76, 0.44))
+			ci.draw_circle(o + Vector2(79.5, 22.5), 2.0, Color(0.4, 0.76, 0.44))
+			# a little table, with something on ice
+			ci.draw_circle(o + Vector2(66, 44), 7.5, INK)
+			ci.draw_circle(o + Vector2(66, 44), 6.5, GOLD)
+			ci.draw_circle(o + Vector2(66, 44), 5.0, WHITE)
+			box(ci, Rect2(o + Vector2(62.5, 41), Vector2(5, 6)), STEEL, 1, INK, 1)
+			ci.draw_rect(Rect2(o + Vector2(64, 37.5), Vector2(2, 4)), Color(0.2, 0.5, 0.3))
+			ci.draw_circle(o + Vector2(70, 45.5), 1.3, Color(0.98, 0.9, 0.55))
+			box(ci, Rect2(o + Vector2(76, 39), Vector2(8, 11)), Color(0.48, 0.24, 0.62), 3, GOLD, 1)      # and an armchair to drink it in
 		_:
 			pass
 

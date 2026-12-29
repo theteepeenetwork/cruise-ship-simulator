@@ -23,7 +23,7 @@ const BODY := {
 	"regular": Color(0.82, 0.83, 0.87), "pensioner": Color(0.72, 0.62, 0.92), "family": Color(1.0, 0.6, 0.2),
 	"party": Color(1.0, 0.3, 0.65), "roller": Color(1.0, 0.84, 0.25), "culture": Color(0.2, 0.7, 0.65),
 	"pincher": Color(0.55, 0.65, 0.4), "steward": Color(0.97, 0.97, 0.97), "cleaner": Color(0.25, 0.5, 0.95),
-	"engineer": Color(0.33, 0.36, 0.42), "officer": Color(0.13, 0.2, 0.45),
+	"engineer": Color(0.33, 0.36, 0.42), "officer": Color(0.13, 0.2, 0.45), "swell": Color(0.46, 0.22, 0.62),
 }
 
 
@@ -47,7 +47,7 @@ var TILE := 30
 var atlas: ImageTexture = null
 var sea_t := 1.0
 var widths := {}
-const KINDS := ["regular", "pensioner", "family", "party", "roller", "culture", "pincher", "steward", "cleaner", "engineer", "officer"]
+const KINDS := ["regular", "pensioner", "family", "party", "roller", "culture", "pincher", "steward", "cleaner", "engineer", "officer", "swell"]      # new kinds go on the end: the rows above are looked up by number
 const CELL := Vector2(36, 40)
 const ShelfButton = preload("res://scripts/shelf_button.gd")
 const MINT := Color("80d0bf")
@@ -652,6 +652,9 @@ func person_vec(ci: CanvasItem, base: Vector2, pos: Vector2, kind: String, mood:
 			ci.draw_circle(bc + Vector2(0, 2.7), 1.0, Color(0.7, 0.85, 1.0))
 		elif kind == "roller":
 			ci.draw_rect(Rect2(bc + Vector2(-2, 1.5), Vector2(4, 1.6)), INK)      # bow tie
+		elif kind == "swell":
+			for px in [-3.0, -1.0, 1.0, 3.0]:      # the pearls
+				ci.draw_circle(bc + Vector2(px, 1.6 - absf(px) * 0.35), 1.0, Color(0.99, 0.98, 0.94))
 	ci.draw_circle(hc, 5.2, INK)
 	var fc: Color = face(mood) if mood >= 0.0 else SKIN[id % SKIN.size()]
 	if tired:
@@ -680,6 +683,14 @@ func person_vec(ci: CanvasItem, base: Vector2, pos: Vector2, kind: String, mood:
 			ci.draw_rect(Rect2(hc + Vector2(-3.6, -10.5), Vector2(7.2, 7.0)), INK)
 			ci.draw_rect(Rect2(hc + Vector2(-5.4, -4.4), Vector2(10.8, 1.8)), INK)
 			ci.draw_rect(Rect2(hc + Vector2(-3.6, -6.2), Vector2(7.2, 1.5)), BRASS)
+		"swell":
+			# a coronet, worn as if by accident, and a monocle
+			ci.draw_colored_polygon(PackedVector2Array([hc + Vector2(-5.0, -2.6), hc + Vector2(-5.4, -8.6), hc + Vector2(-2.6, -6.2), hc + Vector2(0, -9.8), hc + Vector2(2.6, -6.2), hc + Vector2(5.4, -8.6), hc + Vector2(5.0, -2.6)]), INK)
+			ci.draw_colored_polygon(PackedVector2Array([hc + Vector2(-4.0, -3.4), hc + Vector2(-4.3, -6.8), hc + Vector2(-2.4, -5.0), hc + Vector2(0, -8.2), hc + Vector2(2.4, -5.0), hc + Vector2(4.3, -6.8), hc + Vector2(4.0, -3.4)]), BRASS)
+			ci.draw_circle(hc + Vector2(0, -4.8), 1.0, Color(0.85, 0.15, 0.25))
+			if pose != "bed":
+				ci.draw_arc(hc + Vector2(1.8, -0.8), 1.9, 0.0, TAU, 10, BRASS, 0.9)
+				ci.draw_line(hc + Vector2(3.4, 0.4), hc + Vector2(4.4, 3.6), BRASS, 0.7)
 		"culture":
 			ci.draw_circle(hc + Vector2(-1.0, -3.9), 3.6, Color(0.55, 0.12, 0.2))      # beret
 			ci.draw_circle(hc + Vector2(-1.0, -4.9), 3.2, Color(0.7, 0.16, 0.25))

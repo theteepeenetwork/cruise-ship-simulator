@@ -34,6 +34,7 @@ const GOLDEN_RATING := 75.0      # a "golden" cruise is profitable and rated at 
 #   cruises       cruises recorded                       t_pax / t_tours / t_profit   career totals
 #   t_ports       distinct ports ever called at          s_profit     profitable cruises in a row
 #   s_golden      cruises in a row both profitable and rated 75+
+#   t_swells      Suite guests sent home happy, career total (stats key "suite_happy" for one cruise)
 const GOALS := [
 	# ------------------------------------------------------------ early: 1 anchor each
 	{"id": "maiden", "tier": "early", "title": "Maiden Voyage", "anchors": 1, "reward": 500.0,
@@ -85,6 +86,9 @@ const GOALS := [
 	{"id": "grease_monkey", "tier": "mid", "title": "Grease Monkey", "anchors": 2, "reward": 3000.0,
 		"desc": "Buy six upgrade levels in the dry dock. On first-name terms now.",
 		"conds": [["refit_levels", ">=", 6]]},
+	{"id": "carriage_trade", "tier": "mid", "title": "The Carriage Trade", "anchors": 2, "reward": 2500.0,
+		"desc": "Send ten Suite guests home happy, in all. They will mention it at the club.",
+		"conds": [["t_swells", ">=", 10]]},
 	# ------------------------------------------------------------ late: a refitted 100+ ship
 	{"id": "swimming_in_it", "tier": "late", "title": "Swimming in It", "anchors": 3, "reward": 6000.0,
 		"desc": "Make $25,000 profit on one cruise. The pool is for passengers.",
@@ -119,6 +123,7 @@ var done := {}                 # goal id -> true
 var cruises := 0               # cruises recorded
 var t_pax := 0
 var t_tours := 0
+var t_swells := 0              # Suite guests who went home happy
 var t_profit := 0.0
 var ports_seen := {}           # port id -> true (home excluded)
 var s_profit := 0              # profitable cruises in a row
@@ -138,6 +143,7 @@ func record_cruise(stats: Dictionary) -> Array:
 	var rating: float = _num(stats, "rating")
 	t_pax += int(_num(stats, "pax"))
 	t_tours += int(_num(stats, "tours_sold"))
+	t_swells += int(_num(stats, "suite_happy"))
 	t_profit += profit
 	for id in _cruise_ports(stats):
 		ports_seen[id] = true
@@ -280,6 +286,7 @@ func reset() -> void:
 	cruises = 0
 	t_pax = 0
 	t_tours = 0
+	t_swells = 0
 	t_profit = 0.0
 	ports_seen = {}
 	s_profit = 0
@@ -299,7 +306,7 @@ func save_state() -> Dictionary:
 			ids.append(g["id"])
 	return {
 		"version": 1, "done": ids, "cruises": cruises, "t_pax": t_pax, "t_tours": t_tours,
-		"t_profit": t_profit, "ports": ports_seen.keys(), "s_profit": s_profit, "s_golden": s_golden,
+		"t_profit": t_profit, "t_swells": t_swells, "ports": ports_seen.keys(), "s_profit": s_profit, "s_golden": s_golden,
 		"best": best.duplicate(), "last": last.duplicate(),
 	}
 
@@ -315,6 +322,7 @@ func load_state(d: Dictionary) -> void:
 	cruises = int(_num(d, "cruises"))
 	t_pax = int(_num(d, "t_pax"))
 	t_tours = int(_num(d, "t_tours"))
+	t_swells = int(_num(d, "t_swells"))      # a save from before Suites: none yet
 	t_profit = _num(d, "t_profit")
 	s_profit = int(_num(d, "s_profit"))
 	s_golden = int(_num(d, "s_golden"))
@@ -395,6 +403,8 @@ func _val(src: String, stats: Dictionary) -> float:
 			return float(t_pax)
 		"t_tours":
 			return float(t_tours)
+		"t_swells":
+			return float(t_swells)
 		"t_profit":
 			return t_profit
 		"t_ports":

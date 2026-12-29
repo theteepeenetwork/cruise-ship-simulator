@@ -106,11 +106,8 @@ func setup(game) -> void:
 	var x := 12.0
 	for t in g.BUILD_ORDER:
 		var d: Dictionary = g.DEFS[t]
-		var w := 68.0      # thirteen rooms and five tools across 1,280
-		if t == "cabins":
-			w = 78.0
-		elif t == "mess":
-			w = 72.0
+		# Fourteen rooms and five tools across 1,280: each tile is as wide as its name needs, and no narrower than a tool.
+		var w: float = maxf(60.0, ceilf(ThemeDB.fallback_font.get_string_size(str(d["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x) + 10.0)
 		var b := make("tile", d["name"], Vector2(x, 9), Vector2(w, 84), bs)
 		b.room_id = t
 		b.cost = int(d["cost"])

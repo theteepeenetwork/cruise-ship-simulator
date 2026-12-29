@@ -6,6 +6,7 @@ extends SceneTree
 const Events = preload("res://scripts/events.gd")
 const Engineering = preload("res://scripts/engineering.gd")
 const Sickbay = preload("res://scripts/sickbay.gd")
+const Suites = preload("res://scripts/suites.gd")
 const Room = preload("res://scripts/room.gd")
 
 var failed := 0
@@ -84,5 +85,15 @@ func _init() -> void:
 	check(with_bay > 0.0 and with_bay < bare * 0.1, "a Sick Bay leaves a small fraction of that ($%d)" % int(with_bay))
 	check(Sickbay.refund_guess(40, 200.0, 3, 1, false) == 0.0 and Sickbay.refund_guess(0, 200.0, 3, 0, false) == 0.0, "one cleaner, or no passengers: nothing set aside")
 	check(Sickbay.refund_guess(40, 200.0, 7, 0, false) < bare and Sickbay.refund_guess(40, 200.0, 1, 0, false) <= 40 * Sickbay.NO_MOP_SHARE * 200.0 * Sickbay.REFUND_SHARE + 0.01, "a longer cruise gives more of them time to get over it, and a day trip does not divide by zero")
+	# Suites: what their guests add to the forecast over the same number of ordinary passengers.
+	check(Suites.extra_income(0, 200.0, 3, 28.0) == 0.0, "no Suite guests: nothing added to the forecast")
+	check(is_equal_approx(Suites.extra_income(4, 200.0, 3, 28.0), 4 * 200.0 * (Suites.fare_mult() - 1.0) + 4 * 3 * 28.0 * (Suites.spend_mult() - 1.0)), "four Suite guests add the premium on four fares and their extra spending ($%d)" % int(Suites.extra_income(4, 200.0, 3, 28.0)))
+	check(is_equal_approx(Suites.fare(200.0), 200.0 * Suites.fare_mult()) and Suites.fare_mult() >= 2.0 and Suites.spend_mult() >= 2.0, "a Suite fare is %s times the ticket, and its guests spend double" % Suites.mult_text())
+	check(Suites.booked(4, 20.0) == 0 and Suites.booked(4, Suites.SELLS_FROM) == 0 and Suites.booked(4, 80.0) == 4 and Suites.booked(4, 100.0) == 4 and Suites.booked(0, 100.0) == 0, "Suites sell nothing at one star and every bed at four")
+	var climbing := true
+	for rep in range(0, 100):
+		if Suites.booked(8, float(rep + 1)) < Suites.booked(8, float(rep)):
+			climbing = false
+	check(climbing and Suites.booked(8, (Suites.SELLS_FROM + Suites.SELLS_OUT) * 0.5) == 4, "a better name never sells fewer Suite beds; half of them halfway up")
 	print("FORECAST: %s" % ("PASS" if failed == 0 else "FAIL (%d)" % failed))
 	quit()

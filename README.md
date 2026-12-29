@@ -25,13 +25,14 @@ A new game starts with a short tour that points at each thing to click, from the
 - Wear and tear: rooms that serve passengers wear out with use and end up OUT OF ORDER. An engineer services them before they break and mends them when they do, and the job takes longer the more worn and the bigger the room is, so one engineer keeps up with about sixty beds and a big ship wants two. With none aboard, rooms stay broken until the shipyard mends them back home, at $200 a room. At sea you can call the shipyard out to one broken room for $350, cash: with no engineer aboard the tannoy says so at the first breakdown of a cruise, and again whenever the last Toilets, the last Buffet or the last thing to do aboard goes. Before that, the first press of Board warns about any room on its last legs, or wearing fast enough to break before home
 - The lurgy: a filthy room can send a passenger away ill, and ten points crosser about it. The ill go green, mope, make three times the mess in the Toilets and keep away from the bar, the shops and the Tour Desk, and stay off all three for half a day after they are better. A Sick Bay with a steward as its nurse cures them for $35; without one they take to their cabins for a day and a half, and anyone still ill at the gangway claims a quarter of the fare back. The Sick Bay wears out like any other room
 - Rowdy passengers: every drink at the Bar (and, less so, the Casino) makes a passenger tipsier, party people fastest; time, a plate from the Buffet or a lie down wears it off. Three or four quick ones and they turn rowdy (one passenger in seven a cruise at most, and nobody at all with fewer than twenty aboard; the rest stop at merry): they sing, roam the corridors instead of using the rooms, spill things, and knock the mood of everybody in earshot, who complain, once each however many are singing (except the party crowd, who join in). Left alone they sober up after a sea day with a headache and spend nothing more that day. A Master-at-Arms ($65 a day) walks them to their cabin instead, where they sleep it off in seconds. One copes with about forty beds and a Bar; a big ship with two Bars wants two
+- Suites: the floor space of a Cabin Block, two beds instead of four, $4,000 and $60 a day. Their guests pay two and a half times the fare (the Price List shows it under the cruise fare) and spend double in the bars, shops, Casino and ashore, where they take the private car. They book by the ship's name and nothing else: none at 40% reputation or below, every bed from 70%. They give up on a queue sooner, complain about a room half as dirty, mind the singing twice as much, and rest only in their own Suite. A furious one wants the whole fare back, not half. And they are listened to: each one who goes home happy (mood 70 or better) adds a point to the ship's reputation, each one who goes home cross (below 50) takes three off, ten at most either way in a cruise. On a well-run ship two Suites earn more than two more Cabin Blocks would; on a grubby one they lose money, and four of them cost the ship its name
 - The Purser's Office: named applicants, each with a walking pace and sometimes a trait (tireless, charmer, demon scrubber, fond of a nap, percussive methods, firm but fair)
-- Service stripes: every third cruise earns a stripe, a tenth less tiring, and a request for a pay rise. Ignore it for two cruises and they leave
+- Service stripes: every third cruise earns a stripe, a tenth less tiring, and a request for a pay rise. Ignore it for two cruises and they leave. "Not now" on the request says so out loud; it buys no extra time, and the row then says how long they will wait
 - A forecast before you sail that sets money aside for refunds, surprises, the shipyard's bill for rooms about to give with no engineer aboard, and the lurgy on a ship with no cleaners
 - Voyage planner with twelve ports, provisions, theatre bookings, random events and six passenger types
 - Excursions sold through a Tour Desk, a price list for the fare and every outlet, a Casino and Duty Free
 - Dry Dock with ten permanent upgrades
-- A career of 25 goals across six ranks, three save slots and an autosave
+- A career of 26 goals across six ranks, three save slots and an autosave
 
 ## Tests
 
@@ -53,12 +54,15 @@ The lurgy is off under `--autotest` for the same reason. `--autotest --sick` tur
 
 Rowdiness is off under `--autotest` too. `--autotest --rowdy` turns it on and prints an `ORDER:` line for each cruise, and `--officers=1` hires a Master-at-Arms for the test ship. `--savetest` includes an `ORDER TEST`. For a picture, `--shot=play --select=pax:rowdy` makes three passengers rowdy and follows one, and `--select=pax:rowdy:escort --officers=1` has the Master-at-Arms take that one by the elbow. `--shot=inport --select=forecast:loud` is the forecast on the morning after a noisy cruise, and `--select=tip:crew` shows everything the Crew button can say in its tooltip at once.
 
+A ship with no Suite plays exactly as it did, dice and all, so there is no switch. `--autotest --suites=2` adds Suites to the test ship (after the Cabin Blocks, top row then bottom, so `--blocks=6` is the same floor as `--suites=2`) and prints a `SUITES:` line for each cruise. `--savetest` includes a `SUITE TEST`. For a picture, `--shot=play --suites=4 --select=pax:swell` follows a Suite guest, `--select=room:suite` opens a Suite's details, and `--shot=inport --shelf=build --tool=suite --suites=2` is the build card.
+
 ## Where things live
 
 - `scripts/game.gd`: the rules, the HUD wiring and input
 - `scripts/engineering.gd`: wear, breakdowns, the engineer's sums and the shipyard's bill
 - `scripts/sickbay.gd`: the lurgy: how it is caught, what it costs, the Sick Bay's fee and the tannoy's lines
 - `scripts/order.gd`: rowdy passengers: how tipsy a drink makes them, what the singing costs the neighbours, the Master-at-Arms's numbers and the tannoy's lines
+- `scripts/suites.gd`: Suites and their guests: how they book, what they pay, what they think of the ship and what that does to its name
 - `scripts/roster.gd`, `scripts/purser_office.gd`: who is on the quay, their traits, and the office that hires them
 - `scripts/ship_view.gd`, `scripts/room_art.gd`: everything drawn on deck
 - `scripts/audio.gd`: every sound, synthesised at startup
