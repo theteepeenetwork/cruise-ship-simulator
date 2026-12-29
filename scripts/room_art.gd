@@ -26,13 +26,14 @@ const SEATS := {
 	"desk": [Vector2(22, 47), Vector2(40, 47)],
 	"boutique": [Vector2(21, 46), Vector2(53, 46), Vector2(85, 46)],
 	"casino": [Vector2(20, 52), Vector2(34, 52), Vector2(48, 52), Vector2(64, 32), Vector2(78, 54), Vector2(92, 58), Vector2(106, 54), Vector2(100, 70)],
+	"sickbay": [Vector2(16, 27), Vector2(39, 27)],
 }
 # How the people in a room are posed: sit, bed, swim, hide (behind a cubicle door) or stand.
 const POSE := {"cabins": "bed", "buffet": "sit", "toilet": "hide", "bar": "sit", "theatre": "sit",
-	"pool": "swim", "mess": "sit", "casino": "sit"}
+	"pool": "swim", "mess": "sit", "casino": "sit", "sickbay": "bed"}
 # Where the steward running the room stands.
 const POST := {"checkin": Vector2(30, 17), "buffet": Vector2(108, 30), "bar": Vector2(78, 17), "theatre": Vector2(140, 108),
-	"shop": Vector2(81, 40), "boutique": Vector2(111, 38), "casino": Vector2(92, 20)}
+	"shop": Vector2(81, 40), "boutique": Vector2(111, 38), "casino": Vector2(92, 20), "sickbay": Vector2(72, 44)}
 
 static var _sb := StyleBoxFlat.new()
 
@@ -243,6 +244,27 @@ static func furniture(ci: CanvasItem, type: String, o: Vector2, col: Color) -> v
 			for k in 3:
 				box(ci, Rect2(o + Vector2(60 + k * 13, 70), Vector2(11, 15)), Color(0.75, 0.15, 0.2), 2, INK, 1)      # one-armed bandits
 				ci.draw_rect(Rect2(o + Vector2(62 + k * 13, 73), Vector2(7, 4)), WHITE)
+		"sickbay":
+			# two beds with mint blankets, a red cross on the wall, the nurse's desk and a trolley of remedies
+			for i in 2:
+				var sb: Vector2 = o + Vector2(7 + i * 23, 18)
+				box(ci, Rect2(sb, Vector2(18, 35)), WHITE, 3, INK, 1)
+				box(ci, Rect2(sb + Vector2(1, 14), Vector2(16, 20)), Color(0.55, 0.86, 0.76), 2)
+				ci.draw_rect(Rect2(sb + Vector2(1, 14), Vector2(16, 3)), WHITE)
+				box(ci, Rect2(sb + Vector2(3, 3), Vector2(12, 8)), Color(0.88, 0.94, 0.96), 3)
+				ci.draw_rect(Rect2(sb + Vector2(5, 26), Vector2(8, 2)), Color(0.4, 0.74, 0.64))      # a tucked-in fold
+			box(ci, Rect2(o + Vector2(58, 15), Vector2(26, 19)), WHITE, 3, INK, 1)
+			ci.draw_rect(Rect2(o + Vector2(68.5, 18), Vector2(5, 13)), Color(0.86, 0.16, 0.18))
+			ci.draw_rect(Rect2(o + Vector2(64.5, 22), Vector2(13, 5)), Color(0.86, 0.16, 0.18))
+			box(ci, Rect2(o + Vector2(54, 37), Vector2(10, 16)), STEEL, 2, INK, 1)      # the trolley
+			ci.draw_rect(Rect2(o + Vector2(56, 39), Vector2(2, 4)), Color(0.9, 0.5, 0.2))
+			ci.draw_rect(Rect2(o + Vector2(59, 39), Vector2(2, 4)), Color(0.4, 0.6, 0.9))
+			ci.draw_circle(o + Vector2(59, 48), 2.2, WHITE)
+			ci.draw_circle(o + Vector2(59, 48), 1.2, Color(0.95, 0.6, 0.75))
+			box(ci, Rect2(o + Vector2(79, 38), Vector2(6, 15)), WOOD_LIGHT, 2, INK, 1)      # clipboard rack
+			ci.draw_rect(Rect2(o + Vector2(80.5, 41), Vector2(3, 1)), INK)
+			ci.draw_rect(Rect2(o + Vector2(80.5, 44), Vector2(3, 1)), INK)
+			ci.draw_rect(Rect2(o + Vector2(80.5, 47), Vector2(3, 1)), INK)
 		_:
 			pass
 

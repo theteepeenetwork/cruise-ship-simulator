@@ -51,7 +51,8 @@ extends RefCounted
 #           needs["loo"]  = min(needs["loo"], ILL_LOO)
 #           needs["rest"] = min(needs["rest"], ILL_REST)
 #           needs["food"] = 100          (off their food)
-#       There is no lasting "ill" state: they queue for the toilets, then go and lie down.
+#       That is all the event does by itself. When the lurgy is switched on (game.gd, sick_on)
+#       each of them also catches it properly and stays ill: see scripts/sickbay.gd.
 #   {"type": "tannoy", "text": T}
 #       announce_text(T).
 #

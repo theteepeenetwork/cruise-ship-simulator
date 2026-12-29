@@ -11,6 +11,7 @@ const PaxTypes = preload("res://scripts/passenger_types.gd")
 const Ports = preload("res://scripts/ports.gd")
 const Roster = preload("res://scripts/roster.gd")
 const Engineering = preload("res://scripts/engineering.gd")
+const Sickbay = preload("res://scripts/sickbay.gd")
 
 const AT := Vector2(944, 56)
 const W := 320.0
@@ -188,7 +189,10 @@ func fill_build(t: String) -> void:
 	else:
 		row("Leaves you", money(g.money - cost), MINT)
 	row("Size", "%d by %d squares" % [d["size"].x, d["size"].y])
-	row("Staff", "Needs a steward to open" if g.STAFFED.has(t) else "No steward needed")
+	if t == "sickbay":
+		row("Staff", "Needs a steward to be the nurse")
+	else:
+		row("Staff", "Needs a steward to open" if g.STAFFED.has(t) else "No steward needed")
 	if Engineering.wears(t):
 		row("Upkeep", "Wears out with use. An engineer keeps it going.")
 	if t == "cabins":
@@ -197,7 +201,10 @@ func fill_build(t: String) -> void:
 		row("Holds", "%d crew on a break" % int(d["cap"]))
 	elif t != "checkin" and t != "desk":
 		row("Holds", "%d at a time" % int(d["cap"]))
-	if float(d["price"]) > 0.0:
+	if t == "sickbay":
+		row("Patients pay", "%s a cure" % money(Sickbay.FEE))
+		items.append({"k": "text", "v": "Filthy rooms spread the lurgy. The ill mope, avoid the fun, and want a quarter of the fare back if they go home green. Without a Sick Bay they take to their cabins for a day and a half."})
+	elif float(d["price"]) > 0.0:
 		row("Guests pay", "%s a visit" % money(d["price"]))
 	row("Running cost", "%s a day" % money(d["upkeep"]))
 
@@ -222,7 +229,7 @@ func fill_room(r) -> void:
 		sub_col = LOSS
 		sub_cross = true
 	elif staffed and r.worker == null:
-		sub = "Closed: no steward free"
+		sub = "Closed: no steward free to be the nurse" if r.type == "sickbay" else "Closed: no steward free"
 		sub_col = LOSS
 		sub_cross = true
 	elif staffed:
@@ -232,7 +239,7 @@ func fill_room(r) -> void:
 	if not staffed:
 		row("Staff", "No steward needed")
 	elif r.worker != null:
-		row("Staff", "%s is on duty" % r.worker.name + (", and asking for relief" if r.needs_relief else ""))
+		row("Staff", ("%s is the nurse today" if r.type == "sickbay" else "%s is on duty") % r.worker.name + (", and asking for relief" if r.needs_relief else ""))
 	else:
 		var resting := 0
 		var slumped := 0
@@ -274,6 +281,11 @@ func fill_room(r) -> void:
 			row("This cruise", "Served %d, earned %s" % [r.served, money(r.income)], MINT if r.income > 0.0 else CREAM)
 		if r.max_queue > 0 or r.giveups > 0:
 			row("Longest queue", "%d, and %d gave up" % [r.max_queue, r.giveups], LOSS if r.giveups > 0 else CREAM)
+	if r.type == "sickbay" and not in_port:
+		var ill: int = g.ill_aboard()
+		row("The lurgy", "Nobody aboard has it" if ill == 0 else ("One passenger has it" if ill == 1 else "%d passengers have it" % ill), LOSS if ill > 0 else CREAM)
+		if g.v_treated > 0:
+			row("Cured", "%d this cruise, at %s each" % [g.v_treated, money(Sickbay.FEE)], MINT)
 	row("Running cost", "%s a day" % money(d["upkeep"]))
 	if g.can_call_out(r):
 		act = "callout"
@@ -307,8 +319,15 @@ func fill_pax(p) -> void:
 		doing = "Going home"
 	elif p.state == g.ST_WALK and p.goal == "ashore":
 		doing = "Heading ashore"
+	if p.ill and p.need == "sickbed" and p.room != null and not p.room.dead:
+		doing = "In bed with the lurgy" if p.state == g.ST_INSIDE else "Off to bed with the lurgy"
 	sub = doing
 	row("One of the", str(ty.get("short", "Regulars")))
+	if p.ill:
+		var cure: String = {"none": "No Sick Bay aboard, so it is bed rest.", "shut": "The Sick Bay has no nurse.", "open": "The nurse will see them."}[g.sick_state()]
+		row("Health", "Has the lurgy. %s" % cure, LOSS)
+	elif p.immune:
+		row("Health", "Over the lurgy")
 	row("Mood", "%d%%" % (int(p.happy / 5.0) * 5), CREAM, float(int(p.happy / 5.0) * 5))
 	for n in [["food", "Food"], ["loo", "Toilet"], ["fun", "Fun"], ["rest", "Rest"], ["shop", "Shopping"]]:
 		var v: float = float(p.needs[n[0]])

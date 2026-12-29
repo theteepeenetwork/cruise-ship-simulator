@@ -317,6 +317,8 @@ func draw_live(ci: CanvasItem) -> void:
 			continue
 		var pose2 := "walk" if p.state == g.ST_WALK and p.climb <= 0.0 and p.lift_t <= 0.0 else "stand"
 		person(ci, p.pos, p.type, p.happy, vid(p), pose2, false)
+		if p.ill:
+			lurgy(ci, p.pos, pose2, vid(p))
 		if not p.checked_in:
 			RoomArt.box(ci, Rect2(p.pos + Vector2(5, 1), Vector2(6, 7)), Color(0.6, 0.33, 0.16), 1, INK, 1)
 			ci.draw_rect(Rect2(p.pos + Vector2(7, -1), Vector2(2, 2)), INK)
@@ -395,8 +397,14 @@ func room_live(ci: CanvasItem, r, px: Rect2, sailing: bool) -> void:
 			var p = r.inside[i]
 			var sp: Vector2 = o + RoomArt.seat(ty, i, px.size)
 			person(ci, sp, p.type, p.happy, vid(p), pose, false)
-			if pose == "bed":
+			if p.ill:
+				lurgy(ci, sp, pose, vid(p))
+			if pose == "bed" and ty != "sickbay":
 				zed(ci, sp + Vector2(4, -8))
+	if ty == "sickbay" and open and not r.inside.is_empty():
+		# the nurse's lamp is on while somebody is being seen
+		ci.draw_circle(o + Vector2(71, 13.5), 2.6, INK)
+		ci.draw_circle(o + Vector2(71, 13.5), 1.8, Color(1.0, 0.35, 0.3) if fmod(at * 2.0, 1.0) < 0.6 else Color(0.5, 0.15, 0.15))
 	# Grime builds up; filthy rooms attract an audience.
 	if r.dirt > 5.0:
 		var n: int = mini(7, int(r.dirt / 12.0) + 1)
@@ -669,6 +677,50 @@ func person_vec(ci: CanvasItem, base: Vector2, pos: Vector2, kind: String, mood:
 			ci.draw_colored_polygon(PackedVector2Array([hc + Vector2(-4.0, -2.4), hc + Vector2(-3.4, -4.6), hc + Vector2(-1.6, -6.1), hc + Vector2(1.6, -6.1), hc + Vector2(3.4, -4.6), hc + Vector2(4.0, -2.4)]), Color(1.0, 0.5, 0.1))
 			ci.draw_rect(Rect2(hc + Vector2(-6.2, -2.8), Vector2(12.4, 1.8)), INK)
 			ci.draw_rect(Rect2(hc + Vector2(-5.4, -2.5), Vector2(10.8, 1.1)), Color(1.0, 0.5, 0.1))
+
+
+func lurgy(ci: CanvasItem, pos: Vector2, pose: String, id: int) -> void:
+	# Somebody with the lurgy. Happy passengers have green faces too, so this is a
+	# different green all over: a pea-soup body with spots, a pale face with crossed
+	# eyes and a mouth that cannot settle, and the odd unhappy bubble. Drawn on top of
+	# the stamp from the sprite sheet.
+	var hc: Vector2 = pos
+	var upright: bool = pose == "walk" or pose == "sit" or pose == "stand"
+	if pose == "walk":
+		hc.y -= float(int(at * 3.5 + id) % 2)
+	elif pose == "sit":
+		hc.y += roundf(sin(at * 3.0 + id) * 0.6)
+	elif pose == "swim":
+		hc += Vector2(sin(at * 1.4 + id) * 2.5, cos(at * 1.1 + id) * 1.5).round()
+	hc = hc.round()
+	if upright:
+		var bc: Vector2 = hc + Vector2(0, 2.5 * PS)
+		hc.y -= 3.0 * PS
+		ci.draw_circle(bc, 5.2 * PS, Color(0.42, 0.62, 0.2))
+		ci.draw_circle(bc + Vector2(-2.6, 2.4), 1.3, Color(0.3, 0.46, 0.12))
+		ci.draw_circle(bc + Vector2(2.9, 1.2), 1.0, Color(0.3, 0.46, 0.12))
+		ci.draw_circle(bc + Vector2(0.4, 4.2), 0.9, Color(0.3, 0.46, 0.12))
+	var green := Color(0.78, 0.9, 0.5)
+	# the face below the hairline, so hats and hair still say who it is
+	var chin := PackedVector2Array()
+	var jaw := PackedVector2Array()
+	for i in 15:
+		var a: float = -0.5 + (PI + 1.0) * i / 14.0
+		chin.append(hc + Vector2(cos(a), sin(a)) * 4.3 * PS)
+		jaw.append(hc + Vector2(cos(a), sin(a)) * 5.2 * PS)
+	ci.draw_colored_polygon(jaw, INK)
+	ci.draw_colored_polygon(chin, green)
+	if pose == "bed":
+		ci.draw_multiline(PackedVector2Array([hc + Vector2(-3.1, -0.5), hc + Vector2(-1.2, -0.5), hc + Vector2(1.2, -0.5), hc + Vector2(3.1, -0.5)]), INK, 1.0)
+	else:
+		# eyes screwed up, and a mouth that cannot settle
+		ci.draw_multiline(PackedVector2Array([hc + Vector2(-3.4, -2.2), hc + Vector2(-1.2, -0.8), hc + Vector2(1.2, -0.8), hc + Vector2(3.4, -2.2)]), INK, 1.0)
+	ci.draw_polyline(PackedVector2Array([hc + Vector2(-3.0, 3.0), hc + Vector2(-1.5, 1.8), hc + Vector2(0, 3.0), hc + Vector2(1.5, 1.8), hc + Vector2(3.0, 3.0)]), INK, 1.0)
+	for i in 2:
+		var ph: float = fmod(at * 0.7 + i * 0.5 + id * 0.37, 1.0)
+		var bp: Vector2 = hc + Vector2(-5.0 + i * 10.0 + sin(at * 2.0 + i + id) * 1.5, -8.0 - ph * 9.0)
+		ci.draw_arc(bp, 1.6 + ph * 1.4, 0.0, TAU, 10, Color(0.1, 0.2, 0.05, 0.9 * (1.0 - ph)), 2.2)
+		ci.draw_arc(bp, 1.6 + ph * 1.4, 0.0, TAU, 10, Color(0.6, 0.95, 0.3, 1.0 - ph), 1.0)
 
 
 func face(mood: float) -> Color:

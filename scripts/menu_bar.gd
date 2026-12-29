@@ -105,11 +105,11 @@ func setup(game) -> void:
 	var x := 12.0
 	for t in g.BUILD_ORDER:
 		var d: Dictionary = g.DEFS[t]
-		var w := 73.0
+		var w := 68.0      # thirteen rooms and five tools across 1,280
 		if t == "cabins":
-			w = 80.0
+			w = 78.0
 		elif t == "mess":
-			w = 77.0
+			w = 72.0
 		var b := make("tile", d["name"], Vector2(x, 9), Vector2(w, 84), bs)
 		b.room_id = t
 		b.cost = int(d["cost"])
@@ -118,10 +118,10 @@ func setup(game) -> void:
 		b.chosen.connect(pick.bind(t))
 		tiles[t] = b
 		x += w + 3.0
-	x += 9.0
+	x += 7.0
 	var costs := {"wall": g.WALL_COST, "carpet": g.CARPET_COST, "stairs": g.STAIR_COST, "lift": g.LIFT_COST, "bulldoze": 0.0}
 	for e in TOOLS:
-		var w2 := 64.0 if e[0] == "bulldoze" else 58.0
+		var w2 := 62.0 if e[0] == "bulldoze" else 56.0
 		var b2 := make("tool", e[1], Vector2(x, 9), Vector2(w2, 84), bs)
 		b2.room_id = e[0]
 		b2.cost = int(costs[e[0]])

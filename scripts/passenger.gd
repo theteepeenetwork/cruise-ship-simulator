@@ -33,3 +33,8 @@ var show_slot := -1
 var climb := 0.0         # seconds spent on the current flight of stairs
 var riding := false      # shut in a lift between decks
 var lift_t := 0.0
+
+var ill := false         # has the lurgy (scripts/sickbay.gd)
+var ill_t := 0.0         # seconds spent ill so far
+var ill_griped := false  # has already complained that there is nowhere to be cured
+var immune := false      # had it this cruise: nobody catches it twice

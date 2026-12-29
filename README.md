@@ -23,6 +23,7 @@ A new game starts with a short tour that points at each thing to click, from the
 - Click any passenger to see their mood, needs and where they are going
 - Crew: stewards who run the rooms, cleaners, and engineers, all of whom need breaks
 - Wear and tear: rooms that serve passengers wear out with use and end up OUT OF ORDER. An engineer services them before they break and mends them when they do; with none aboard they stay broken until the shipyard mends them back home, at $200 a room. At sea you can call the shipyard out to one broken room for $350
+- The lurgy: a filthy room can send a passenger away ill. The ill go green, mope, make three times the mess in the Toilets and keep away from the bar, the shops and the Tour Desk. A Sick Bay with a steward as its nurse cures them for $35; without one they take to their cabins for a day and a half, and anyone still ill at the gangway claims a quarter of the fare back
 - The Purser's Office: named applicants, each with a walking pace and sometimes a trait (tireless, charmer, demon scrubber, fond of a nap, percussive methods)
 - Service stripes: every third cruise earns a stripe, a tenth less tiring, and a request for a pay rise. Ignore it for two cruises and they leave
 - Voyage planner with twelve ports, provisions, theatre bookings, random events and six passenger types
@@ -44,10 +45,13 @@ Each suite runs headless from the project folder:
 
 Wear is off under `--autotest` so the saved outputs still match. `--autotest --wear` turns it on, and `--engineers=2` hires engineers for the test ship. `--autotest --savetest` runs the built-in self-tests, including the breakdown one.
 
+The lurgy is off under `--autotest` for the same reason. `--autotest --sick` turns it on and prints a `SICK:` line for each cruise, `--sickbay` adds a Sick Bay and a steward to be its nurse, and `--cleaners=0` is the quickest way to an outbreak. `--savetest` includes a `SICK TEST`. For a picture, `--shot=play --select=pax:ill` gives a few passengers the lurgy and follows one.
+
 ## Where things live
 
 - `scripts/game.gd`: the rules, the HUD wiring and input
 - `scripts/engineering.gd`: wear, breakdowns, the engineer's sums and the shipyard's bill
+- `scripts/sickbay.gd`: the lurgy: how it is caught, what it costs, the Sick Bay's fee and the tannoy's lines
 - `scripts/ship_view.gd`, `scripts/room_art.gd`: everything drawn on deck
 - `scripts/audio.gd`: every sound, synthesised at startup
 - `scripts/guide.gd`: the first-voyage tour
