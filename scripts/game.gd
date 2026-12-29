@@ -38,6 +38,7 @@ const SaveGame = preload("res://scripts/savegame.gd")
 const Engineering = preload("res://scripts/engineering.gd")
 const Sickbay = preload("res://scripts/sickbay.gd")
 const Order = preload("res://scripts/order.gd")
+const SelfTests = preload("res://scripts/selftests.gd")
 
 # ---------------------------------------------------------------- layout
 const TILE := 30
@@ -231,6 +232,8 @@ var wear_on := true          # rooms wear out and break down. Off for --autotest
 var v_breaks := 0            # breakdowns this cruise
 var v_mends := 0             # rooms an engineer serviced or mended this cruise
 var test_cruises := 3        # --autotest plays this many cruises: --cruises=N for a longer look
+var test_callout := false    # --callout: the test captain calls the shipyard out when the tannoy offers it for the last room of its kind
+var test_latehire := false   # --latehire: and hires an engineer when Board warns that something will not last
 var sick_on := true          # passengers can catch the lurgy (scripts/sickbay.gd). Off for --autotest unless --sick is given
 var sick_force := -1.0       # tests: 0 to 1 stands in for the dice when somebody leaves a filthy room
 var sick_said := 0           # 0 nothing announced this cruise, 1 the first case, 2 the outbreak
@@ -381,6 +384,8 @@ func _ready() -> void:
 			PaxTypes.seeded = true
 			seed(int(a.get_slice("=", 1)))
 	autotest = args.has("--autotest")
+	test_callout = args.has("--callout")
+	test_latehire = args.has("--latehire")
 	wear_on = not autotest or args.has("--wear")
 	sick_on = not autotest or args.has("--sick")
 	rowdy_on = not autotest or args.has("--rowdy")
@@ -451,7 +456,9 @@ func _ready() -> void:
 			open_menu()
 			return
 		if args.has("--savetest"):
-			save_self_test()
+			var tests = SelfTests.new()
+			tests.setup(self)
+			tests.save_self_test()
 			get_tree().quit()
 			return
 		if shot_kind == "inport":
@@ -508,8 +515,15 @@ func _process(delta: float) -> void:
 			tool = shot_sel.substr(6)
 			details.refresh()
 			details.dodge_for(Vector2(1100, 300))
-		elif shot_sel == "forecast":
+		elif shot_sel.begins_with("forecast"):      # forecast, or forecast:loud for the morning after a noisy cruise
 			menu.show_forecast = true
+			if shot_sel.ends_with(":loud"):
+				last_rowdy = 3
+		elif shot_sel == "tip:crew":      # the Crew button's tooltip with everything it can say: a rise wanted, a noisy cruise, and (with --worn=90) worn rooms
+			last_rowdy = 3
+			if not crew.is_empty() and crew[0].ask <= 0.0:
+				crew[0].ask = Roster.raise_for(float(WAGE[crew[0].role]))
+			menu.hovered = menu.btn["crew"]
 		elif (shot_sel == "pax" or shot_sel == "pax:ill") and sel_pax == null:
 			for p in pax:
 				if p.state == ST_QUEUE or p.state == ST_WALK:
@@ -1114,13 +1128,19 @@ func start_voyage() -> void:
 				stairs_warned = true
 				announce_text("There are rooms on the upper deck and no stairs to reach them. Press Board again to sail anyway.")
 				return
-	if not (autotest or shot_mode) and not wear_warned and wear_on and count_crew("engineer") == 0:
+	if not shot_mode and not wear_warned and wear_on and count_crew("engineer") == 0:
 		# First press of Board with something about to give and nobody to mend it.
-		var shaky: Array = rooms.filter(func(r): return Engineering.wears(r.type) and r.wear >= Engineering.SHAKY)
-		if not shaky.is_empty():
-			wear_warned = true
-			announce_text("%s on its last legs and there is no engineer aboard. Hire one in the Purser's Office, or press Board again and hope." % ("The %s is" % DEFS[shaky[0].type]["name"] if shaky.size() == 1 else "%d rooms are" % shaky.size()))
-			return
+		var doomed: Array = rooms.filter(func(r): return Engineering.wont_last(r))
+		if not doomed.is_empty():
+			var warning: String = Engineering.board_line(doomed.map(func(r): return str(DEFS[r.type]["name"])), doomed.any(func(r): return r.wear >= Engineering.SHAKY))
+			if not autotest:
+				wear_warned = true
+				announce_text(warning)
+				return
+			print("   BOARD WARNING before cruise %d: %s" % [voyage + 1, warning])
+			if test_latehire:      # the test captain takes the hint
+				hire("engineer")
+				print("   LATE HIRE: an engineer, before cruise %d" % (voyage + 1))
 	if not (autotest or shot_mode) and not loss_warned and float(forecast()["net"]) < 0.0:
 		# First press of Board on a ship that cannot pay its way: say so before sailing.
 		loss_warned = true
@@ -1189,6 +1209,7 @@ func start_voyage() -> void:
 		r.engineer = null
 		r.dirt = 0.0
 		r.wanted = 0.0
+		r.wear_from = r.wear
 	v_n = bookings()
 	schedule = Ports.plan_days(stops)
 	ticket_price = quote_ticket()
@@ -1720,9 +1741,17 @@ func breakdown(r) -> void:
 		complain(p, Engineering.grumble(room_name), Engineering.HIT)
 	r.queue.clear()
 	r.wanted = 0.0
-	announce_text(Engineering.line(randi(), room_name, count_crew("engineer")))
+	# Was that the last place aboard to eat, to go or to be amused? With no engineer the tannoy says so, and what the shipyard can do.
+	var need: String = str(DEFS[r.type]["need"])
+	for other in rooms:
+		if other != r and not other.dead and str(DEFS[other.type]["need"]) == need and not Engineering.broken(other):
+			need = ""
+			break
+	announce_text(Engineering.line(randi(), room_name, count_crew("engineer"), v_breaks == 1, need))
 	if autotest:
 		print("   BREAKDOWN: %s, cruise %d day %d" % [room_name, voyage, day])
+		if test_callout and count_crew("engineer") == 0 and Engineering.LAST.has(need) and call_out(r):      # the test captain takes the tannoy up on it
+			print("   CALL-OUT: %s, cruise %d day %d, $%d" % [room_name, voyage, day, int(Engineering.CALLOUT_FEE)])
 
 
 func mend_nearly_done(r) -> bool:
@@ -2185,12 +2214,16 @@ func rowdy_verse(p) -> void:
 		if q.pos.distance_to(p.pos) > reach or deck_of(tile_of(q.pos)) != deck_of(where) or not Order.minds(q.type):
 			continue
 		var before: float = q.happy
-		if q.rowdy_by.has(id):
-			q.happy = clampf(q.happy - Order.HIT * float(q.T.get("fuss", 1.0)), 0.0, 100.0)
-		else:
-			q.rowdy_by[id] = true
+		if q.rowdy_by.is_empty():
+			# The first singer they meet is worth a complaint. After that it is the same complaint, only louder.
 			v_rowdy_gripes += 1
 			complain(q, Order.COMPLAINT, Order.HIT)
+		else:
+			q.happy = clampf(q.happy - Order.HIT * float(q.T.get("fuss", 1.0)), 0.0, 100.0)
+			if not q.rowdy_by.has(id):
+				q.thought = Order.COMPLAINT      # a new voice: the same face about it, but nothing new for the complaints book
+				q.thought_t = 3.0
+		q.rowdy_by[id] = true
 		v_rowdy_mood += before - q.happy
 	var best = null
 	var best_d := INF
@@ -3631,67 +3664,9 @@ func build_demo_ship() -> void:
 		if rowdy_on or officers > 0:
 			print("SHIP: rowdiness %s, %d %s" % ["on" if rowdy_on else "off", officers, "Master-at-Arms" if officers == 1 else "Masters-at-Arms"])
 		if not starter:
-			input_self_test()
-
-
-func fake_click(pos: Vector2) -> void:
-	var ev := InputEventMouseButton.new()
-	ev.button_index = MOUSE_BUTTON_LEFT
-	ev.pressed = true
-	ev.position = pos
-	_unhandled_input(ev)
-
-
-func fake_drag(pos: Vector2) -> void:
-	var ev := InputEventMouseMotion.new()
-	ev.button_mask = MOUSE_BUTTON_MASK_LEFT
-	ev.position = pos
-	_unhandled_input(ev)
-
-
-func input_self_test() -> void:
-	# Drives the same handlers the mouse does, to check building by hand works.
-	var ok := true
-	var before: int = rooms.size()
-	var walls_before: int = walls.size()
-	tool = "toilet"
-	fake_click(centre(Vector2i(12, 14)))
-	ok = ok and rooms.size() == before + 1 and grid_room.has(Vector2i(13, 15))
-	fake_click(centre(Vector2i(12, 14)))           # same spot again must be refused
-	ok = ok and rooms.size() == before + 1
-	tool = "wall"
-	fake_click(centre(Vector2i(20, 15)))
-	fake_drag(centre(Vector2i(21, 15)))
-	fake_drag(centre(Vector2i(22, 15)))
-	ok = ok and walls.has(Vector2i(20, 15)) and walls.has(Vector2i(22, 15)) and not walkable(Vector2i(21, 15))
-	ok = ok and find_path(Vector2i(21, 14), Vector2i(21, 16)).size() > 3   # must walk round
-	tool = "bulldoze"
-	fake_click(centre(Vector2i(20, 15)))
-	fake_drag(centre(Vector2i(21, 15)))
-	fake_drag(centre(Vector2i(22, 15)))
-	ok = ok and walls.size() == walls_before
-	fake_click(centre(Vector2i(12, 14)))
-	ok = ok and rooms.size() == before
-	tool = ""
-	selected = null
-	# Planner round trip: open, buy a port, set a route, close.
-	var keep_stops: Array = stops.duplicate()
-	var keep_unlocked: Array = unlocked.duplicate()
-	unlocked = Ports.free_ports()
-	var keep_money: float = money
-	open_planner()
-	ok = ok and planner.visible
-	money = 3000.0
-	_on_unlock("lilo_lagoon", 2500.0)
-	ok = ok and unlocked.has("lilo_lagoon") and is_equal_approx(money, 500.0)
-	_on_unlock("columnopolis", 9000.0)
-	ok = ok and not unlocked.has("columnopolis")
-	_on_itinerary(["flipflop_cay"])
-	ok = ok and not planner.visible and stops == ["flipflop_cay"] and Ports.plan_days(stops).size() == 3
-	stops = keep_stops
-	unlocked = keep_unlocked
-	money = keep_money
-	print("INPUT SELF-TEST: ", "PASS" if ok else "FAIL")
+			var tests = SelfTests.new()
+			tests.setup(self)
+			tests.input_self_test()
 
 
 # ================================================================ voyages and ports
@@ -4814,926 +4789,6 @@ func open_menu() -> void:
 	tool = ""
 	refresh_menu()
 	menu_bg.visible = not menu_bg.visible
-
-
-func save_self_test() -> void:
-	# Save the demo ship, wreck it, load it back and compare.
-	prices.set_level("bar", 3)
-	refit.set_level("engines", 2)
-	apply_refit()
-	money = 12345.0
-	voyage = 4
-	var before := [rooms.size(), total_beds(), crew.size(), walls.size(), carpets.size(), int(money), voyage, prices.level("bar"), refit.level("engines"), hull_w, unlocked.size(), stops.size()]
-	# Named crew: take one on from the quay, let one go, and expect the same people back.
-	var hired: String = str(applicants[0]["name"])
-	hire_applicant(applicants[0])
-	dismiss(crew[0])
-	# Service: three cruises earn a stripe and a request. One is paid, one is left waiting.
-	hire_applicant(applicants[0])
-	dismiss(crew[0])
-	var was_auto: bool = autotest
-	autotest = false
-	stagger_rises = false
-	var paid = crew[-2]
-	var waiting = crew[-1]
-	for i in 3:
-		crew_homecoming()
-	var sulking: float = paid.drain
-	var asked_ok: bool = paid.ask == 6.0 and waiting.ask == 6.0 and rises_asked() == crew.size()
-	pay_rise(paid)
-	asked_ok = asked_ok and paid.wage == 66.0 and paid.ask == 0.0 and paid.drain < sulking and is_equal_approx(wage_bill(), (crew.size() - 2) * 60.0 + 126.0 - 15.0 * count_crew("cleaner"))
-	crew_homecoming()
-	var names: Array = crew.map(func(c): return "%s/%s/%d/%s/%d/%d/%d/%d" % [c.name, c.role, c.pace, c.trait_id, c.trips, int(c.wage), int(c.ask), c.waited])
-	var quay: int = applicants.size()
-	var ok: bool = SaveGame.write(96, save_data())
-	money = 1.0
-	voyage = 0
-	prices.set_level("bar", 0)
-	while not rooms.is_empty():
-		demolish(rooms[0])
-	walls.clear()
-	ok = ok and load_game(96)
-	var after := [rooms.size(), total_beds(), crew.size(), walls.size(), carpets.size(), int(money), voyage, prices.level("bar"), refit.level("engines"), hull_w, unlocked.size(), stops.size()]
-	SaveGame.remove(96)
-	var names2: Array = crew.map(func(c): return "%s/%s/%d/%s/%d/%d/%d/%d" % [c.name, c.role, c.pace, c.trait_id, c.trips, int(c.wage), int(c.ask), c.waited])
-	var stayed: int = crew.size()
-	var sulker: String = crew[-1].name
-	var who_asks: int = rises_asked()
-	crew_homecoming()
-	autotest = was_auto
-	stagger_rises = true
-	var left_ok: bool = who_asks == stayed - 1 and crew.size() == 1 and not crew.any(func(c): return c.name == sulker) and crew[-1].wage == 66.0
-	print("PAY RISE TEST: ", "PASS" if asked_ok and left_ok else "FAIL", "  asked ", asked_ok, ", left ", left_ok, ", wage bill ", int(wage_bill()))
-	var crew_ok: bool = names == names2 and names2.any(func(n): return n.begins_with("%s/steward/%d/" % [hired, Roster.pace_of(hired)])) and applicants.size() == quay and quay == 38 + Roster.ENGINEERS.size() + Roster.OFFICERS.size() and crew[-1].face != ""
-	print("CREW SAVE TEST: ", "PASS" if crew_ok else "FAIL", "  ", names2.size(), " aboard, ", applicants.size(), " on the quay, last hired ", crew[-1].name)
-	print("SAVE SELF-TEST: ", "PASS" if ok and before == after else "FAIL", "  ", before, " -> ", after)
-	breakdown_self_test()
-	callout_self_test()
-	sick_self_test()
-	order_self_test()
-
-
-func callout_self_test() -> void:
-	# The shipyard call-out mends one broken room for its fee, and pay-rise requests
-	# come a few at a time rather than all at once.
-	var was_auto: bool = autotest
-	var was_phase: int = phase
-	autotest = false
-	phase = PH_SEA
-	var bar = first_room("bar")
-	bar.wear = Engineering.BROKEN
-	var had: float = money
-	var out_ok: bool = not room_open(bar) and can_call_out(bar) and call_out(bar) and bar.wear == 0.0 and is_equal_approx(had - money, Engineering.CALLOUT_FEE) and not call_out(bar)
-	# No money, no launch: the room stays broken and nothing is charged.
-	bar.wear = Engineering.BROKEN
-	var purse: float = money
-	money = Engineering.CALLOUT_FEE - 1.0
-	var skint_ok: bool = can_call_out(bar) and not call_out(bar) and Engineering.broken(bar) and money == Engineering.CALLOUT_FEE - 1.0 and lbl_tannoy.text.contains("cash")
-	money = purse
-	out_ok = out_ok and skint_ok
-	phase = PH_PORT
-	bar.wear = Engineering.BROKEN
-	out_ok = out_ok and not can_call_out(bar)
-	bar.wear = 0.0
-	while crew.size() < 9:
-		hire("steward")
-	for c in crew:
-		c.trips = Roster.STRIPE_EVERY - 1
-		c.wage = float(WAGE[c.role])
-		c.ask = 0.0
-		c.waited = 0
-	var cap: int = ceili(crew.size() / 4.0)
-	crew_homecoming()
-	var first_n: int = rises_asked()
-	for c in crew:
-		if c.ask > 0.0:
-			pay_rise(c)
-	crew_homecoming()
-	var second_n: int = rises_asked()
-	var paid_n: int = crew.filter(func(c): return c.wage > float(WAGE[c.role])).size()
-	var rise_ok: bool = first_n == cap and second_n == cap and paid_n == cap
-	phase = was_phase
-	autotest = was_auto
-	print("CALL-OUT TEST: ", "PASS" if out_ok and rise_ok else "FAIL", "  call-out ", out_ok, ", rises ", first_n, " then ", second_n, " of ", crew.size())
-
-
-func first_room(type: String):
-	for r in rooms:
-		if r.type == type:
-			return r
-	return null
-
-
-func breakdown_self_test() -> void:
-	# Wear a room right out through the door passengers leave by, see it shut, have an
-	# engineer walk over and mend it, then take wear and the engineer through a save.
-	var was_on: bool = wear_on
-	wear_on = true
-	for r in rooms:
-		r.wear = 0.0
-	v_breaks = 0
-	complaints.clear()
-	var pool = first_room("pool")
-	var bar = first_room("bar")
-	var need_visits: int = Engineering.visits_to_break("pool")
-	var open_until := true
-	for i in need_visits:
-		open_until = open_until and room_open(pool) and v_breaks == 0
-		if i == need_visits - 1:
-			var waiting = PaxScript.new()      # somebody in the queue when it goes
-			waiting.T = PaxTypes.get_type(PaxTypes.default_type())
-			waiting.room = pool
-			waiting.need = "fun"
-			waiting.state = ST_QUEUE
-			pool.queue.append(waiting)
-		var p = PaxScript.new()
-		p.type = PaxTypes.default_type()
-		p.T = PaxTypes.get_type(p.type)
-		p.room = pool
-		p.need = "fun"
-		p.state = ST_INSIDE
-		pool.inside.append(p)
-		leave_room(p)
-	var shut_ok: bool = open_until and not room_open(pool) and Engineering.broken(pool) and v_breaks == 1 and pool.queue.is_empty() \
-		and int(complaints.get(Engineering.grumble("Pool"), 0)) == 1 and lbl_tannoy.text.contains("The Pool ") and lbl_tannoy.text.contains("no engineer aboard")
-	# Nobody aboard can mend it: it stays shut however long the crew are left to it.
-	for i in 400:
-		for c in crew:
-			step_crew(c, 0.05)
-	shut_ok = shut_ok and not room_open(pool)
-	# An engineer goes to the broken room first, then to the worn one, and the job takes as long as the wear and the room are big:
-	# a Bar (six tiles) at 55 is 55 points at the going rate; a broken Pool (sixteen tiles) is 100 points at eleven sixths of it, and ten seconds of staring.
-	bar.wear = 55.0
-	hire("engineer")
-	var e = crew[-1]
-	var first_job := ""
-	var t_mend := 0.0
-	var t_service := 0.0
-	for i in 8000:
-		step_crew(e, 0.05)
-		if first_job == "" and e.room != null:
-			first_job = "%s/%s" % [e.room.type, e.goal]
-		if e.state == ST_INSIDE and e.goal == "mend":
-			if e.room == pool:
-				t_mend += 0.05
-			else:
-				t_service += 0.05
-		if pool.wear == 0.0 and bar.wear == 0.0 and e.room == null:
-			break
-	var mend_ok: bool = first_job == "pool/mend" and room_open(pool) and pool.wear == 0.0 and bar.wear == 0.0 and pool.engineer == null and bar.engineer == null \
-		and absf(t_mend - (100.0 * Engineering.SECS_PER_POINT * 11.0 / 6.0 + Engineering.MEND_EXTRA) * e.fix_mult) < 0.2 and absf(t_service - 55.0 * Engineering.SECS_PER_POINT * e.fix_mult) < 0.2 \
-		and is_equal_approx(Engineering.size_mult(bar), 1.0) and Engineering.size_mult(first_room("toilet")) < 1.0 and t_mend > 3.0 * t_service and v_mends >= 2 and e.wage == 70.0
-	# A room in fine fettle is left alone.
-	bar.wear = Engineering.WORN - 1.0
-	e.energy = 100.0      # rested: a long mend leaves them wanting the mess, which is not the point here
-	e.state = ST_IDLE
-	crew_decide(e)
-	mend_ok = mend_ok and e.room == null
-	# Through a save: one room worn, one broken, one engineer.
-	bar.wear = 62.0
-	pool.wear = Engineering.BROKEN
-	var who: String = e.name
-	var ok: bool = SaveGame.write(96, save_data())
-	var old_save: Dictionary = save_data()      # and the same ship as a save from before any of this
-	old_save.erase("engineers")
-	for it in old_save["rooms"]:
-		it.erase("wear")
-	old_save["crew"] = (old_save["crew"] as Array).filter(func(c): return c["job"] != "engineer")
-	old_save["applicants"] = (old_save["applicants"] as Array).filter(func(a): return a["job"] != "engineer")
-	bar.wear = 0.0
-	pool.wear = 0.0
-	dismiss(e)
-	ok = ok and load_game(96)
-	bar = first_room("bar")
-	pool = first_room("pool")
-	var save_ok: bool = ok and bar.wear == 62.0 and pool.wear == Engineering.BROKEN and not room_open(pool) and count_crew("engineer") == 1 \
-		and crew.any(func(c): return c.role == "engineer" and c.name == who and c.wage == 70.0)
-	# Home port: the yard mends the broken one, bills for it, and leaves the worn one alone.
-	var purse: float = money
-	var yard_said: String = yard_repairs()
-	var yard_ok: bool = money == purse - Engineering.YARD_FEE and pool.wear == 0.0 and bar.wear == 62.0 and yard_said.contains("$200") and yard_repairs() == "" and money == purse - Engineering.YARD_FEE
-	ok = SaveGame.write(96, old_save) and load_game(96)
-	SaveGame.remove(96)
-	var worn_after := 0.0
-	for r in rooms:
-		worn_after += r.wear
-	var old_ok: bool = ok and worn_after == 0.0 and count_crew("engineer") == 0 and applicants.filter(func(a): return a["job"] == "engineer").size() == Roster.ENGINEERS.size()
-	# Dismissed half way through a mend: the room is still broken and nobody is mending it.
-	# And nobody waits outside a broken room unless the engineer is nearly done.
-	pool = first_room("pool")
-	bar = first_room("bar")
-	pool.wear = Engineering.BROKEN
-	var fc_none: Dictionary = forecast()      # no engineer aboard and one room gone: the yard's fee is set aside
-	bar.wear = Engineering.SHAKY
-	var fc_two: Dictionary = forecast()
-	hire("engineer")
-	var e2 = crew[-1]
-	var fc_eng: Dictionary = forecast()
-	e2.room = pool
-	e2.goal = "mend"
-	e2.state = ST_INSIDE
-	e2.timer = Engineering.NEARLY + 20.0
-	pool.engineer = e2
-	var far_off: bool = not mend_nearly_done(pool)
-	var reader = test_pax()
-	reader.room = pool
-	reader.need = "fun"
-	reader.state = ST_QUEUE
-	pool.queue.append(reader)
-	for i in 60:
-		step_queue(reader, 0.05)
-	var sign_ok: bool = far_off and reader.state == ST_IDLE and pool.queue.is_empty() and reader.thought == Engineering.grumble("Pool")
-	e2.timer = Engineering.NEARLY - 1.0
-	reader.state = ST_QUEUE
-	reader.wait = 0.0
-	pool.queue.append(reader)
-	for i in 60:
-		step_queue(reader, 0.05)
-	sign_ok = sign_ok and mend_nearly_done(pool) and reader.state == ST_QUEUE and pool.queue.size() == 1
-	pool.queue.clear()
-	dismiss(e2)
-	var sacked_ok: bool = pool.engineer == null and Engineering.broken(pool) and not mend_nearly_done(pool) and count_crew("engineer") == 0 and not room_open(pool)
-	var fc_ok: bool = is_equal_approx(float(fc_none["yard"]), Engineering.YARD_FEE) and is_equal_approx(float(fc_two["yard"]), 2.0 * Engineering.YARD_FEE) and float(fc_eng["yard"]) == 0.0 \
-		and is_equal_approx(float(fc_none["net"]) + float(fc_none["refunds"]), float(fc_eng["net"]) + float(fc_eng["refunds"]) + float(fc_eng["costs"]) - float(fc_none["costs"]) - Engineering.YARD_FEE) and Engineering.wears("sickbay") and Engineering.visits_to_break("sickbay") == 50
-	pool.wear = 0.0
-	bar.wear = 0.0
-	wear_on = was_on
-	print("BREAKDOWN TEST: ", "PASS" if shut_ok and mend_ok and save_ok and yard_ok and old_ok and sign_ok and sacked_ok and fc_ok else "FAIL", "  shut ", shut_ok, " after ", need_visits, " visits, mended ", mend_ok,
-		" (", first_job, ", mend ", snappedf(t_mend, 0.1), "s, service ", snappedf(t_service, 0.1), "s), saved ", save_ok, ", yard ", yard_ok, ", old save ", old_ok, ", sign ", sign_ok, ", sacked ", sacked_ok, ", forecast ", fc_ok)
-
-
-func test_pax(at: Vector2i = GANGWAY + Vector2i(1, 0)):
-	# A checked-in Perfectly Ordinary Passenger with nothing on their mind, for the self-tests.
-	var p = PaxScript.new()
-	p.type = PaxTypes.default_type()
-	p.T = PaxTypes.get_type(p.type)
-	p.checked_in = true
-	p.happy = 70.0
-	p.pos = centre(at)
-	for k in p.needs:
-		p.needs[k] = 100.0
-	p.cabin = first_room("cabins")
-	return p
-
-
-func test_visit(p, r, need: String) -> void:
-	# Put somebody in a room and walk them out of it through the real door.
-	p.room = r
-	p.need = need
-	p.state = ST_INSIDE
-	r.inside.append(p)
-	leave_room(p)
-
-
-func sick_self_test() -> void:
-	# The lurgy from end to end: caught in a filthy room, kept away from the fun, cured
-	# and charged by the nurse, slept off without one, refunded at the gangway, and
-	# nothing at all when the switch is off.
-	var was_on: bool = sick_on
-	var was_phase: int = phase
-	var was_auto: bool = autotest
-	autotest = false
-	phase = PH_SEA
-	pax.clear()
-	complaints.clear()
-	for r in rooms:
-		r.dirt = 0.0
-		r.wear = 0.0
-		r.queue.clear()
-		r.inside.clear()
-	v_ill = 0
-	v_treated = 0
-	v_alone = 0
-	v_sick_left = 0
-	v_sick_refunds = 0.0
-	sick_said = 0
-	var loo = first_room("toilet")
-	var mess_one: float = float(DIRT["toilet"]) * float(PaxTypes.get_type(PaxTypes.default_type())["mess"]) * refit.value("dirt_mult")
-
-	# ---- the off-switch first: a filthy room, loaded dice, the event, the gangway. Nothing.
-	sick_on = false
-	sick_force = 0.0
-	loo.dirt = FILTHY
-	var o1 = test_pax()
-	pax.append(o1)
-	seed(4242)
-	var want_next: float = randf()
-	seed(4242)
-	test_visit(o1, loo, "loo")
-	var dice_untouched: bool = randf() == want_next      # the visit drew nothing from the dice
-	var off_ok: bool = not o1.ill and is_equal_approx(loo.dirt, FILTHY + mess_one) and dice_untouched
-	apply_effect({"type": "ill", "fraction": 1.0})
-	off_ok = off_ok and not o1.ill and o1.thought == "Feeling green" and v_ill == 0
-	o1.ill = true      # even somebody marked ill by hand is ignored
-	o1.happy = 80.0
-	var purse: float = money
-	var refunds0: float = v_refunds
-	step_pax(o1, 1.0)
-	leave_ship(o1)
-	off_ok = off_ok and money == purse and v_refunds == refunds0 and v_sick_left == 0 and o1.ill_t == 0.0 and Sickbay.report_line(v_ill, 0, 0, 0, 0.0) == ""
-	pax.clear()
-
-	# ---- catching it
-	sick_on = true
-	loo.dirt = FILTHY - 1.0
-	var c0 = test_pax()
-	test_visit(c0, loo, "loo")      # grubby is not filthy: safe, however the dice fall
-	loo.dirt = FILTHY
-	sick_force = 0.99
-	var c1 = test_pax()
-	test_visit(c1, loo, "loo")      # filthy, and lucky
-	sick_force = 0.0
-	loo.dirt = FILTHY
-	var a = test_pax()
-	pax.append(a)
-	test_visit(a, loo, "loo")      # filthy, and not
-	var hit_ok: bool = is_equal_approx(c1.happy - a.happy, Sickbay.CATCH_HIT) and a.frail_t == 0.0      # the same visit, ten points glummer
-	var said: String = lbl_tannoy.text
-	var catch_ok: bool = not c0.ill and not c1.ill and a.ill and v_ill == 1 and sick_said == 1 and said.contains("Build one") \
-		and Sickbay.chance("toilet", FILTHY, FILTHY, DIRT) == 0.10 and Sickbay.chance("pool", FILTHY, FILTHY, DIRT) == 0.04 and Sickbay.chance("desk", 100.0, FILTHY, DIRT) == 0.0
-	catch_ok = catch_ok and hit_ok
-	test_visit(a, loo, "loo")      # already ill: not counted twice
-	catch_ok = catch_ok and v_ill == 1
-	loo.dirt = 10.0
-	test_visit(a, loo, "loo")      # and an ill passenger is three times as hard on the Toilets
-	var mess_ok: bool = is_equal_approx(loo.dirt, 10.0 + mess_one * Sickbay.TOILET_MESS)
-	loo.dirt = 0.0
-	sick_force = -1.0
-
-	# ---- no fun while ill: a bored, well passenger makes for the fun; a bored, ill one for bed
-	var well = test_pax()
-	well.needs["fun"] = 5.0
-	well.needs["shop"] = 5.0
-	decide(well)
-	a.needs["fun"] = 5.0
-	a.needs["shop"] = 5.0
-	a.state = ST_IDLE
-	a.room = null
-	a.tour = {"day": 1, "ashore": true, "want": true, "booked": {}}
-	decide(a)
-	var gripes: int = int(complaints.get(Sickbay.COMPLAINT, 0))
-	var avoid_ok: bool = well.state == ST_WALK and well.need == "fun" and str(DEFS[well.room.type]["need"]) == "fun" \
-		and a.state == ST_WALK and a.need == "sickbed" and a.room == a.cabin and not bool(a.tour["want"]) and gripes == 1 and sick_state() == "none"
-	# In the queue for the bar when it strikes: out of the queue.
-	var bar = first_room("bar")
-	var b = test_pax()
-	pax.append(b)
-	b.room = bar
-	b.need = "fun"
-	b.state = ST_QUEUE
-	bar.queue.append(b)
-	fall_ill(b)
-	avoid_ok = avoid_ok and b.ill and b.state == ST_IDLE and bar.queue.is_empty()
-	pax.erase(b)
-
-	# ---- getting over it alone: about a day and a half, glummer for it, one complaint
-	var mood0: float = a.happy
-	var t_alone := 0.0
-	for i in 4000:
-		if not a.ill:
-			break
-		step_pax(a, 0.05)
-		t_alone += 0.05
-	var alone_ok: bool = not a.ill and a.immune and v_alone == 1 and absf(t_alone - Sickbay.alone_time(DAY_LEN)) < 0.2 and a.happy < mood0 - 3.0 \
-		and int(complaints.get(Sickbay.COMPLAINT, 0)) == 1 and v_treated == 0
-	alone_ok = alone_ok and is_equal_approx(a.frail_t, Sickbay.frail_time(DAY_LEN))      # over it, but not yet up to a cocktail
-	loo.dirt = FILTHY
-	sick_force = 0.0
-	a.state = ST_IDLE
-	test_visit(a, loo, "loo")      # nobody catches it twice
-	sick_force = -1.0
-	loo.dirt = 0.0
-	alone_ok = alone_ok and not a.ill and v_ill == 2      # a, and b from the bar queue
-
-	# ---- the Sick Bay: shut without a nurse, then cures and charges
-	var bay = place_room("sickbay", Vector2i(6, 4), 0, true)
-	var z = test_pax()
-	pax.append(z)
-	fall_ill(z)
-	z.happy = 60.0
-	var shut_said: bool = sick_state() == "shut"
-	decide(z)
-	var shut_ok: bool = bay != null and shut_said and z.need == "sickbed" and bay.wanted > 0.0 and int(complaints.get(Sickbay.COMPLAINT, 0)) == 2
-	hire("steward")
-	var nurse = crew[-1]
-	nurse.room = bay
-	nurse.goal = "work"
-	nurse.state = ST_INSIDE
-	bay.worker = nurse
-	z.state = ST_IDLE
-	z.room = null
-	z.need = ""
-	z.pos = centre(GANGWAY + Vector2i(1, 0))
-	z.cooldown["sick"] = 0.0
-	purse = money
-	var spend0: float = v_spend
-	decide(z)
-	var heading: bool = z.state == ST_WALK and z.room == bay and z.need == "sick" and sick_state() == "open"
-	var mood_in := -1.0
-	var t_bay := 0.0
-	for i in 4000:
-		if not z.ill:
-			break
-		if z.state == ST_INSIDE and z.room == bay:
-			mood_in = z.happy
-			t_bay += 0.05
-		step_pax(z, 0.05)
-	var cure_ok: bool = heading and not z.ill and z.immune and v_treated == 1 and is_equal_approx(money - purse, Sickbay.FEE) and is_equal_approx(v_spend - spend0, Sickbay.FEE) \
-		and bay.income == Sickbay.FEE and bay.served == 1 and absf(z.happy - mood_in - Sickbay.CURE_JOY) < 0.05 and t_bay > 4.5 and t_bay < 7.5 \
-		and int(complaints.get(Sickbay.COMPLAINT, 0)) == 2
-	# Cured, and off the bar for half a day: bored stiff, they still do not go, and boredom waits for them.
-	var frail_start: float = z.frail_t
-	z.needs["fun"] = 5.0
-	z.needs["shop"] = 5.0
-	z.tour = {"day": 1, "ashore": true, "want": true, "booked": {}}
-	z.state = ST_IDLE
-	z.room = null
-	decide(z)
-	var frail_ok: bool = absf(frail_start - Sickbay.frail_time(DAY_LEN)) < 0.1 and off_colour(z) and z.need != "fun" and z.need != "shop" and z.need != "tour" and bar.queue.is_empty()
-	z.state = ST_INSIDE      # parked somewhere harmless while the time passes
-	z.room = z.cabin
-	z.timer = 9999.0
-	for i in int(Sickbay.frail_time(DAY_LEN) / 0.05) + 2:
-		step_pax(z, 0.05)
-	frail_ok = frail_ok and z.frail_t <= 0.0 and not off_colour(z) and float(z.needs["fun"]) > 4.9      # frozen until the last tick
-	z.state = ST_IDLE
-	z.room = null
-	z.tour = {}
-	z.needs["food"] = 100.0
-	z.needs["loo"] = 100.0
-	z.needs["rest"] = 100.0
-	decide(z)
-	frail_ok = frail_ok and z.state == ST_WALK and z.need == "fun"
-	z.state = ST_IDLE
-	# A broken Sick Bay cures nobody, and says so.
-	bay.wear = Engineering.BROKEN
-	var y = test_pax()
-	pax.append(y)
-	fall_ill(y)
-	var bust_said: String = sick_state()
-	decide(y)
-	var bust_ok: bool = bust_said == "bust" and y.need == "sickbed" and Sickbay.line(0, "bust").contains("out of order") and Sickbay.WHERE.has("bust") and Sickbay.SPREAD.has("bust")
-	bay.wear = 0.0
-	# The nurse is dismissed with a patient on the couch: that one is seen out cured, the door shuts behind them.
-	y.state = ST_INSIDE
-	y.room = bay
-	y.need = "sick"
-	y.timer = 1.0
-	bay.inside.append(y)
-	dismiss(nurse)
-	var shut_again: bool = bay.worker == null and sick_state() == "shut" and not crew.has(nurse)
-	for i in 30:
-		step_pax(y, 0.05)
-	bust_ok = bust_ok and shut_again and not y.ill and v_treated == 2 and bay.inside.is_empty()
-	# Bulldozed with one patient inside and one in the queue: both are put out on deck, still ill, and go to bed.
-	var q1 = test_pax()
-	var q2 = test_pax()
-	for q in [q1, q2]:
-		pax.append(q)
-		fall_ill(q)
-		q.room = bay
-		q.need = "sick"
-	q1.state = ST_INSIDE
-	q1.timer = 3.0
-	bay.inside.append(q1)
-	q2.state = ST_QUEUE
-	bay.queue.append(q2)
-	# The room goes through a save like any other.
-	var save_ok: bool = SaveGame.write(96, save_data())
-	var no_bay: Dictionary = save_data()      # and a save from before there were Sick Bays has none to load
-	no_bay["rooms"] = (no_bay["rooms"] as Array).filter(func(it): return it["type"] != "sickbay")
-	demolish(bay)
-	var treated_then: int = v_treated
-	for i in 80:
-		step_pax(q1, 0.05)
-		step_pax(q2, 0.05)
-	var dozed_ok: bool = bay.dead and q1.ill and q2.ill and v_treated == treated_then and sick_state() == "none" and q1.need == "sickbed" and q2.need == "sickbed" \
-		and q1.room == q1.cabin and q2.state == ST_WALK
-	pax.erase(q1)
-	pax.erase(q2)
-	phase = PH_PORT
-	save_ok = save_ok and count_rooms("sickbay") == 0 and load_game(96) and count_rooms("sickbay") == 1 and first_room("sickbay").rect.position == Vector2i(6, 4)
-	var n_rooms: int = rooms.size()
-	save_ok = save_ok and SaveGame.write(96, no_bay) and load_game(96) and count_rooms("sickbay") == 0 and rooms.size() == n_rooms - 1
-	SaveGame.remove(96)
-	phase = PH_SEA
-
-	# ---- the event makes it last, and the gangway pays out a quarter of the fare
-	pax.clear()
-	v_ill = 0
-	sick_said = 0
-	var e1 = test_pax()
-	var e2 = test_pax()
-	pax.append(e1)
-	pax.append(e2)
-	apply_effect({"type": "ill", "fraction": 1.0})
-	var event_ok: bool = e1.ill and e2.ill and v_ill == 2 and e1.thought == Sickbay.THOUGHT and is_equal_approx(e1.happy, 70.0 - Events.ILL_HAPPY)
-	e1.happy = 80.0      # ill, but not furious
-	e2.happy = 80.0
-	e2.ill = false
-	purse = money
-	refunds0 = v_refunds
-	var furious0: int = v_furious
-	leave_ship(e2)
-	var refund_ok: bool = money == purse and v_refunds == refunds0
-	leave_ship(e1)
-	var owed: float = ticket_price * float(e1.T["fare"]) * Sickbay.REFUND_SHARE
-	refund_ok = refund_ok and owed > 0.0 and is_equal_approx(purse - money, owed) and is_equal_approx(v_refunds - refunds0, owed) and is_equal_approx(v_sick_refunds, owed) \
-		and v_sick_left == 1 and v_furious == furious0
-	var words: String = Sickbay.report_line(6, 4, 1, 1, 48.0)
-	var words_ok: bool = words == "Taken ill: 6. Treated in the Sick Bay: 4. Got over it in bed: 1. Still green at the gangway: 1, refunded $48." \
-		and Sickbay.report_line(6, 4, 0, 0, 0.0) == "Taken ill: 6. Treated in the Sick Bay: 4." and Sickbay.line(1, "open").contains("nurse is in") and Sickbay.line(2, "shut").contains("no steward free")
-	# The forecast sets refunds aside for the lurgy only on a ship with nobody to clean it.
-	phase = PH_PORT
-	hire("cleaner")      # one mop aboard is enough to say nothing
-	var fc_mop: Dictionary = forecast()
-	while count_crew("cleaner") > 0:
-		fire("cleaner")
-	var fc_filth: Dictionary = forecast()
-	var guess_ok: bool = float(fc_mop["lurgy"]) == 0.0 and float(fc_filth["lurgy"]) > 0.0 \
-		and is_equal_approx(float(fc_filth["lurgy"]), Sickbay.refund_guess(int(fc_filth["pax"]), quote_ticket(), Ports.plan_days(stops).size(), 0, false))
-	sick_on = false
-	guess_ok = guess_ok and float(forecast()["lurgy"]) == 0.0
-	phase = PH_SEA
-	pax.clear()
-	complaints.clear()
-	sick_on = was_on
-	phase = was_phase
-	autotest = was_auto
-	print("SICK TEST: ", "PASS" if off_ok and catch_ok and mess_ok and avoid_ok and alone_ok and shut_ok and cure_ok and save_ok and event_ok and refund_ok and words_ok and frail_ok and bust_ok and dozed_ok and guess_ok else "FAIL",
-		"  off-switch ", off_ok, ", caught ", catch_ok, ", toilet mess ", mess_ok, ", avoids fun ", avoid_ok, ", alone ", alone_ok, " (", snappedf(t_alone, 0.1), "s, mood ", snappedf(mood0, 0.1), " to ", snappedf(a.happy, 0.1),
-		"), bay shut ", shut_ok, ", cured ", cure_ok, " (", snappedf(t_bay, 0.1), "s), saved ", save_ok, ", event ", event_ok, ", refund ", refund_ok, " ($", int(owed), "), words ", words_ok, ", frail ", frail_ok, ", bust ", bust_ok, ", bulldozed ", dozed_ok, ", forecast ", guess_ok)
-
-
-func order_self_test() -> void:
-	# Rowdy passengers from end to end: nothing at all with the switch off; tipsy at the Bar and
-	# sober again with time, food and sleep; over the line and singing; the neighbours cross
-	# about it once each; the headache; the Master-at-Arms and the walk to bed; and nobody
-	# left stuck when the officer is dismissed or the cabin goes from under them.
-	var was_on: bool = rowdy_on
-	var was_sick: bool = sick_on
-	quiet_under = 0
-	var was_wear: bool = wear_on
-	var was_phase: int = phase
-	var was_auto: bool = autotest
-	var was_day: int = day
-	autotest = false
-	sick_on = false
-	wear_on = false
-	phase = PH_SEA
-	day = 1
-	pax.clear()
-	complaints.clear()
-	for c in crew.duplicate():
-		if c.role == "officer":
-			dismiss(c)
-	for r in rooms:
-		r.dirt = 0.0
-		r.wear = 0.0
-		r.queue.clear()
-		r.inside.clear()
-	for c in crew:
-		crew_release(c)
-	rebuild_occ()
-	v_rowdy = 0
-	v_escorted = 0
-	v_sobered = 0
-	v_rowdy_gripes = 0
-	v_rowdy_mood = 0.0
-	rowdy_said = false
-	prov.buy("drink", "", 60, Ports.HOME)      # something behind the bar
-	prov.buy("food", "decent", 20, Ports.HOME)
-	var bar = first_room("bar")
-	var buffet = first_room("buffet")
-	var one: float = Order.drink("bar", PaxTypes.default_type())
-	var step := 0.05
-
-	# ---- the off-switch first: drinks, a passenger marked rowdy by hand, an officer with nothing to do. Nothing.
-	rowdy_on = false
-	var o1 = test_pax(bar.entry)
-	pax.append(o1)
-	seed(4242)
-	var want_next: float = randf()
-	seed(4242)
-	for i in 6:
-		test_visit(o1, bar, "fun")
-	var dice_untouched: bool = randf() == want_next      # six drinks drew nothing from the dice
-	var off_ok: bool = dice_untouched and o1.tipsy == 0.0 and not o1.rowdy and v_rowdy == 0 and bar.served == 6
-	var o2 = test_pax(bar.entry + Vector2i(1, 0))
-	pax.append(o2)
-	o1.rowdy = true      # even somebody marked rowdy by hand is ignored
-	o1.hung_day = day
-	o1.state = ST_IDLE
-	o1.timer = 999.0
-	var food0: float = float(o1.needs["food"])
-	var dirt0: float = bar.dirt
-	for i in 200:
-		step_pax(o1, step)
-	off_ok = off_ok and o1.rowdy_t == 0.0 and float(o1.needs["food"]) < food0 and o2.happy == 70.0 and complaints.is_empty() and bar.dirt == dirt0 and not hungover(o1) and v_sobered == 0
-	hire("officer")
-	var idle_officer = crew[-1]
-	seed(4242)
-	for i in 100:
-		step_crew(idle_officer, step)
-	off_ok = off_ok and randf() == want_next and idle_officer.charge == null and idle_officer.state == ST_IDLE and o1.escort == null \
-		and Order.report_line(v_rowdy, v_escorted) == ""
-	dismiss(idle_officer)
-	pax.clear()
-
-	# ---- tipsy builds at the Bar, less at the Casino, and fades: with time, with a plate of food, with a lie down
-	rowdy_on = true
-	var a = test_pax(bar.entry)
-	pax.append(a)
-	test_visit(a, bar, "fun")
-	var build_ok: bool = a.tipsy == one and one == float(Order.DRINK["bar"]) and Order.drink("casino", a.type) < one and Order.drink("casino", a.type) > 0.0 \
-		and Order.drink("bar", "party") > one and Order.drink("bar", "pensioner") < one and Order.drink("pool", a.type) == 0.0
-	a.state = ST_IDLE
-	a.timer = 999.0
-	for i in 200:
-		step_pax(a, step)
-	var fade_ok: bool = absf(a.tipsy - (one - Order.FADE * 10.0)) < 0.05
-	a.tipsy = 80.0
-	test_visit(a, buffet, "food")
-	fade_ok = fade_ok and is_equal_approx(a.tipsy, 80.0 - Order.BUFFET_SOAK)
-	a.tipsy = 80.0
-	test_visit(a, a.cabin, "rest")
-	fade_ok = fade_ok and is_equal_approx(a.tipsy, 80.0 - Order.REST_SOAK)
-	var dry_stock: Dictionary = prov.save_state()      # empty shelves: no drink, no tipsiness
-	a.tipsy = 0.0
-	while prov.units("drink") > 0:
-		prov.consume("drink")
-	test_visit(a, bar, "fun")
-	build_ok = build_ok and a.tipsy == 0.0
-	prov.load_state(dry_stock)
-	complaints.clear()
-
-	# ---- the threshold: three are merry, the fourth is one over the eight, and the tannoy says who is not coming
-	a.tipsy = 0.0
-	var before_line := true
-	var visits := 0
-	while not a.rowdy and visits < 20:
-		before_line = before_line and v_rowdy == 0 and not rowdy_said
-		test_visit(a, bar, "fun")
-		visits += 1
-	var turn_ok: bool = before_line and a.rowdy and visits == ceili(Order.ROWDY_AT / one) and v_rowdy == 1 and rowdy_said and a.thought == Order.SONG \
-		and lbl_tannoy.text.contains("no Master-at-Arms") and order_state() == "none" and rowdy_aboard() == 1
-	turn_rowdy(a)
-	turn_ok = turn_ok and v_rowdy == 1      # not counted twice
-	# One singer is the most a ship this empty gets in a cruise: the next drinker stops at merry.
-	var merry = test_pax(bar.entry)
-	pax.append(merry)
-	for i in 8:
-		test_visit(merry, bar, "fun")
-	turn_ok = turn_ok and not merry.rowdy and v_rowdy == 1 and merry.tipsy == Order.ROWDY_AT - 1.0 and Order.most(2) == 1 and Order.most(13) == 1 and Order.most(32) == 4 and Order.most(0) == 1
-	pax.erase(merry)
-	# A rowdy passenger uses no rooms, however bored, and loses the trip ashore.
-	a.needs["fun"] = 5.0
-	a.tour = {"day": 1, "ashore": true, "want": true, "booked": {}}
-	a.state = ST_IDLE
-	decide(a)
-	turn_ok = turn_ok and a.room == null and a.need == "" and (a.state == ST_IDLE or (a.state == ST_WALK and a.goal == "wander")) and not bool(a.tour["want"])
-	a.needs["fun"] = 100.0
-
-	# ---- the neighbours: near ones lose mood every verse and complain once; far ones, party people and anyone indoors do not
-	a.state = ST_IDLE
-	a.timer = 999.0
-	a.pos = centre(bar.entry)
-	a.rowdy_pulse = Order.PULSE
-	a.rowdy_t = 0.0
-	var near = test_pax(bar.entry)
-	near.pos = a.pos + Vector2(TILE * 1.5, 0)
-	var far = test_pax(bar.entry)
-	far.pos = a.pos + Vector2(TILE * (Order.REACH + 1.5), 0)
-	var reveller = test_pax(bar.entry)
-	reveller.type = "party"
-	reveller.T = PaxTypes.get_type("party")
-	reveller.pos = a.pos + Vector2(0, TILE)
-	var indoors = test_pax(bar.entry)
-	indoors.pos = a.pos
-	indoors.state = ST_INSIDE
-	for q in [near, far, reveller, indoors]:
-		pax.append(q)
-	var all_dirt := 0.0
-	for r in rooms:
-		all_dirt += r.dirt
-	var food_then: float = float(a.needs["food"])
-	for i in int((Order.PULSE * 3.0 + 1.0) / step):
-		step_pax(a, step)
-	var dirt_now := 0.0
-	for r in rooms:
-		dirt_now += r.dirt
-	var verse_ok: bool = absf(near.happy - (70.0 - 3.0 * Order.HIT)) < 0.01 and far.happy == 70.0 and reveller.happy == 70.0 and indoors.happy == 70.0 \
-		and int(complaints.get(Order.COMPLAINT, 0)) == 1 and v_rowdy_gripes == 1 and absf(v_rowdy_mood - 3.0 * Order.HIT) < 0.01 and near.thought == Order.COMPLAINT \
-		and absf(dirt_now - all_dirt - 3.0 * Order.MESS * refit.value("dirt_mult")) < 0.01 and float(a.needs["food"]) == food_then
-	# A second singer is a second complaint from the same neighbour, and only one.
-	var b = test_pax(bar.entry)
-	b.pos = a.pos + Vector2(TILE, TILE)
-	pax.append(b)
-	b.tipsy = Order.ROWDY_AT
-	turn_rowdy(b)
-	b.state = ST_IDLE
-	b.timer = 999.0
-	a.rowdy_pulse = 999.0
-	for i in int((Order.PULSE * 2.0 + 1.0) / step):
-		step_pax(b, step)
-	verse_ok = verse_ok and int(complaints.get(Order.COMPLAINT, 0)) == 2 and v_rowdy_gripes == 2 and absf(near.happy - (70.0 - 5.0 * Order.HIT)) < 0.01 and v_rowdy == 2
-	pax.erase(b)
-	for q in [near, far, reveller, indoors]:
-		pax.erase(q)
-
-	# ---- left alone: sober after a sea day, with a headache, and nothing spent until tomorrow
-	a.rowdy_t = 0.0
-	a.happy = 70.0
-	var t_alone := 0.0
-	for i in 4000:
-		if not a.rowdy:
-			break
-		step_pax(a, step)
-		t_alone += step
-	var crash: float = 70.0 - a.happy
-	var alone_ok: bool = not a.rowdy and absf(t_alone - Order.alone_time(DAY_LEN)) < 0.2 and crash > Order.HANGOVER - 2.5 and crash <= Order.HANGOVER and a.tipsy == 0.0 \
-		and v_sobered == 1 and a.thought == Order.HEADACHE and hungover(a) and v_escorted == 0
-	a.needs["fun"] = 5.0
-	a.needs["shop"] = 5.0
-	a.state = ST_IDLE
-	a.room = null
-	decide(a)
-	var skint: bool = not (a.room != null and str(DEFS[a.room.type]["need"]) in ["fun", "shop"])
-	day = 2      # tomorrow is another day
-	a.state = ST_IDLE
-	a.room = null
-	a.need = ""
-	decide(a)
-	alone_ok = alone_ok and skint and not hungover(a) and a.state == ST_WALK and a.room != null and str(DEFS[a.room.type]["need"]) in ["fun", "shop"]
-	day = 1
-	pax.erase(a)
-
-	# ---- the Master-at-Arms: notices, walks over, takes them to their cabin, and it is over in a fraction of the time
-	hire("officer")
-	var e = crew[-1]
-	e.energy = 100.0
-	e.pos = centre(GANGWAY + Vector2i(1, 0))
-	rowdy_said = false
-	var z = test_pax(bar.entry)
-	pax.append(z)
-	z.tipsy = Order.ROWDY_AT
-	turn_rowdy(z)
-	var said_coming: bool = lbl_tannoy.text.contains("on the way") and order_state() == "coming"
-	z.happy = 70.0
-	z.state = ST_IDLE
-	z.timer = 0.2
-	var t_noticed := -1.0
-	var t_escort := 0.0
-	var saw_collar := false
-	var saw_hand := false
-	var saw_bed := false
-	var tired0: float = e.energy
-	for i in 4000:
-		if not z.rowdy:
-			break
-		rebuild_occ()
-		step_pax(z, step)
-		step_crew(e, step)
-		t_escort += step
-		if t_noticed < 0.0 and e.charge == z:
-			t_noticed = t_escort
-		saw_collar = saw_collar or (e.goal == "collar" and z.escort == e and not in_hand(z))
-		saw_hand = saw_hand or (in_hand(z) and e.goal == "escort" and e.room == z.cabin)
-		saw_bed = saw_bed or (asleep_it_off(z) and z.cabin.inside.has(z) and e.charge == null and z.escort == null)
-	var escort_ok: bool = said_coming and not z.rowdy and saw_collar and saw_hand and saw_bed and t_noticed >= Order.NOTICE - 0.1 and t_escort < Order.alone_time(DAY_LEN) * 0.75 \
-		and v_escorted == 1 and v_sobered == 1 and absf(70.0 - z.happy - Order.BED_HIT) < 2.0 and not hungover(z) and z.tipsy == 0.0 and e.charge == null and z.escort == null \
-		and e.energy < tired0 and e.wage == float(WAGE["officer"]) and not z.cabin.inside.has(z)
-	# They tire and take breaks like anyone else: a tired one makes for the Crew Mess and leaves the singer to it.
-	var z0 = test_pax(bar.entry)
-	pax.append(z0)
-	z0.tipsy = Order.ROWDY_AT
-	turn_rowdy(z0)
-	z0.rowdy_t = Order.NOTICE * 4.0
-	z0.state = ST_IDLE
-	z0.timer = 999.0
-	crew_release(e)
-	e.energy = TIRED - 1.0
-	crew_decide(e)
-	var break_ok: bool = e.charge == null and z0.escort == null and (e.goal == "rest" or e.goal == "skulk") and order_state() == "break"
-	crew_release(e)
-	e.energy = 100.0
-	pax.erase(z0)
-	pax.erase(z)
-
-	# ---- dismissed on the way over, and dismissed with a passenger by the elbow: nobody is left stuck
-	var z2 = test_pax(bar.entry)
-	pax.append(z2)
-	z2.tipsy = Order.ROWDY_AT
-	turn_rowdy(z2)
-	z2.rowdy_t = Order.NOTICE * 4.0
-	z2.state = ST_IDLE
-	z2.timer = 999.0
-	e.pos = centre(GANGWAY + Vector2i(1, 0))
-	for i in 200:
-		step_crew(e, step)
-		if e.goal == "collar":
-			break
-	var on_way: bool = e.goal == "collar" and z2.escort == e and e.charge == z2
-	dismiss(e)
-	var stuck_ok: bool = on_way and z2.escort == null and e.charge == null and not crew.has(e) and z2.rowdy
-	hire("officer")
-	e = crew[-1]
-	e.energy = 100.0
-	for i in 2000:
-		rebuild_occ()
-		step_pax(z2, step)
-		step_crew(e, step)
-		if in_hand(z2):
-			break
-	var held: bool = in_hand(z2) and e.goal == "escort"
-	dismiss(e)
-	stuck_ok = stuck_ok and held and z2.escort == null and not in_hand(z2) and e.charge == null and z2.rowdy and z2.state == ST_IDLE and z2.timer <= 0.5
-	for i in 40:
-		step_pax(z2, step)
-	stuck_ok = stuck_ok and (z2.state == ST_WALK or z2.timer < 5.0) and z2.rowdy      # off again, singing
-
-	# ---- the cabin they were being walked to is bulldozed: the officer lets go, and the passenger sobers up the slow way
-	var doomed = null
-	for r in rooms:
-		if r.type == "cabins" and r != first_room("cabins"):
-			doomed = r
-	z2.cabin = doomed
-	z2.rowdy_t = Order.NOTICE * 4.0
-	hire("officer")
-	e = crew[-1]
-	e.energy = 100.0
-	for i in 2000:
-		rebuild_occ()
-		step_pax(z2, step)
-		step_crew(e, step)
-		if in_hand(z2):
-			break
-	var held2: bool = in_hand(z2) and e.room == doomed
-	phase = PH_PORT      # the only time cabins can go
-	demolish(doomed)
-	phase = PH_SEA
-	for i in 200:
-		rebuild_occ()
-		step_pax(z2, step)
-		step_crew(e, step)
-	var doomed_ok: bool = doomed != null and held2 and doomed.dead and e.charge == null and e.room == null and z2.escort == null and z2.rowdy and not in_hand(z2) \
-		and (z2.state == ST_WALK or z2.state == ST_IDLE) and e.goal != "escort" and e.goal != "collar"
-	z2.rowdy_t = Order.alone_time(DAY_LEN) - 1.0
-	for i in 60:
-		step_pax(z2, step)
-		step_crew(e, step)
-	doomed_ok = doomed_ok and not z2.rowdy and v_sobered == 2 and hungover(z2) and e.charge == null
-	dismiss(e)
-	pax.clear()
-
-	# ---- through a save: one Master-at-Arms from the quay, with service behind them. Then the same ship as a save from before the job existed.
-	var on_quay: Array = applicants.filter(func(ap): return ap["job"] == "officer")
-	var save_ok: bool = on_quay.size() == Roster.OFFICERS.size()
-	hire_applicant(on_quay[0])
-	var o = crew[-1]
-	o.trips = 4
-	o.wage = float(WAGE["officer"]) + Roster.raise_for(float(WAGE["officer"]))
-	crew_tune(o)
-	var who: String = o.name
-	var kept: String = "%s/%s/%d/%s/%d/%d" % [o.name, o.role, o.pace, o.trait_id, o.trips, int(o.wage)]
-	last_rowdy = 3
-	phase = PH_PORT
-	var crew_n: int = crew.size()
-	save_ok = save_ok and SaveGame.write(96, save_data())
-	var old_save: Dictionary = save_data()
-	old_save.erase("officers")
-	old_save.erase("last_rowdy")
-	old_save["crew"] = (old_save["crew"] as Array).filter(func(c): return c["job"] != "officer")
-	old_save["applicants"] = (old_save["applicants"] as Array).filter(func(ap): return ap["job"] != "officer")
-	dismiss(o)
-	last_rowdy = 0
-	save_ok = save_ok and load_game(96) and crew.size() == crew_n and count_crew("officer") == 1 and last_rowdy == 3 \
-		and crew.any(func(c): return "%s/%s/%d/%s/%d/%d" % [c.name, c.role, c.pace, c.trait_id, c.trips, int(c.wage)] == kept) \
-		and applicants.filter(func(ap): return ap["job"] == "officer").size() == Roster.OFFICERS.size() - 1 and not applicants.any(func(ap): return ap["name"] == who)
-	var old_ok: bool = SaveGame.write(96, old_save) and load_game(96) and crew.size() == crew_n - 1 and count_crew("officer") == 0 and last_rowdy == 0 \
-		and applicants.filter(func(ap): return ap["job"] == "officer").size() == Roster.OFFICERS.size() and applicants.any(func(ap): return ap["name"] == who)
-	SaveGame.remove(96)
-
-	# ---- the words
-	var lines := {}
-	for i in Order.LINES.size():
-		lines[Order.line(i, "none")] = true
-	var words_ok: bool = Order.report_line(5, 3) == "Rowdy passengers: 5. Escorted to bed: 3." and Order.report_line(0, 0) == "" and lines.size() >= 4 \
-		and Order.line(1, "coming").contains("on the way") and Order.line(2, "break").contains("tea break") and Order.how(0, 0) == "none" and Order.how(2, 1) == "coming" and Order.how(2, 2) == "break" \
-		and Order.hint(4, 0).begins_with("4 passengers turned rowdy last cruise") and Order.hint(4, 1) == "" and Order.hint(0, 0) == "" \
-		and Roster.job_name("officer") == "Master-at-Arms" and Roster.job_name("steward") == "Steward"
-	pax.clear()
-	complaints.clear()
-	rowdy_on = was_on
-	quiet_under = Order.QUIET_UNDER
-	sick_on = was_sick
-	wear_on = was_wear
-	phase = was_phase
-	autotest = was_auto
-	day = was_day
-	print("ORDER TEST: ", "PASS" if off_ok and build_ok and fade_ok and turn_ok and verse_ok and alone_ok and escort_ok and break_ok and stuck_ok and doomed_ok and save_ok and old_ok and words_ok else "FAIL",
-		"  off-switch ", off_ok, ", builds ", build_ok, ", fades ", fade_ok, ", turns rowdy ", turn_ok, " (", visits, " drinks), neighbours ", verse_ok, ", sobers alone ", alone_ok, " (", snappedf(t_alone, 0.1), "s, mood -", snappedf(crash, 0.1),
-		"), escorted ", escort_ok, " (noticed ", snappedf(t_noticed, 0.1), "s, over in ", snappedf(t_escort, 0.1), "s), break ", break_ok, ", dismissed ", stuck_ok, ", cabin bulldozed ", doomed_ok, ", saved ", save_ok, ", old save ", old_ok, ", words ", words_ok)
 
 
 func save_arr(d: Dictionary, key: String) -> Array:

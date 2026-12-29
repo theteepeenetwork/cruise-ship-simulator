@@ -21,6 +21,7 @@ var cleaner = null         # cleaner assigned to it
 var dirt := 0.0
 var engineer = null        # engineer assigned to it
 var wear := 0.0            # 0 to 100: at 100 it is out of order (scripts/engineering.gd)
+var wear_from := -1.0     # the wear it began the last cruise with, or -1 before its first: how fast it is going
 var wanted := 0.0        # passengers turned away while it was closed
 var needs_relief := false   # its steward is tired and wants swapping out
 var blocked := 0.0       # seconds crew ignore this room after failing to reach it

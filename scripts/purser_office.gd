@@ -470,6 +470,19 @@ func pay_rect(i: int) -> Rect2:
 	return Rect2(664, i * ROW - scroll + 6.0, 76, 34)
 
 
+func fitted(text: String, width: float, fs: int) -> String:
+	# A line too long for its column stops at a word and says so, rather than halfway through a letter.
+	if font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= width:
+		return text
+	var out := ""
+	for word in text.split(" "):
+		var longer: String = word if out == "" else out + " " + word
+		if font.get_string_size(longer + "...", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > width:
+			break
+		out = longer
+	return out.rstrip(".,:") + "..."
+
+
 func dismiss_rect(i: int) -> Rect2:
 	return Rect2(746, i * ROW - scroll + 6.0, 76, 34)
 
@@ -515,7 +528,7 @@ func draw_list() -> void:
 		list.draw_rect(Rect2(br.position, Vector2(br.size.x * clampf(c.energy, 0.0, 100.0) / 100.0, br.size.y)), colr)
 		list.draw_rect(br, INK, false, 2.0)
 		list.draw_string(font, Vector2(479, y + 28.0), "%d%%" % int(c.energy), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, INK)
-		list.draw_string(font, Vector2(537, y + 28.0), g.details.crew_doing(c), HORIZONTAL_ALIGNMENT_LEFT, 120 if asks else 200, 14, INK)
+		list.draw_string(font, Vector2(537, y + 28.0), fitted(g.details.crew_doing(c), 120.0 if asks else 200.0, 14), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, INK)
 		if asks:
 			var pr: Rect2 = pay_rect(i)
 			var pover: bool = pr.has_point(mouse) and hover_row == i

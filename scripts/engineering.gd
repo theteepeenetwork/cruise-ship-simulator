@@ -37,6 +37,15 @@ const LINES := [
 	"{room} {is} out of order. Please do not kick it. That is the engineer's job.",
 	"{room} {has} packed in. A sign has been hung on it, which is the first stage of repair.",
 ]
+# With no engineer aboard the tannoy also says what can be done about it: once a cruise for an
+# ordinary room, and every time for the last place aboard to eat, to go or to be amused.
+const NOBODY := " There is no engineer aboard to mend it."
+const OFFER := " There is no engineer aboard: click the room to call the shipyard out for $%d."
+const LAST := {
+	"loo": "{room} {is} out of order and there are no others. There is no engineer aboard: click the room to call the shipyard out for $%d, or cross your legs.",
+	"food": "{room} {is} out of order and nothing else aboard serves food. There is no engineer aboard: click the room to call the shipyard out for $%d, or brace for mutiny.",
+	"fun": "{room} {is} out of order and there is nothing else aboard to do. There is no engineer aboard: click the room to call the shipyard out for $%d, or settle in for a sulk.",
+}
 
 
 static func wears(type: String) -> bool:
@@ -155,14 +164,37 @@ static func yard_guess(rooms: Array, engineers: int) -> float:
 static func the(room_name: String) -> Dictionary:
 	# "The Toilets are", "The Bar is".
 	var many: bool = room_name.ends_with("s")
-	return {"room": "The " + room_name, "is": "are" if many else "is", "has": "have" if many else "has"}
+	return {"room": "The " + room_name, "is": "are" if many else "is", "has": "have" if many else "has", "its": "their" if many else "its"}
 
 
-static func line(pick: int, room_name: String, engineers: int) -> String:
+static func line(pick: int, room_name: String, engineers: int, first: bool = false, last_for: String = "") -> String:
+	# first: the first breakdown of the cruise. last_for: the need ("food", "loo") this room was the last one open for, or "".
+	if engineers == 0 and LAST.has(last_for):
+		return (str(LAST[last_for]) % int(CALLOUT_FEE)).format(the(room_name))
 	var t: String = str(LINES[posmod(pick, LINES.size())]).format(the(room_name))
 	if engineers == 0:
-		t += " There is no engineer aboard to mend it."
+		t += (OFFER % int(CALLOUT_FEE)) if first else NOBODY
 	return t
+
+
+static func wont_last(r) -> bool:
+	# On its last legs already, or wearing fast enough that another cruise like the last one will finish it.
+	# wear_from is the wear it sailed with (scripts/room.gd), or -1 when nobody knows.
+	if not WEAR.has(r.type):
+		return false
+	if r.wear >= SHAKY:
+		return true
+	return r.wear_from >= 0.0 and r.wear > r.wear_from and r.wear + (r.wear - r.wear_from) >= BROKEN
+
+
+static func board_line(names: Array, shaky: bool) -> String:
+	# Said on the first press of Board with no engineer aboard and something that will not see out the cruise.
+	var what: String = "{room} {is} on {its} last legs" if shaky else "{room} will not see out another cruise like the last one"
+	if names.size() == 1:
+		what = what.format(the(str(names[0])))
+	else:
+		what = ("%d rooms are on their last legs" if shaky else "%d rooms will not see out another cruise like the last one") % names.size()
+	return "%s%s there is no engineer aboard. Hire one in the Purser's Office, or press Board again and hope." % [what, " and" if shaky else ", and"]
 
 
 static func grumble(room_name: String) -> String:
