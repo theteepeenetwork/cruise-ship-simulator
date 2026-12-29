@@ -356,7 +356,7 @@ func draw_hire() -> void:
 			small = "Rooms that serve people stay closed without one."
 		elif have < staffed:
 			small = "%d short, so %s will stay closed." % [staffed - have, "a room" if staffed - have == 1 else "rooms"]
-		elif closed > 0:
+		elif closed > 0 and g.phase != g.PH_PORT:      # in port nobody is at a post, and nothing is wrong with that
 			small = "%s%d %s closed right now." % ["%d on a break. " % resting if resting > 0 else "", closed, "room is" if closed == 1 else "rooms are"]
 		info_box("%d %s a steward. You have %d." % [staffed, "room needs" if staffed == 1 else "rooms need", have], small)
 	elif job == "engineer":
@@ -405,10 +405,10 @@ func draw_hire() -> void:
 	wage_box("Daily wage bill if you hire", "%s to %s" % [cash(wages), cash(wages + float(g.WAGE[job]))])
 
 	# The papers: one sheet behind, one in front with a folded corner.
-	draw_rect(R(223, 199, 552, 390), Color("e3d8b8"))
-	draw_rect(R(223, 199, 552, 390), INK, false, 1.0)
-	draw_rect(R(215, 193, 552, 390), CREAM)
-	draw_rect(R(215, 193, 552, 390), INK, false, 2.0)
+	draw_rect(R(223, 199, 552, 396), Color("e3d8b8"))
+	draw_rect(R(223, 199, 552, 396), INK, false, 1.0)
+	draw_rect(R(215, 193, 552, 396), CREAM)
+	draw_rect(R(215, 193, 552, 396), INK, false, 2.0)
 	draw_colored_polygon(PackedVector2Array([P(725, 192), P(768, 192), P(768, 235)]), Color("e3d8b8"))
 	draw_colored_polygon(PackedVector2Array([P(725, 193), P(725, 235), P(767, 235)]), Color("d6c9a2"))
 	draw_polyline(PackedVector2Array([P(725, 193), P(725, 235), P(767, 235), P(725, 193)]), INK, 1.5)
@@ -445,7 +445,13 @@ func draw_hire() -> void:
 	# The purser's own pencilled note: the one thing worth knowing about them.
 	var tr: String = str(a.get("trait", ""))
 	var note: String = "Purser's note: nothing to declare." if Roster.trait_note(tr) == "" else "Purser's note: %s. %s" % [Roster.trait_name(tr), Roster.trait_note(tr)]
-	draw_string(type, P(239, 575), note, HORIZONTAL_ALIGNMENT_LEFT, 510, 13, Color("7a3b2a") if tr != "" else Color(INK, 0.7))
+	var note_col: Color = Color("7a3b2a") if tr != "" else Color(INK, 0.7)
+	if type.get_string_size(note, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x <= 510.0:
+		draw_string(type, P(239, 575), note, HORIZONTAL_ALIGNMENT_LEFT, 510, 13, note_col)
+	else:      # the longer notes take a second line, in a slightly smaller hand, rather than run off the paper
+		var note_lines: Array = wrap_words(note, type, 12, 510.0)
+		for i in mini(2, note_lines.size()):
+			draw_string(type, P(239, 569 + i * 13), str(note_lines[i]), HORIZONTAL_ALIGNMENT_LEFT, 510, 12, note_col)
 
 	draw_style_box(ShelfButton.box(PANEL, PANEL, 0, 6), R(453, 615, 76, 32))
 	draw_string(bold, P(453, 636), "%d of %d" % [int(at[job]) + 1, w.size()], HORIZONTAL_ALIGNMENT_CENTER, 76, 14, CREAM)

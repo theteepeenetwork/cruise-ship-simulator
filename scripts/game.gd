@@ -405,7 +405,7 @@ func _ready() -> void:
 			set_deferred("money", float(a.substr(7)))
 		elif a.begins_with("--cruises="):
 			test_cruises = maxi(1, int(a.substr(10)))
-	no_tour = args.has("--notour") or autotest or perf_mode or (shot_mode and shot_kind != "tour")
+	no_tour = args.has("--notour") or args.has("--playtest=voyage") or autotest or perf_mode or (shot_mode and shot_kind != "tour")
 	if not (autotest or perf_mode or args.has("--mute") or DisplayServer.get_name() == "headless") and (not shot_mode or args.has("--silent")):
 		audio = GameAudio.new()
 		add_child(audio)
@@ -424,6 +424,18 @@ func _ready() -> void:
 		var bot = load("res://tests/playtester.gd").new()
 		bot.g = self
 		add_child(bot)
+	if args.has("--playtest=voyage"):      # a scripted second voyage with a real mouse: tests/playtester_voyage.gd
+		# The pilot lives on the root, so it is still there after it clicks New game. Its saves go in a folder of their own.
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://playtest"))
+		SaveGame.stem = "user://playtest/save_"
+		var pilot = get_tree().root.get_node_or_null("VoyagePilot")
+		if pilot == null:
+			build_demo_ship()
+			pilot = load("res://tests/playtester_voyage.gd").new()
+			pilot.name = "VoyagePilot"
+			get_tree().root.add_child.call_deferred(pilot)
+		pilot.g = self
+		return
 	if shot_kind == "loaded":
 		# A picture of a saved game: --shot=loaded --slot=N
 		var slot := 0
@@ -1118,36 +1130,41 @@ func start_voyage() -> void:
 	for st in STAFFED:
 		if count_rooms(st) > 0:
 			kinds += 1
+	# Everything worth a word before sailing goes out on the first press of Board, so that "press Board again" is true.
+	var warns: Array = []
+	var hope := false
 	if not (autotest or shot_mode) and not crew_warned and count_crew("steward") < kinds:
 		crew_warned = true
-		announce_text("You have %d kinds of room that need a steward and only %d stewards: some will stay closed. Press Board again to sail anyway." % [kinds, count_crew("steward")])
-		return
+		warns.append("You have %d kinds of room that need a steward and only %d stewards: some will stay closed." % [kinds, count_crew("steward")])
 	if not (autotest or shot_mode) and not stairs_warned and stairs.is_empty():
 		for r in rooms:
 			if deck_of(r.rect.position) == 1:
 				stairs_warned = true
-				announce_text("There are rooms on the upper deck and no stairs to reach them. Press Board again to sail anyway.")
-				return
+				warns.append("There are rooms on the upper deck and no stairs to reach them.")
+				break
+	if not (autotest or shot_mode) and not loss_warned and float(forecast()["net"]) < 0.0:
+		# A ship that cannot pay its way: say so before sailing.
+		loss_warned = true
+		if float(forecast()["plain_net"]) < 0.0:
+			warns.append("This cruise is forecast to lose money: too few beds for the running costs.")
+		else:
+			warns.append("This cruise is forecast to lose money once refunds and surprises are counted.")
 	if not shot_mode and not wear_warned and wear_on and count_crew("engineer") == 0:
-		# First press of Board with something about to give and nobody to mend it.
+		# Something about to give and nobody to mend it.
 		var doomed: Array = rooms.filter(func(r): return Engineering.wont_last(r))
 		if not doomed.is_empty():
 			var warning: String = Engineering.board_line(doomed.map(func(r): return str(DEFS[r.type]["name"])), doomed.any(func(r): return r.wear >= Engineering.SHAKY))
 			if not autotest:
 				wear_warned = true
-				announce_text(warning)
-				return
-			print("   BOARD WARNING before cruise %d: %s" % [voyage + 1, warning])
-			if test_latehire:      # the test captain takes the hint
-				hire("engineer")
-				print("   LATE HIRE: an engineer, before cruise %d" % (voyage + 1))
-	if not (autotest or shot_mode) and not loss_warned and float(forecast()["net"]) < 0.0:
-		# First press of Board on a ship that cannot pay its way: say so before sailing.
-		loss_warned = true
-		if float(forecast()["plain_net"]) < 0.0:
-			announce_text("This cruise is forecast to lose money: too few beds for the running costs. Press Board again to sail anyway.")
-		else:
-			announce_text("This cruise is forecast to lose money once refunds and surprises are counted. Press Board again to sail anyway.")
+				warns.append(warning)      # it ends by saying what to do, so it goes last
+				hope = true
+			else:
+				print("   BOARD WARNING before cruise %d: %s" % [voyage + 1, warning])
+				if test_latehire:      # the test captain takes the hint
+					hire("engineer")
+					print("   LATE HIRE: an engineer, before cruise %d" % (voyage + 1))
+	if not warns.is_empty():
+		announce_text(" ".join(PackedStringArray(warns)) + ("" if hope else " Press Board again to sail anyway."))
 		return
 	tune_recommendation(false)
 	if autotest or shot_mode:
@@ -2996,6 +3013,8 @@ func build_hud() -> void:
 	layer.add_child(details)
 	details.setup(self)
 	menu.watch(details.btn_act)
+	menu.remove_child(menu.tipper)      # tooltips go over the details panel, whose button has one
+	layer.add_child(menu.tipper)
 	office = PurserOffice.new()
 	office.theme = th
 	layer.add_child(office)

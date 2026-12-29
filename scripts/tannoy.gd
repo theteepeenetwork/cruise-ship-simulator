@@ -4,8 +4,10 @@ extends Control
 
 const UITheme = preload("res://scripts/ui_theme.gd")
 
-const AREA := Rect2(230, 44, 820, 60)      # where the banner may appear
+const AREA := Rect2(230, 44, 820, 60)      # where the banner appears: two rows of it as a rule
 const KEEP := 9
+const ROWS := 4               # the most a banner grows to. Nearly everything fits two; a homecoming with news from the shipyard and the crew needs more
+const LOG_ROWS := 3           # and the most the log gives one old announcement
 
 var text := ""
 var centre_x := 640.0:      # the banner moves left when the details panel is open
@@ -49,9 +51,14 @@ func showing() -> bool:
 
 func banner_rect() -> Rect2:
 	var w: float = minf(font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x, AREA.size.x - 130.0)
-	var lines: int = 1 if font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x <= AREA.size.x - 130.0 else 2
+	var lines: int = rows_of(text, AREA.size.x - 130.0, 15, ROWS)
 	var bw: float = w + 126.0
 	return Rect2(maxf(8.0, centre_x - bw / 2.0), AREA.position.y + 4.0, bw, 30.0 + (lines - 1) * 20.0)
+
+
+func rows_of(t: String, width: float, fs: int, most: int) -> int:
+	# How many rows this takes when wrapped to this width, up to `most`.
+	return clampi(roundi(font.get_multiline_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, width, fs).y / font.get_height(fs)), 1, most)
 
 
 func _process(delta: float) -> void:
@@ -66,14 +73,19 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	if log_open:
-		var n: int = maxi(1, history.size())
-		var lr := Rect2(330, 46, 620, 34 + n * 22)
+		# Long announcements wrap here as they did on the banner: the end of one is usually the part that says what to do.
+		var rows := 1 if history.is_empty() else 0
+		for old in history:
+			rows += rows_of(str(old), 588.0, 13, LOG_ROWS)
+		var lr := Rect2(clampf(centre_x - 310.0, 8.0, 652.0), 46, 620, 34 + rows * 20 + history.size() * 4)      # clear of the details panel, like the banner
 		draw_style_box(UITheme.panel_box(), lr)
 		draw_string(font, lr.position + Vector2(16, 22), "THE TANNOY SAID", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UITheme.BRASS)
 		if history.is_empty():
 			draw_string(font, lr.position + Vector2(16, 44), "Nothing yet. Suspiciously quiet.", HORIZONTAL_ALIGNMENT_LEFT, 588, 13, UITheme.MUTED)
+		var ly := 44.0
 		for i in history.size():
-			draw_string(font, lr.position + Vector2(16, 44 + i * 22), str(history[i]), HORIZONTAL_ALIGNMENT_LEFT, 588, 13, UITheme.CREAM if i == 0 else UITheme.MUTED)
+			draw_multiline_string(font, lr.position + Vector2(16, ly), str(history[i]), HORIZONTAL_ALIGNMENT_LEFT, 588, 13, LOG_ROWS, UITheme.CREAM if i == 0 else UITheme.MUTED)
+			ly += rows_of(str(history[i]), 588.0, 13, LOG_ROWS) * 20.0 + 4.0
 		return
 	if not showing() or text == "":
 		return
@@ -100,4 +112,4 @@ func _draw() -> void:
 		for i in 2:
 			draw_arc(sp + Vector2(6, 0), 5.0 + i * 4.0 + fmod(age * 10.0, 4.0), -0.7, 0.7, 6, Color(UITheme.BRASS, a * 0.7), 1.5)
 	draw_string(font, r.position + Vector2(40, 20), "BING BONG", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, brass)
-	draw_multiline_string(font, r.position + Vector2(112, 21), text, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 126.0, 15, 2, Color(UITheme.CREAM, a))
+	draw_multiline_string(font, r.position + Vector2(112, 21), text, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 126.0, 15, ROWS, Color(UITheme.CREAM, a))

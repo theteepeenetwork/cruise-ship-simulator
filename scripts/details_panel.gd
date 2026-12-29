@@ -218,6 +218,13 @@ func fill_room(r) -> void:
 	title = d["name"]
 	var staffed: bool = g.STAFFED.has(r.type)
 	var shut_by_event: bool = float(g.closed_until.get(r.type, 0.0)) > 0.0
+	var in_port: bool = g.phase == g.PH_PORT
+	# In port nobody is at a post yet. What matters is whether there will be a steward for it when the ship sails.
+	var posts := 0
+	for other in g.rooms:
+		if g.STAFFED.has(other.type):
+			posts += 1
+	var short: int = posts - g.count_crew("steward")
 	if shut_by_event:
 		sub = "Closed for now. The tannoy said why."
 		sub_col = LOSS
@@ -234,6 +241,11 @@ func fill_room(r) -> void:
 			sub = "Out of order: the shipyard will mend it"
 		sub_col = LOSS
 		sub_cross = true
+	elif staffed and in_port and short <= 0:
+		sub = "In port. A steward opens it when you sail."
+	elif staffed and in_port:
+		sub = "In port. %s short, so %s will stay closed." % ["One steward" if short == 1 else "%d stewards" % short, "a room" if short == 1 else "rooms"]
+		sub_col = LOSS
 	elif staffed and r.worker == null:
 		sub = "Closed: no steward free to be the nurse" if r.type == "sickbay" else "Closed: no steward free"
 		sub_col = LOSS
@@ -244,6 +256,9 @@ func fill_room(r) -> void:
 	items.append({"k": "pic", "room": r.type})
 	if not staffed:
 		row("Staff", "No steward needed")
+	elif in_port:
+		var have: int = g.count_crew("steward")
+		row("Staff", "Nobody yet. %s for %d %s that need one." % ["No stewards" if have == 0 else ("One steward" if have == 1 else "%d stewards" % have), posts, "room" if posts == 1 else "rooms"], LOSS if short > 0 else CREAM)
 	elif r.worker != null:
 		row("Staff", ("%s is the nurse today" if r.type == "sickbay" else "%s is on duty") % r.worker.name + (", and asking for relief" if r.needs_relief else ""))
 	else:
@@ -273,7 +288,6 @@ func fill_room(r) -> void:
 		row("Cleanliness", word, LOSS if r.dirt >= g.FILTHY else CREAM)
 	if Engineering.wears(r.type):
 		row("Condition", Engineering.word(r), LOSS if Engineering.broken(r) else CREAM, float(int(Engineering.condition(r) / 5.0) * 5))
-	var in_port: bool = g.phase == g.PH_PORT
 	if r.type == "cabins":
 		row("Inside now", "Nobody. We are in port." if in_port else "%d of %d residents" % [r.inside.size(), r.residents.size()])
 	elif r.type == "mess":
@@ -286,7 +300,7 @@ func fill_room(r) -> void:
 		if r.served > 0 or r.income > 0.0:
 			row("This cruise", "Served %d, earned %s" % [r.served, money(r.income)], MINT if r.income > 0.0 else CREAM)
 		if r.max_queue > 0 or r.giveups > 0:
-			row("Longest queue", "%d, and %d gave up" % [r.max_queue, r.giveups], LOSS if r.giveups > 0 else CREAM)
+			row("Worst queue", "%d, and %d gave up" % [r.max_queue, r.giveups], LOSS if r.giveups > 0 else CREAM)
 	if r.type == "sickbay" and not in_port:
 		var ill: int = g.ill_aboard()
 		row("The lurgy", "Nobody aboard has it" if ill == 0 else ("One passenger has it" if ill == 1 else "%d passengers have it" % ill), LOSS if ill > 0 else CREAM)
@@ -301,10 +315,12 @@ func fill_room(r) -> void:
 		act = "callout"
 		btn_act.title = "Call out the shipyard: %s" % money(g.Engineering.CALLOUT_FEE)
 		btn_act.tip = "Mended on the spot, at sea prices. An engineer of your own does it for wages."
-		if g.money < g.Engineering.CALLOUT_FEE:
+		btn_act.dear = g.money < g.Engineering.CALLOUT_FEE      # drawn as out of reach, like a room on the shelf you cannot afford
+		if btn_act.dear:
 			btn_act.tip = "You cannot afford the shipyard just now. They do not do credit at sea."
 		return
 	act = "bulldoze"
+	btn_act.dear = false
 	btn_act.title = "Bulldoze this room"
 	btn_act.tip = "You get %s back, half its price." % money(float(d["cost"]) * 0.5)
 

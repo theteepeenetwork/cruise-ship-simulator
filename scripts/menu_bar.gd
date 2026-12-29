@@ -303,7 +303,7 @@ func refresh(delta: float) -> void:
 		viewb["main"].active = g.view_deck == 0
 		viewb["upper"].active = g.view_deck == 1
 		lock(viewb["deck"], not port, "A whole new deck is a job for the shipyard. Ask again in port.")
-	lock(btn["board"], not port, "Everyone is already aboard. Ready again when this cruise ends.")
+	lock(btn["board"], not port, "They are coming up the gangway as we speak. Ready again when this cruise ends." if g.phase == g.PH_BOARDING else "Everyone is already aboard. Ready again when this cruise ends.")
 
 	fc_t -= delta
 	if fc_t <= 0.0:
@@ -343,7 +343,8 @@ func refresh(delta: float) -> void:
 		status.text = t
 
 	var key := ""
-	if hovered != null and hovered.tip != "" and hovered.is_visible_in_tree():
+	# A bar button with its shelf open keeps quiet: its tooltip would lie across the shelf it has just opened.
+	if hovered != null and hovered.tip != "" and hovered.is_visible_in_tree() and not (hovered.kind == "menu" and hovered.active):
 		key = "%d|%s" % [hovered.get_instance_id(), hovered.tip]
 	if key != tip_key:
 		tip_key = key
@@ -363,6 +364,8 @@ func draw_tip() -> void:
 	var w: float = minf(210.0, ts.x + 20.0)
 	var h: float = ts.y + 14.0
 	var at := Vector2(hovered.global_position.x + (hovered.size.x - w) / 2.0, hovered.global_position.y - 9.0 - h)
+	if hovered == g.details.btn_act and hovered.global_position.y + hovered.size.y + 9.0 + h < BAR_Y:
+		at.y = hovered.global_position.y + hovered.size.y + 9.0      # under the details panel's button, not over the rows it is about
 	at.x = clampf(at.x, 4.0, 1276.0 - w)
 	tipper.draw_style_box(ShelfButton.box(Color("0c1826"), CREAM, 2, 6), Rect2(at, Vector2(w, h)))
 	tipper.draw_multiline_string(font, at + Vector2(10, 7 + font.get_ascent(13)), hovered.tip, HORIZONTAL_ALIGNMENT_LEFT, 190, 13, -1, CREAM)

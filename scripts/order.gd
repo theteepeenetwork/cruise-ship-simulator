@@ -57,7 +57,7 @@ const STATE := {      # for the passenger's details
 const LINES := [
 	"A passenger has begun to sing. It is not on the programme.",
 	"Somebody is three sheets to the wind, and it is not even windy.",
-	"We have a rowdy passenger. He knows all the words and none of the tune.",
+	"We have a rowdy passenger. They know all the words and none of the tune.",
 	"A passenger is conducting the corridor. The corridor is not following.",
 	"One of our guests has mistaken the main corridor for the last night of the Proms.",
 ]
