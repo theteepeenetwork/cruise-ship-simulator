@@ -8,6 +8,26 @@ const Engineering = preload("res://scripts/engineering.gd")
 const Sickbay = preload("res://scripts/sickbay.gd")
 const Suites = preload("res://scripts/suites.gd")
 const Room = preload("res://scripts/room.gd")
+const Weather = preload("res://scripts/weather.gd")
+const Ports = preload("res://scripts/ports.gd")
+
+
+class Dock:
+	var lv := 0
+	func level(_id: String) -> int:
+		return lv
+
+
+class Ship:
+	# As much of the game as the weather's sums ask about.
+	const PH_PORT := 0
+	var phase := 0
+	var voyage := 5
+	var stops: Array = ["sangria_sands"]
+	var bays := 0
+	var refit := Dock.new()
+	func count_rooms(_type: String) -> int:
+		return bays
 
 var failed := 0
 
@@ -28,6 +48,62 @@ func room(type: String, wear: float):
 	r.type = type
 	r.wear = wear
 	return r
+
+
+func weather_sums() -> void:
+	# What the forecast says a chop or a storm costs, and what going round saves. The sizes were fitted to paired
+	# test cruises (README, "What the weather costs"); these are the sums themselves.
+	var w = Weather.new()
+	var ship := Ship.new()
+	var fares := 8000.0
+	var glad := 400.0       # a contented ship: refunds forecast at 5% of the fares
+	var cross := 1400.0     # a careless one: 17.5%
+	var calm: Dictionary = w.toll(ship, Weather.CALM, fares, cross)
+	var chop: Dictionary = w.toll(ship, Weather.CHOPPY, fares, glad)
+	var storm: Dictionary = w.toll(ship, Weather.STORM, fares, glad)
+	check(float(calm["now"]) == 0.0 and float(calm["after"]) == 0.0, "calm water costs nothing")
+	check(float(chop["now"]) == 0.0 and float(storm["now"]) == 0.0, "a contented ship sets nothing aside for the day itself")
+	check(is_equal_approx(float(chop["after"]), 0.035 * fares) and is_equal_approx(float(storm["after"]), 0.10 * fares), "it is the bookings after: 3.5%% of the fares for a chop, 10%% for a storm ($%d, $%d)" % [int(chop["after"]), int(storm["after"])])
+	var chop_x: Dictionary = w.toll(ship, Weather.CHOPPY, fares, cross)
+	var storm_x: Dictionary = w.toll(ship, Weather.STORM, fares, cross)
+	var over: float = Weather.TOLL_NOW * (cross - Weather.TOLL_FLOOR * fares)
+	check(is_equal_approx(float(chop_x["now"]), over) and is_equal_approx(float(storm_x["now"]), over) and over > 200.0, "a careless ship pays on the day as well: $%d of refunds over the floor" % int(over))
+	var most: float = Weather.TOLL_MOST * fares - Weather.TOLL_WORN * over
+	check(float(chop_x["after"]) > float(chop["after"]) and is_equal_approx(float(chop_x["after"]), minf(most, float(chop["after"]) + Weather.TOLL_TALK * over)) and is_equal_approx(float(storm_x["after"]), most) and most < float(storm["after"]),
+		"and more after for a chop, but a name already low has less far to fall: its storm costs less after than a contented ship's ($%d, $%d against $%d)" % [int(chop_x["after"]), int(storm_x["after"]), int(storm["after"])])
+	check(float(w.toll(ship, Weather.STORM, fares, 20.0 * fares)["after"]) == 0.0, "and it never goes below nothing")
+	check(float(w.toll(ship, Weather.STORM, 0.0, 0.0)["after"]) == 0.0, "no fares, no toll")
+	w.on = false
+	check(float(w.toll(ship, Weather.STORM, fares, cross)["after"]) == 0.0 and w.saving(ship, fares, glad) == 0.0, "weather switched off: nothing")
+	w.on = true
+	# What spares the queasy spares the name: Stabilisers and the Sick Bay's biscuits, but never all of it.
+	ship.refit.lv = 1
+	var steady: Dictionary = w.toll(ship, Weather.STORM, fares, glad)
+	ship.bays = 1
+	var both: Dictionary = w.toll(ship, Weather.STORM, fares, glad)
+	check(float(steady["after"]) < float(storm["after"]) and float(both["after"]) < float(steady["after"]) and is_equal_approx(float(steady["after"]), float(Weather.STABILISED[1]) * float(storm["after"])) and is_equal_approx(float(both["after"]), float(Weather.STABILISED[1]) * Weather.BISCUITS * float(storm["after"])), "Stabilisers and a Sick Bay each take their share of the queasy off it ($%d, $%d, $%d)" % [int(storm["after"]), int(steady["after"]), int(both["after"])])
+	ship.refit.lv = 0
+	ship.bays = 0
+	# A route with more of its days at sea meets more of the weather.
+	check(Ports.plan_days(ship.stops).size() == 3 and Weather.sea_days(ship.stops) == 2, "the first route is two sea days in three, the mix the sums were measured on")
+	ship.stops = []
+	var nowhere: Dictionary = w.toll(ship, Weather.CHOPPY, fares, glad)
+	check(Weather.sea_days([]) == Ports.plan_days([]).size() and is_equal_approx(float(nowhere["after"]), 1.5 * float(chop["after"])), "a cruise to nowhere is all sea, and its chop costs half as much again ($%d)" % int(nowhere["after"]))
+	check(is_equal_approx(float(w.toll(ship, Weather.STORM, fares, glad)["after"]), Weather.TOLL_MOST * fares), "its storm stops at the most a name can fall")
+	ship.stops = ["sangria_sands"]
+	# Going round: the same sum one step calmer, set beside the fuel.
+	w.force = Weather.STORM
+	var saved: float = w.saving(ship, fares, glad)
+	check(is_equal_approx(saved, float(storm["after"]) - float(chop["after"])) and saved > 0.0, "going round a storm saves a storm less a chop ($%d)" % int(saved))
+	check(is_equal_approx(float(w.toll_ahead(ship, fares, glad)["after"]), float(storm["after"])), "sailing through: the forecast carries the storm's toll")
+	w.go_round = true
+	check(is_equal_approx(float(w.toll_ahead(ship, fares, glad)["after"]), float(chop["after"])) and is_equal_approx(w.saving(ship, fares, glad), saved), "going round: a chop's toll, and the saving still shown")
+	w.go_round = false
+	w.force = Weather.CHOPPY
+	check(is_equal_approx(w.saving(ship, fares, glad), float(chop["after"])) and is_equal_approx(w.saving(ship, fares, cross), float(chop_x["after"]) + over) and w.saving(ship, fares, cross) > 0.0, "going round a chop saves all of a chop ($%d contented, $%d careless)" % [int(w.saving(ship, fares, glad)), int(w.saving(ship, fares, cross))])
+	w.force = Weather.CALM
+	check(w.saving(ship, fares, cross) == 0.0, "nothing to go round, nothing saved")
+	check(Weather.toll_text("$0", "$800", false) == "about $800 off later bookings" and Weather.toll_text("$120", "$800", true) == "$120 set aside, about $800 off later bookings" and Weather.offer_text("$320", "$640") == "$320 of fuel, saves about $640", "the forecast's two rows read as they should")
 
 
 func _init() -> void:
@@ -95,5 +171,6 @@ func _init() -> void:
 		if Suites.booked(8, float(rep + 1)) < Suites.booked(8, float(rep)):
 			climbing = false
 	check(climbing and Suites.booked(8, (Suites.SELLS_FROM + Suites.SELLS_OUT) * 0.5) == 4, "a better name never sells fewer Suite beds; half of them halfway up")
+	weather_sums()
 	print("FORECAST: %s" % ("PASS" if failed == 0 else "FAIL (%d)" % failed))
 	quit()

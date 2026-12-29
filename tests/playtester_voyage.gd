@@ -48,6 +48,9 @@ var setup_done: Array = []     # everything set directly rather than clicked, as
 var notes: Array = []          # things seen on the way that are worth a line in the result
 var events_met: Array = []
 var over := false
+var steps: Dictionary = STEPS      # a pilot that extends this one (tests/playtester_weather.gd) brings its own steps,
+var tag := "VOYAGE"             # its own name in the log,
+var stem := "voyage"            # and its own screenshots
 
 
 func _ready() -> void:
@@ -63,12 +66,12 @@ func _process(delta: float) -> void:
 
 # ---------------------------------------------------------------- saying and checking
 func say(line: String) -> void:
-	print("VOYAGE %6.1fs  %s" % [t, line])
+	print("%s %6.1fs  %s" % [tag, t, line])
 
 
 func begin(n: int) -> void:
 	step = n
-	say("---- STEP %d: %s" % [n, STEPS[n]])
+	say("---- STEP %d: %s" % [n, steps[n]])
 
 
 func check(cond: bool, what: String) -> bool:
@@ -227,7 +230,7 @@ func shot(name: String) -> void:
 	await RenderingServer.frame_post_draw
 	shot_n += 1
 	var img: Image = get_viewport().get_texture().get_image()
-	var file := "voyage_%02d_%s.png" % [shot_n, name]
+	var file := "%s_%02d_%s.png" % [stem, shot_n, name]
 	img.save_png(ProjectSettings.globalize_path("res://" + file))
 	say("shot  %s" % file)
 
@@ -456,6 +459,7 @@ func lifeboat_bar(where: String) -> void:
 
 # ================================================================ the session
 func run() -> void:
+	Input.warp_mouse(Vector2(640.0, 400.0))      # the real pointer starts in the middle of the deck, wherever the last program left it: the info box hops away from it
 	await sleep(1.5)
 	var args := OS.get_cmdline_user_args()
 	if not check(args.has("--fewboats") and g.boats_short() > 0, "started with --fewboats: %d beds, %d lifeboat seats" % [g.total_beds(), g.pax_limit()]):
@@ -1111,23 +1115,23 @@ func finish() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://playtest"))
 	print("")
 	var bad := 0
-	for n in STEPS:
+	for n in steps:
 		var f: Array = fails.get(n, [])
 		var state := "PASS" if f.is_empty() and int(passes.get(n, 0)) > 0 else ("FAIL" if not f.is_empty() else "NOT RUN")
 		if state != "PASS":
 			bad += 1
-		print("VOYAGE STEP %2d  %-7s  %-56s  %d checks held%s" % [n, state, STEPS[n], int(passes.get(n, 0)), "" if f.is_empty() else ", %d did not" % f.size()])
+		print("%s STEP %2d  %-7s  %-56s  %d checks held%s" % [tag, n, state, steps[n], int(passes.get(n, 0)), "" if f.is_empty() else ", %d did not" % f.size()])
 		for line in f:
 			print("                 did not hold: %s" % line)
 	for f in fails.get(0, []):
 		bad += 1
-		print("VOYAGE START    did not hold: %s" % f)
+		print("%s START    did not hold: %s" % [tag, f])
 	print("")
 	for line in setup_done:
-		print("VOYAGE SETUP    %s" % line)
+		print("%s SETUP    %s" % [tag, line])
 	for line in notes:
-		print("VOYAGE NOTE     %s" % line)
+		print("%s NOTE     %s" % [tag, line])
 	if not events_met.is_empty():
-		print("VOYAGE EVENTS   answered with the first choice: %s" % ", ".join(PackedStringArray(events_met)))
-	print("PLAYTEST VOYAGE: %s  (%d of %d steps; %d clicks, %d screenshots, %.0f seconds)" % ["PASS" if bad == 0 else "FAIL", STEPS.size() - bad, STEPS.size(), clicks, shot_n, t])
+		print("%s EVENTS   answered with the first choice: %s" % [tag, ", ".join(PackedStringArray(events_met))])
+	print("PLAYTEST %s: %s  (%d of %d steps; %d clicks, %d screenshots, %.0f seconds)" % [tag, "PASS" if bad == 0 else "FAIL", steps.size() - bad, steps.size(), clicks, shot_n, t])
 	get_tree().quit(0 if bad == 0 else 1)

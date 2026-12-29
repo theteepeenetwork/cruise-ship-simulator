@@ -23,6 +23,7 @@ var pending_shot := ""
 var shot_wait := 0.0
 var fast := false
 var forecast_line := "(never shown)"
+var parked := false
 
 
 func say(line: String) -> void:
@@ -71,6 +72,12 @@ func finish(ok: bool, why: String) -> void:
 func _process(delta: float) -> void:
 	if done:
 		return
+	if not parked:
+		# The info box hops to whichever side the real pointer is not on, and no made-up event moves the real pointer.
+		# Left resting at the top right (where the weather playtest reads the glass's tooltip) it sent the box over the
+		# gangway and this player clicked the box for two minutes. So the real pointer starts in the middle of the deck.
+		parked = true
+		Input.warp_mouse(Vector2(640.0, 400.0))
 	t += delta
 	step_t += delta
 	if pending_shot != "":

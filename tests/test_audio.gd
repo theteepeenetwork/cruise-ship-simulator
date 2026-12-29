@@ -224,6 +224,35 @@ func run() -> void:
 		and int(a.played.get("sneeze", 0)) == 3 and int(a.played.get("thunder", 0)) == 3,
 		"later: asked 60 times each in a minute, the clunk plays 15 times, the whistle 8, the singing 5, the sneeze and the thunder 3")
 	check(racket <= 80, "later: 480 requests in a minute become %d sounds, not much more than one a second" % racket)
+	# The same minute, sound by sound: each plays once at the start and then once every gap, and no oftener.
+	var each := ""
+	var each_ok := true
+	for name: String in LATER_SOUNDS:
+		var want: int = 1 + int(floor(59.0 / float(GameAudio.MIN_GAP[name])))
+		each += "%s %d, " % [name, int(a.played.get(name, 0))]
+		if int(a.played.get(name, 0)) != want:
+			each_ok = false
+	check(each_ok and int(a.played.get("ratchet", 0)) == 15 and int(a.played.get("cure", 0)) == 10 and int(a.played.get("ting", 0)) == 20, "later: every one of the eight keeps to its own gap (%s)" % each.trim_suffix(", "))
+	# How loud each lands at the speaker: the tallest sample times its level, and the loudest tenth of a second.
+	# None may clip, none may land harder than the gong (0.9 at its tallest), and held loudness stays under the ship's horn.
+	var loud := ""
+	var loud_ok := true
+	for name: String in ["clunk", "ratchet", "sneeze", "cure", "sing1", "sing2", "whistle", "ting", "thunder"]:
+		var x := samples(a.get_stream(name))
+		var m := measure(x)
+		var level: float = float(GameAudio.LEVEL.get("sing" if name.begins_with("sing") else name, 0.6))
+		var acc := 0.0
+		var most := 0.0
+		for i in x.size():
+			acc += x[i] * x[i]
+			if i >= 3200:
+				acc -= x[i - 3200] * x[i - 3200]
+			most = maxf(most, acc)
+		var held: float = sqrt(most / 3200.0) * level
+		loud += "%s %.2f/%.2f, " % [name, float(m["peak"]) * level, held]
+		if int(m["clipped"]) > 0 or float(m["peak"]) * level > 0.65 or held > 0.3:
+			loud_ok = false
+	check(loud_ok, "later: none clips, lands above 0.65 at its tallest or holds above 0.3 for a tenth of a second (%s)" % loud.trim_suffix(", "))
 	check(a.get_stream("sing") == a.get_stream("sing1") and a.get_stream("sing2") != null and a.get_stream("sing3") == null
 		and a.get_stream("sing1").data != a.get_stream("sing2").data, "later: there are two tuneless songs, and they are different")
 	# What each one is, as far as arithmetic can tell.

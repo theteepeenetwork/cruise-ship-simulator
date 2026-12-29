@@ -497,6 +497,9 @@ static func is_eligible(e: Dictionary, ctx: Dictionary) -> bool:
 	var fired: Array = ctx.get("fired", [])
 	if fired.has(e["id"]):
 		return false
+	var skip: Array = ctx.get("skip", [])      # kept off this cruise by something else (the weather forecast, for the storm)
+	if skip.has(e["id"]):
+		return false
 	if int(ctx.get("pax", 0)) < 1:
 		return false
 	var day_type: String = e["day_type"]

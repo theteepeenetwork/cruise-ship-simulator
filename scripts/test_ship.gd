@@ -165,6 +165,13 @@ func build() -> void:
 			while beds_planned(plan) > int(g.refit.value("pax_limit")) and not g.refit.is_maxed("lifeboats"):
 				g.refit.set_level("lifeboats", g.refit.level("lifeboats") + 1)
 		g.rebuild_nav()
+	for a in args:      # --pool=none: no Pool aboard. --pool=upper: it goes upstairs (with --upper). --pool=broken: it starts OUT OF ORDER
+		if a.begins_with("--pool="):
+			for item in plan.duplicate():
+				if item[0] == "pool" and a == "--pool=none":
+					plan.erase(item)
+				elif item[0] == "pool" and a == "--pool=upper" and g.upper_deck:
+					item[1] = Vector2i(item[1].x, g.DECK_OFF + item[1].y)
 	for item in plan:
 		if g.place_room(item[0], item[1], item[2], not starter) == null:
 			print("DEMO: could not place ", item)
@@ -193,6 +200,10 @@ func build() -> void:
 			for r in g.rooms:
 				if Engineering.wears(r.type):
 					r.wear = clampf(float(a.get_slice("=", 1)), 0.0, Engineering.BROKEN - 1.0)
+	if args.has("--pool=broken"):
+		for r in g.rooms:
+			if r.type == "pool":
+				r.wear = Engineering.BROKEN
 	if g.autotest:
 		print("SHIP: %d beds, %d stewards, %d cleaners, money $%d" % [g.total_beds(), stewards, cleaners, int(g.money)])
 		if g.count_rooms("suite") > 0:

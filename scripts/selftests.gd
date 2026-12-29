@@ -18,6 +18,7 @@ const Sickbay = preload("res://scripts/sickbay.gd")
 const Suites = preload("res://scripts/suites.gd")
 const Tannoy = preload("res://scripts/tannoy.gd")
 const Weather = preload("res://scripts/weather.gd")
+const WeatherArt = preload("res://scripts/weather_art.gd")
 
 var g
 
@@ -1999,6 +2000,38 @@ func specialist_self_test() -> void:
 		back[c.name] = c
 	var old_ok: bool = ok and back.has(names[0]) and back.has(names[1]) and back[names[0]].wage == 66.0 and back[names[0]].ask == 6.0 and back[names[0]].trips == 7 and back[names[1]].wage == 55.0 and back[names[1]].ask == 0.0 \
 		and back[stew.name].wage == stew_was
+	# A crew list written out by hand as the old game wrote it: every rung of the old ladder, somebody asking, somebody put off,
+	# and two who were never specialists. Loaded, saved as today's game saves it and loaded again, then the old file once more:
+	# the wages come down once, and only once.
+	var hand: Dictionary = g.save_data()
+	hand.erase("pay")
+	hand["crew"] = [
+		{"name": "Engineer Nought", "job": "engineer", "trips": 1, "wage": 70.0, "ask": 0.0},
+		{"name": "Engineer One", "job": "engineer", "trips": 3, "wage": 77.0, "ask": 0.0},
+		{"name": "Engineer Two", "job": "engineer", "trips": 6, "wage": 84.0, "ask": 7.0, "waited": 1},
+		{"name": "Engineer Three", "job": "engineer", "trips": 9, "wage": 91.0, "ask": 0.0},
+		{"name": "Officer Nought", "job": "officer", "trips": 2, "wage": 65.0, "ask": 0.0},
+		{"name": "Officer One", "job": "officer", "trips": 4, "wage": 72.0, "ask": 7.0, "waited": 1, "put_off": true},
+		{"name": "Officer Three", "job": "officer", "trips": 9, "wage": 86.0, "ask": 0.0},
+		{"name": "Steward One", "job": "steward", "trips": 3, "wage": 66.0, "ask": 6.0},
+		{"name": "Cleaner One", "job": "cleaner", "trips": 3, "wage": 50.0, "ask": 0.0}]
+	var want := {"Engineer Nought": [60.0, 0.0], "Engineer One": [66.0, 0.0], "Engineer Two": [72.0, 6.0], "Engineer Three": [78.0, 0.0],
+		"Officer Nought": [55.0, 0.0], "Officer One": [61.0, 6.0], "Officer Three": [73.0, 0.0], "Steward One": [66.0, 6.0], "Cleaner One": [50.0, 0.0]}
+	var hand_ok: bool = Roster.raise_for(70.0) == 7.0 and Roster.raise_for(65.0) == 7.0      # what a rise was worth then
+	var sheets := []
+	for pass_no in 3:
+		# 0: the old file. 1: what the game saves after loading it (stamped "pay"). 2: the old file again.
+		var file: Dictionary = hand if pass_no != 1 else g.save_data()
+		hand_ok = hand_ok and (file.has("pay") == (pass_no == 1)) and SaveGame.write(96, file) and g.load_game(96) and g.crew.size() == want.size()
+		var sheet := {}
+		for c in g.crew:
+			sheet[c.name] = [c.wage, c.ask]
+			hand_ok = hand_ok and want.has(c.name) and c.wage == float(want[c.name][0]) and c.ask == float(want[c.name][1])
+			if c.name == "Engineer Two" or c.name == "Officer One":
+				hand_ok = hand_ok and c.waited == 1 and c.put_off == (c.name == "Officer One")
+		sheets.append(sheet)
+	hand_ok = hand_ok and sheets[0] == sheets[1] and sheets[1] == sheets[2] and is_equal_approx(g.wage_bill(), 581.0)
+	old_ok = old_ok and hand_ok
 	ok = SaveGame.write(96, new_save) and g.load_game(96)
 	back = {}
 	for c in g.crew:
@@ -2012,7 +2045,7 @@ func specialist_self_test() -> void:
 			g.dismiss(c)
 	g.wear_on = was_wear
 	print("SPECIALIST TEST: ", "PASS" if fuel_ok and pay_ok and relief_ok and old_ok and new_ok and sums_ok else "FAIL", "  tuned engines ", fuel_ok, " ($", snappedf(plain, 0.01), " a bed, $", snappedf(one, 0.01), " with an engineer), wages ", pay_ok,
-		", relief ", relief_ok, " (", cheered, " cheered, a verse costs ", snappedf(cost, 0.1), " and ", snappedf(cost * Order.RELIEF, 0.1), " comes back), old save ", old_ok, " (engineer $77 asking $7 -> $66 asking $6, officer $65 -> $55), new save ", new_ok, ", sums ", sums_ok)
+		", relief ", relief_ok, " (", cheered, " cheered, a verse costs ", snappedf(cost, 0.1), " and ", snappedf(cost * Order.RELIEF, 0.1), " comes back), old save ", old_ok, " (engineer $77 asking $7 -> $66 asking $6, officer $65 -> $55; nine by hand, loaded three times ", hand_ok, "), new save ", new_ok, ", sums ", sums_ok)
 
 
 func weather_self_test() -> void:
@@ -2123,6 +2156,18 @@ func weather_self_test() -> void:
 	var word: String = w.board_word(g)
 	var word2: String = w.board_word(g, true)
 	round_ok = round_ok and word.contains("$%d" % int(bill)) and word2 == word and w.board_word(g) == ""
+	# With another warning to give: the storm goes ahead of it in a few words if the banner has room, keeps for the
+	# next press if it has not, and is only marked as said when it has been.
+	w.warned = false
+	var other: Array = ["The Toilets will not see out another cruise."]
+	var with_room: Array = w.board_warns(g, other, func(_t): return true)
+	var room_ok: bool = with_room.size() == 2 and with_room[0] == Weather.BOARD_ALSO and with_room[1] == other[0] and w.warned
+	w.warned = false
+	var no_room: Array = w.board_warns(g, other, func(_t): return false)
+	room_ok = room_ok and no_room == other and not w.warned
+	var alone: Array = w.board_warns(g, [], func(_t): return false)
+	room_ok = room_ok and alone.size() == 1 and alone[0] == word and w.warned and w.board_warns(g, other, func(_t): return true) == other
+	round_ok = round_ok and room_ok
 	g.autotest = true
 	w.captain = "round"      # the test captain who goes round storms
 	var purse: float = g.money
@@ -2248,6 +2293,8 @@ func weather_self_test() -> void:
 	ok = SaveGame.write(96, silly) and g.load_game(96)
 	old_ok = old_ok and ok and w.prev == Weather.STORM and not w.go_round and w.roll >= 0.0 and w.roll < 1.0
 	SaveGame.remove(96)
+	var edges: Dictionary = weather_edges()
+	var edges_ok: bool = not edges.values().has(false)
 	w.on = was[0]
 	w.force = was[1]
 	w.captain = was[2]
@@ -2257,6 +2304,192 @@ func weather_self_test() -> void:
 	g.autotest = was[6]
 	w.prev = Weather.CALM
 	w.go_round = false
-	print("WEATHER TEST: ", "PASS" if off_ok and fore_ok and round_ok and storm_ok and tick_ok and chop_ok and help_ok and words_ok and save_ok and old_ok else "FAIL", "  off-switch ", off_ok, ", forecast ", fore_ok, " (", tally[0] / 10, "/", tally[1] / 10, "/", tally[2] / 10,
+	print("WEATHER TEST: ", "PASS" if off_ok and fore_ok and round_ok and storm_ok and tick_ok and chop_ok and help_ok and words_ok and save_ok and old_ok and edges_ok else "FAIL", "  off-switch ", off_ok, ", forecast ", fore_ok, " (", tally[0] / 10, "/", tally[1] / 10, "/", tally[2] / 10,
 		"% calm/choppy/storm), goes round ", round_ok, " ($", int(bill), " for ", sea, " sea days and ", g.total_beds(), " beds), storm day ", storm_ok, " (", green, " of 200 queasy, Pool shut), queasy ", tick_ok, ", chop ", chop_ok, " (", green2,
-		" of 200), stabilisers ", help_ok, " (", roundi(shares[0] * 100.0), "/", roundi(shares[1] * 100.0), "/", roundi(shares[2] * 100.0), "%), words ", words_ok, ", saved ", save_ok, ", old save ", old_ok)
+		" of 200), stabilisers ", help_ok, " (", roundi(shares[0] * 100.0), "/", roundi(shares[1] * 100.0), "/", roundi(shares[2] * 100.0), "%), words ", words_ok, ", saved ", save_ok, ", old save ", old_ok, ", edges ", edges_ok, " ", edges)
+
+
+func weather_edges() -> Dictionary:
+	# The corners of the weather: the maiden voyage as the game really sails it, a captain with no money,
+	# rooms a whisker from breaking, a Pool that is out of order, bulldozed or was never built, passengers
+	# with more than one thing wrong with them, the random storm, and saves made before and since.
+	var w = g.weather
+	var out := {}
+	var purse: float = g.money
+	g.pax.clear()
+	g.closed_until.clear()
+	g.wear_on = true
+	g.autotest = false
+	g.phase = g.PH_PORT
+	g.port_today = {}
+	w.on = true
+	w.force = -1
+	w.force_at = 0
+	w.captain = ""
+	w.prev = Weather.CALM
+	w.under_way = false
+	# ---- the maiden voyage is calm, in port and at the moment of sailing (when Board has already counted the cruise)
+	w.roll = 0.99
+	w.go_round = true
+	g.voyage = 0
+	var port_calm: bool = w.outlook(g) == Weather.CALM and not w.posted(g) and w.cost_ahead(g) == 0.0 and w.button_text(g) == ""
+	g.voyage = 1      # what start_boarding() does before it asks the weather
+	w.sail(g)
+	out["maiden"] = port_calm and w.outlook_was == Weather.CALM and w.sailing == Weather.CALM and w.v_cost == 0.0 and not w.go_round and g.money == purse and w.outlook(g) == Weather.CALM
+	w.home(g)
+	w.roll = 0.99
+	out["maiden"] = out["maiden"] and w.outlook(g) == Weather.STORM and w.posted(g)      # and cruise 2 can be anything
+	w.sail(g)      # as cruise 1 again, to see the forced kind: --outlook=storm@3 is a storm on cruise 3 and calm otherwise
+	w.home(g)
+	w.force = Weather.STORM
+	w.force_at = 3
+	g.voyage = 1
+	var at_two: int = w.outlook(g)
+	g.voyage = 2
+	var at_three: int = w.outlook(g)
+	g.voyage = 3
+	w.sail(g)
+	out["one storm"] = at_two == Weather.CALM and at_three == Weather.STORM and w.outlook_was == Weather.STORM and w.outlook(g) == Weather.STORM
+	w.home(g)
+	out["one storm"] = out["one storm"] and w.outlook(g) == Weather.CALM
+	w.force = -1
+	w.force_at = 0
+	# ---- every route there is has at least two days at sea, so the long way round is never free and never pointless
+	var sea_ok: bool = Weather.sea_days([]) == 2
+	for id in Ports.ids():
+		sea_ok = sea_ok and Weather.sea_days([str(id)]) >= 2
+	out["sea days"] = sea_ok
+	# ---- no money: the long way round is fuel, and fuel goes on the account like the rest of the running costs
+	g.voyage = 3
+	w.roll = 0.99
+	w.prev = Weather.CALM
+	var bill: float = w.round_cost(g)
+	g.money = 10.0
+	w.toggle(g)
+	var owed: float = float(g.forecast()["weather"])
+	w.sail(g)
+	out["broke"] = bill > 10.0 and owed == bill and w.go_round and w.sailing == Weather.CHOPPY and is_equal_approx(g.money, 10.0 - bill) and w.v_cost == bill
+	g.money = purse
+	# ---- lifeboats: the bill is by the bed, however few seats there are
+	var boats: int = g.refit.level("lifeboats")
+	g.refit.set_level("lifeboats", 0)
+	g.apply_refit()
+	out["few boats"] = w.round_cost(g) == bill
+	g.refit.set_level("lifeboats", boats)
+	g.apply_refit()
+	# ---- a storm day: a broken Pool stays broken, and a room within a point of breaking is not mended by the shaking
+	var pool = first_room("pool")
+	var bar = first_room("bar")
+	var loo = first_room("toilet")
+	var pool_at := [pool.rect.position, pool.door]
+	g.phase = g.PH_SEA
+	w.go_round = false
+	w.sailing = Weather.STORM
+	w.outlook_was = Weather.STORM
+	w.v_shut = 0
+	pool.wear = Engineering.BROKEN
+	bar.wear = Engineering.BROKEN - 0.5
+	loo.wear = Engineering.BROKEN - 2.0
+	for i in 40:
+		g.pax.append(test_pax())
+	w.day_begins(g)
+	out["worn"] = pool.wear == Engineering.BROKEN and Engineering.broken(pool) and not g.room_open(pool) and bar.wear == Engineering.BROKEN - 0.5 and not Engineering.broken(bar) \
+		and loo.wear == Engineering.BROKEN - 1.0 and w.v_shut == 1
+	pool.wear = 0.0
+	out["worn"] = out["worn"] and not g.room_open(pool)      # mended in a storm, and still shut: it is the weather now
+	bar.wear = 0.0
+	loo.wear = 0.0
+	# ---- at sea the purser neither saves nor loads, storm or no storm
+	out["no save"] = not g.save_game(96) and not g.load_game(96) and not SaveGame.exists(96) and w.today == Weather.STORM and w.sailing == Weather.STORM
+	# ---- queasy and something else besides: the ill and the rowdy have troubles of their own, a Suite guest is as green as anybody
+	var both = test_pax()
+	var swell = swell_pax(first_room("cabins"))
+	var plain = test_pax()
+	for p in [both, swell, plain]:
+		p.queasy = true
+		p.needs["loo"] = 100.0
+	both.ill = true
+	both.rowdy = true
+	for p in [both, swell, plain]:
+		w.pax_tick(g, p, 10.0)
+	out["combined"] = float(both.needs["loo"]) == 100.0 and both.happy == 70.0 and float(swell.needs["loo"]) < 100.0 and swell.happy < 70.0 and plain.happy == swell.happy
+	var were := [g.sick_on, g.rowdy_on]
+	g.sick_on = true
+	g.rowdy_on = true
+	var loo_was: float = float(both.needs["loo"])
+	for i in 20:
+		g.step_pax(both, 0.05)      # and the game's own step does not trip over all three at once: the lurgy's drain, not the sea's
+	out["combined"] = out["combined"] and both.queasy and both.ill and both.happy < 70.0 and both.happy > 70.0 - 2.0 * (Sickbay.DRAIN + 1.2) and float(both.needs["loo"]) <= loo_was
+	g.sick_on = were[0]
+	g.rowdy_on = were[1]
+	# ---- the random storm ("A Bit of Weather") keeps off a cruise the forecast has already spoken for
+	var ctx: Dictionary = g.build_event_ctx()
+	var skipped: bool = ctx["skip"] == ["storm"] and Events.event_weight(Events.get_event("storm"), ctx) == 0.0 and Events.event_weight(Events.get_event("tummy_bug"), ctx) > 0.0
+	w.outlook_was = Weather.CALM
+	ctx = g.build_event_ctx()
+	out["event"] = skipped and ctx["skip"] == [] and Events.event_weight(Events.get_event("storm"), ctx) > 0.0
+	w.outlook_was = Weather.STORM
+	# ---- the Pool bulldozed in the middle of a storm, with somebody in it; then the next morning on a ship with no Pool
+	g.closed_until.clear()
+	var bather = g.pax[0]
+	bather.room = pool
+	bather.need = "fun"
+	bather.state = g.ST_INSIDE
+	pool.inside.append(bather)
+	var before: float = g.money
+	g.demolish(pool)
+	var refund: float = g.money - before
+	for i in 20:
+		g.step_pax(bather, 0.05)
+	w.v_shut = 0
+	g.lbl_tannoy.text = ""
+	w.day_begins(g)
+	out["no pool"] = g.count_rooms("pool") == 0 and refund > 0.0 and bather.state != g.ST_INSIDE and bather.room != pool and w.today == Weather.STORM and w.v_shut == 0 and not w.has_outdoor(g) \
+		and not g.lbl_tannoy.text.contains("Pool") and g.lbl_tannoy.text != "" and not w.glass_tip(g).contains("Pool") and Weather.MORNING_DRY[1].size() == Weather.MORNING[1].size() \
+		and Weather.MORNING_DRY[2].size() == Weather.MORNING[2].size() and not "".join(Weather.MORNING_DRY[1] + Weather.MORNING_DRY[2]).contains("Pool")
+	g.phase = g.PH_PORT
+	w.under_way = false
+	w.roll = 0.99
+	w.prev = Weather.CALM
+	var dry_storm: String = w.forecast_text(g)
+	w.roll = 0.6
+	out["no pool"] = out["no pool"] and dry_storm.begins_with("Storm: ") and not dry_storm.contains("Pool") and w.forecast_text(g).begins_with("Choppy: ") and not w.forecast_text(g).contains("Pool")
+	g.money = before
+	pool = g.place_room("pool", pool_at[0], pool_at[1], true)
+	g.rebuild_nav()
+	out["no pool"] = out["no pool"] and pool != null and w.forecast_text(g).contains("the Pool half the fun")
+	if pool != null:
+		g.compute_spots(pool)
+	g.pax.clear()
+	g.closed_until.clear()
+	# ---- the lightning can be drawn: an outline whose edges cross is refused by the engine, with an error on every flash
+	out["bolt"] = Geometry2D.triangulate_polygon(WeatherArt.bolt(1200.0)).size() >= 9 and Geometry2D.triangulate_polygon(WeatherArt.glass_bolt(Vector2(16.0, 21.0))).size() >= 9
+	# ---- a save from before there was weather gets one forecast, however often it is loaded; and "go round", once chosen, is still chosen after a load
+	w.sailing = Weather.CALM
+	w.outlook_was = Weather.CALM
+	w.today = Weather.CALM
+	g.money = purse
+	var old_save: Dictionary = g.save_data()
+	old_save.erase("weather")
+	var rolls := []
+	for i in 3:
+		if i == 2:
+			old_save["money"] = purse + 1.0      # a different save: a different forecast
+		SaveGame.write(96, old_save)
+		g.load_game(96)
+		rolls.append(w.roll)
+	out["old save"] = rolls[0] == rolls[1] and rolls[2] != rolls[0] and rolls[0] >= 0.0 and rolls[0] < 1.0 and not w.go_round and not w.under_way
+	g.money = purse
+	w.roll = 0.99
+	w.prev = Weather.CALM
+	w.go_round = false
+	w.toggle(g)
+	var net_round: int = g.forecast_net()
+	SaveGame.write(96, g.save_data())
+	w.go_round = false
+	g.load_game(96)
+	out["paid save"] = w.go_round and w.outlook(g) == Weather.STORM and w.ahead(g) == Weather.CHOPPY and g.forecast_net() == net_round and g.money == purse and w.button_text(g) == "Sail straight through after all"
+	SaveGame.remove(96)
+	w.go_round = false
+	g.autotest = true
+	return out

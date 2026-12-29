@@ -515,8 +515,14 @@ func fill_forecast() -> void:
 	if g.weather.posted(g) and g.phase == g.PH_PORT:
 		# The harbour office's forecast, and the one thing to be done about it from here.
 		row("Weather", g.weather.forecast_text(g), CREAM if g.weather.ahead(g) == 0 else LOSS)
+		if roundi(float(fc["rough"])) + roundi(float(fc["after"])) > 0:
+			# Two sums: refunds on this cruise, which are in the bottom line, and the bookings after it, which are not.
+			row("Rough seas", g.weather.toll_text(money(roundi(float(fc["rough"]))), money(roundi(float(fc["after"]))), roundi(float(fc["rough"])) > 0), LOSS)
+		# The price of the long way round beside what the forecast thinks it saves, chosen or not, so the choice can be read off.
 		if roundi(float(fc["weather"])) > 0:
-			row("Going round", "%s of fuel, in Money out" % money(roundi(float(fc["weather"]))), LOSS)
+			row("Going round", g.weather.offer_text(money(g.weather.round_cost(g)), money(roundi(float(fc["saved"])))), LOSS)
+		elif g.weather.button_text(g) != "":
+			row("Detour", g.weather.offer_text(money(g.weather.round_cost(g)), money(roundi(float(fc["saved"])))))
 		if g.weather.button_text(g) != "":
 			act = "course"
 			btn_act.dear = false

@@ -40,6 +40,7 @@ const Sickbay = preload("res://scripts/sickbay.gd")
 const Order = preload("res://scripts/order.gd")
 const Suites = preload("res://scripts/suites.gd")
 const Weather = preload("res://scripts/weather.gd")
+const Forecast = preload("res://scripts/forecast.gd")
 const WeatherGlass = preload("res://scripts/weather_glass.gd")
 const SelfTests = preload("res://scripts/selftests.gd")
 const TestShip = preload("res://scripts/test_ship.gd")
@@ -423,7 +424,7 @@ func _ready() -> void:
 			set_deferred("money", float(a.substr(7)))
 		elif a.begins_with("--cruises="):
 			test_cruises = maxi(1, int(a.substr(10)))
-	no_tour = args.has("--notour") or args.has("--playtest=voyage") or autotest or perf_mode or (shot_mode and shot_kind != "tour")
+	no_tour = args.has("--notour") or args.has("--playtest=voyage") or args.has("--playtest=weather") or autotest or perf_mode or (shot_mode and shot_kind != "tour")
 	if not (autotest or perf_mode or args.has("--mute") or DisplayServer.get_name() == "headless") and (not shot_mode or args.has("--silent")):
 		audio = GameAudio.new()
 		add_child(audio)
@@ -442,14 +443,14 @@ func _ready() -> void:
 		var bot = load("res://tests/playtester.gd").new()
 		bot.g = self
 		add_child(bot)
-	if args.has("--playtest=voyage"):      # a scripted second voyage with a real mouse: tests/playtester_voyage.gd
+	if args.has("--playtest=voyage") or args.has("--playtest=weather"):      # a scripted second voyage with a real mouse: tests/playtester_voyage.gd, or two rough ones: tests/playtester_weather.gd
 		# The pilot lives on the root, so it is still there after it clicks New game. Its saves go in a folder of their own.
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://playtest"))
 		SaveGame.stem = "user://playtest/save_"
 		var pilot = get_tree().root.get_node_or_null("VoyagePilot")
 		if pilot == null:
 			build_demo_ship()
-			pilot = load("res://tests/playtester_voyage.gd").new()
+			pilot = load("res://tests/playtester_%s.gd" % ("weather" if args.has("--playtest=weather") else "voyage")).new()
 			pilot.name = "VoyagePilot"
 			get_tree().root.add_child.call_deferred(pilot)
 		pilot.g = self
@@ -1202,9 +1203,10 @@ func start_voyage() -> void:
 				if test_latehire:      # the test captain takes the hint
 					hire("engineer")
 					print("   LATE HIRE: an engineer, before cruise %d" % (voyage + 1))
-	var storm_word: String = weather.board_word(self, true)      # a storm nobody has decided about: said only when Board has nothing else to say, so the warning still fits the banner
-	if storm_word != "" and warns.is_empty():
-		warns.append(storm_word)
+	# A storm nobody has decided about. In full when Board has nothing else to say; in a few words ahead of the
+	# others when they leave room on the banner; and when they do not, it keeps for the next press. It is never
+	# marked as said without being said: that used to let a ship with worn Toilets sail into a storm unwarned.
+	warns = weather.board_warns(self, warns, func(t: String): return tannoy == null or tannoy.rows_of(t + " Press Board again to sail anyway.", tannoy.AREA.size.x - 130.0, 15, 99) <= tannoy.ROWS)
 	if not warns.is_empty():
 		announce_text(" ".join(PackedStringArray(warns)) + ("" if hope else " Press Board again to sail anyway."))
 		return
@@ -1309,6 +1311,8 @@ func start_voyage() -> void:
 	if autotest:
 		print("   ", forecast_line())
 	fc_sailed = forecast()
+	if OS.get_cmdline_user_args().has("--fcdata"):      # for marking the forecast: the same sums with the weather left out
+		fc_sailed["dry"] = weather.dry_run(self, func(): return float(forecast()["net"]))
 	v_tickets = 0.0
 	for tid in mix_all:
 		v_tickets += ticket_price * float(PaxTypes.get_type(tid)["fare"])
@@ -1501,7 +1505,7 @@ func finish_voyage() -> void:
 		for r in rooms:
 			st += 1 if STAFFED.has(r.type) else 0
 			dr += 1 if DIRT.has(r.type) else 0
-		print("FCDATA v=%d n=%d days=%d fc=%d profit=%d refunds=%d furious=%d events=%d nev=%d exc=%d prov=%d ent=%d rating=%d stew=%d staffed=%d clean=%d dirty=%d beds=%d rooms=%d mood=%d fare=%d rep=%d tick=%d spend=%d run=%d finc=%d fcost=%d fref=%d fev=%d lfood=%d lloo=%d lfun=%d manned=%d fyard=%d yard=%d flurgy=%d sickref=%d" % [voyage, v_n, schedule.size(), int(fc_sailed.get("net", 0)), int(v_profit), int(v_refunds), v_furious, int(v_events), events_fired.size(), int(v_exc), int(v_prov), int(v_ent), int(rating), count_crew("steward"), st, count_crew("cleaner"), dr, total_beds(), rooms.size(), int(v_mood), int(ticket_price), int(reputation), int(v_tickets), int(v_spend), int(v_fees + v_upkeep + v_wages), int(fc_sailed.get("income", 0)), int(fc_sailed.get("costs", 0)), int(fc_sailed.get("refunds", 0)), int(fc_sailed.get("events", 0)), int(100.0 * float(service_load(v_n)["food"])), int(100.0 * float(service_load(v_n)["loo"])), int(100.0 * float(service_load(v_n)["fun"])), int(100.0 * float(service_load(v_n)["manned"])), int(fc_sailed.get("yard", 0)), int(Engineering.count_broken(rooms) * Engineering.YARD_FEE) if wear_on else 0, int(fc_sailed.get("lurgy", 0)), int(v_sick_refunds)])
+		print("FCDATA v=%d n=%d days=%d fc=%d profit=%d refunds=%d furious=%d events=%d nev=%d exc=%d prov=%d ent=%d rating=%d stew=%d staffed=%d clean=%d dirty=%d beds=%d rooms=%d mood=%d fare=%d rep=%d tick=%d spend=%d run=%d finc=%d fcost=%d fref=%d fev=%d lfood=%d lloo=%d lfun=%d manned=%d fyard=%d yard=%d flurgy=%d sickref=%d fdry=%d fwx=%d faft=%d out=%d met=%d fuel=%d rough=%d queasy=%d" % [voyage, v_n, schedule.size(), int(fc_sailed.get("net", 0)), int(v_profit), int(v_refunds), v_furious, int(v_events), events_fired.size(), int(v_exc), int(v_prov), int(v_ent), int(rating), count_crew("steward"), st, count_crew("cleaner"), dr, total_beds(), rooms.size(), int(v_mood), int(ticket_price), int(reputation), int(v_tickets), int(v_spend), int(v_fees + v_upkeep + v_wages), int(fc_sailed.get("income", 0)), int(fc_sailed.get("costs", 0)), int(fc_sailed.get("refunds", 0)), int(fc_sailed.get("events", 0)), int(100.0 * float(service_load(v_n)["food"])), int(100.0 * float(service_load(v_n)["loo"])), int(100.0 * float(service_load(v_n)["fun"])), int(100.0 * float(service_load(v_n)["manned"])), int(fc_sailed.get("yard", 0)), int(Engineering.count_broken(rooms) * Engineering.YARD_FEE) if wear_on else 0, int(fc_sailed.get("lurgy", 0)), int(v_sick_refunds), int(fc_sailed.get("dry", 0)), int(fc_sailed.get("rough", 0)), int(fc_sailed.get("after", 0)), weather.outlook_was, weather.sailing, int(weather.v_cost), weather.v_rough, weather.v_queasy])
 	var goals_done: Array = career.record_cruise(career_stats(true))
 	pay_goals(goals_done)
 	tune_recommendation(true)
@@ -1624,6 +1628,7 @@ func next_cruise() -> void:
 	wear_warned = false
 	loss_warned = false
 	phase = PH_PORT
+	closed_until.clear()      # whatever an event or the weather had shut reopens at the quay
 	var posted: String = weather.home(self)      # the next forecast goes up; it is read out unless the shipyard has a bill to read first
 	var yard: String = yard_repairs()
 	crew_homecoming(yard if yard != "" else posted)
@@ -3869,7 +3874,7 @@ func build_event_ctx() -> Dictionary:
 		"day": day, "total_days": schedule.size(),
 		"avg_dirt": dirt / maxf(1.0, rooms.size()), "avg_happy": hs / maxf(1.0, aboard),
 		"pax": aboard, "reputation": reputation, "money": money,
-		"fired": events_fired.duplicate(), "rooms": types.keys(),
+		"fired": events_fired.duplicate(), "rooms": types.keys(), "skip": weather.event_skips(),
 	}
 
 
@@ -4050,139 +4055,28 @@ func bookings_line() -> String:
 
 
 func service_load(n: int, short_staffed: bool = true) -> Dictionary:
-	# How stretched each service would be with n passengers aboard: what they use up each
-	# second against what the rooms can hand back. 1.0 means the rooms only just keep up.
-	var staffed := 0
-	for r in rooms:
-		if STAFFED.has(r.type):
-			staffed += 1
-	var manned: float = 1.0 if staffed == 0 else clampf(float(count_crew("steward")) / staffed, 0.0, 1.0)
-	var out := {"manned": manned}
-	var menders: int = count_crew("engineer")
-	for need in ["food", "loo", "fun"]:
-		var supply := 0.0
-		for r in rooms:
-			var d: Dictionary = DEFS[r.type]
-			if str(d["need"]) == need and float(d["time"]) > 0.0:
-				supply += float(d["cap"]) * float(d["gain"]) / float(d["time"]) * (manned if short_staffed and STAFFED.has(r.type) else 1.0) * (Engineering.lasting(r, menders) if wear_on else 1.0)
-		out[need] = 9.0 if supply <= 0.0 else minf(9.0, n * float(DECAY[need]) / supply * (weather.loo_load(self) if need == "loo" else 1.0))
-	return out
+	return Forecast.service_load(self, n, short_staffed)
 
 
 func fury_guess(n: int) -> Dictionary:
-	# What share of n passengers will go home furious and claim half their fare back.
-	# Fitted to some 250 test cruises: it climbs with how hard the busiest service is worked
-	# (fun counts for less: bored people sulk, hungry people riot), and again for every
-	# room that has no steward to open it.
-	if n <= 0:
-		return {"share": 0.0, "why": ""}
-	var load: Dictionary = service_load(n, false)
-	var worst := "food"
-	var top := 0.0
-	for need in ["food", "loo", "fun"]:
-		var v: float = float(load[need]) * (0.6 if need == "fun" else 1.0)
-		if v > top:
-			top = v
-			worst = need
-	var crowd: float = clampf(top - 0.30, 0.03, 0.85)
-	var closed: float = 0.8 * pow(1.0 - float(load["manned"]), 1.5)
-	var why := ""
-	if closed > 0.04 and closed >= crowd - 0.03:
-		why = "Rooms without a steward stay shut"
-	elif crowd > 0.08:
-		why = {"food": "The buffets will be stretched", "loo": "The toilets will be stretched", "fun": "There is too little to do"}[worst]
-		if wear_on and count_crew("engineer") == 0 and Engineering.count_shaky(rooms) > 0:
-			why = "Rooms on their last legs will not see out the cruise"
-	return {"share": clampf(crowd + closed, 0.0, 0.9), "why": why}
+	return Forecast.fury_guess(self, n)
 
 
 func event_allowance(n: int) -> float:
-	# Money to set aside for whatever the sea throws at us: how many events a cruise this
-	# long usually has, times the price of buying our way out of one.
-	if no_events or n <= 0:
-		return 0.0
-	var plan: Array = Ports.plan_days(stops)
-	var types := {}
-	for r in rooms:
-		types[r.type] = true
-	var region := str(Ports.get_port(Ports.HOME)["region"])
-	var port_days := 0
-	for d in plan:
-		if d["type"] == "port":
-			if port_days == 0:
-				region = str(Ports.get_port(d["port"])["region"])
-			port_days += 1
-	var ctx := {"day_type": "sea", "region": region, "day": 1, "total_days": plan.size(), "avg_dirt": 20.0, "avg_happy": 60.0,
-		"pax": n, "reputation": reputation, "money": money, "fired": [], "rooms": types.keys()}
-	var at_sea: float = Events.typical_cost(ctx)
-	ctx["day_type"] = "port"
-	var in_port: float = Events.typical_cost(ctx)
-	var port_share: float = float(port_days) / maxf(1.0, plan.size())
-	return Events.expected_count(plan.size()) * (at_sea * (1.0 - port_share) + in_port * port_share)
+	return Forecast.event_allowance(self, n)
 
 
 func forecast() -> Dictionary:
-	# A rough guess at the coming cruise, so nobody sails into a loss by surprise.
-	var days: int = Ports.plan_days(stops).size()
-	var n: int = expected_pax()
-	var wages: float = wage_bill()
-	var upkeep: float = 100.0 + fuel_per_bed() * total_beds()
-	for r in rooms:
-		upkeep += float(DEFS[r.type]["upkeep"])
-	var income: float = n * quote_ticket() + n * days * 28.0      # fares plus typical onboard spend
-	var fury: Dictionary = fury_guess(n)
-	var refunds: float = float(fury["share"]) * n * quote_ticket() * 0.5
-	var swells: int = mini(suite_bookings(), n) if phase == PH_PORT else v_suite_n
-	if swells > 0:
-		# Suite guests pay the fare several times over and spend twice as much. A furious one wants all of it back.
-		income += Suites.extra_income(swells, quote_ticket(), days, 28.0)
-		refunds += float(fury["share"]) * swells * (Suites.fare(quote_ticket()) * Suites.REFUND - quote_ticket() * 0.5)
-	var surprises: float = event_allowance(n)
-	# The two newer ways to lose money, and only the cases simple enough to call: rooms about to
-	# give with no engineer aboard (the shipyard's bill), and a ship with no cleaner at all (the lurgy's refunds).
-	var yard: float = Engineering.yard_guess(rooms, count_crew("engineer")) if wear_on else 0.0
-	var lurgy: float = Sickbay.refund_guess(n, quote_ticket(), days, count_crew("cleaner"), count_rooms("sickbay") > 0) if sick_on else 0.0
-	# Wages run through boarding and going ashore as well (about 0.9 of a day); running costs are billed once a day.
-	var costs: float = wages * (days + 0.9) + upkeep * days + Ports.itinerary_fees(stops) * refit.value("port_fee_mult") + n * days * 9.0 + weather.cost_ahead(self)
-	# Beds needed to cover the costs that do not depend on passengers.
-	var per_bed: float = fill() * (quote_ticket() + days * 19.0) - fuel_per_bed() * days
-	var fixed: float = costs - n * days * 9.0 - fuel_per_bed() * total_beds() * days
-	# income and costs are the running figures; refunds and events are the two things that used
-	# to turn a forecast profit into a loss, so the net now sets money aside for both.
-	return {"pax": n, "suite_pax": swells, "income": income, "costs": costs, "plain_net": income - costs,
-		"refunds": refunds, "events": surprises, "furious": float(fury["share"]) * n, "why": str(fury["why"]),
-		"yard": yard, "lurgy": lurgy, "weather": weather.cost_ahead(self),
-		"net": income - costs - refunds - surprises - yard - lurgy,
-		"beds_needed": int(ceil(fixed / maxf(1.0, per_bed)))}
+	# A rough guess at the coming cruise, so nobody sails into a loss by surprise. The sums are in scripts/forecast.gd.
+	return Forecast.sums(self)
 
 
 func forecast_net() -> int:
-	# Money in and money out are rounded first, then subtracted, so the figures shown add up.
-	var fc: Dictionary = forecast()
-	return roundi(float(fc["income"])) - roundi(float(fc["costs"])) - roundi(float(fc["refunds"])) - roundi(float(fc["events"])) - roundi(float(fc["yard"])) - roundi(float(fc["lurgy"]))
+	return Forecast.net(self)
 
 
 func forecast_line(rounded: bool = true) -> String:
-	# The test log keeps the old whole-dollar figures (rounded = false) so runs can be compared with earlier ones.
-	if total_beds() == 0:
-		return "Build a Check-in, some Cabin Blocks and hire a steward. Dry Dock has a longer hull and more lifeboats."
-	var fc: Dictionary = forecast()
-	var t := "Forecast: %d passengers, about $%d in, $%d out" % [int(fc["pax"]), roundi(float(fc["income"])) if rounded else int(fc["income"]), roundi(float(fc["costs"])) if rounded else int(fc["costs"])]
-	var extra: int = roundi(float(fc["refunds"])) + roundi(float(fc["events"])) + roundi(float(fc["yard"])) + roundi(float(fc["lurgy"]))
-	if rounded and extra > 0:
-		t += ", $%d set aside" % extra
-	if float(fc["plain_net"]) < 0.0:
-		if int(fc["beds_needed"]) > pax_limit():
-			t += " = LOSS. More beds will not fix it: check wages, fares and route."
-		else:
-			t += " = LOSS. Needs ~%d beds to break even." % int(fc["beds_needed"])
-	elif rounded and forecast_net() < 0:
-		t += " = LOSS once refunds and surprises are counted."
-	else:
-		t += " = +$%d." % (forecast_net() if rounded else int(fc["plain_net"]))
-	if total_beds() > pax_limit():
-		t += " Lifeboats seat only %d: more in Dry Dock." % pax_limit()
-	return t
+	return Forecast.line(self, rounded)
 
 
 # ================================================================ ship development
@@ -4546,7 +4440,7 @@ func load_game(slot: int) -> bool:
 	prov.load_state(save_dict(d, "prov"))
 	ent.load_state(save_dict(d, "ent"))
 	career.load_state(save_dict(d, "career"))
-	weather.load_state(save_dict(d, "weather"))
+	weather.load_state(save_dict(d, "weather"), hash([save_num(d, "voyage", 0.0), save_num(d, "money", 0.0), save_arr(d, "rooms").size()]))
 	unlocked = []
 	for u in Ports.free_ports():
 		unlocked.append(str(u))

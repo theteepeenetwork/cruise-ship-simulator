@@ -78,8 +78,18 @@ static func sky(ci: CanvasItem, t: float, state: int) -> void:
 		ci.draw_rect(all, Color(1.0, 1.0, 0.92, 0.2 * f))
 		# the bolt itself, out over the bow
 		var bx: float = 1180.0 + 60.0 * scramble(int(t / FLASH_EVERY), 31)
-		var bolt := PackedVector2Array([Vector2(bx, 40), Vector2(bx - 9, 78), Vector2(bx + 3, 82), Vector2(bx - 12, 128), Vector2(bx + 1, 96), Vector2(bx - 8, 92), Vector2(bx + 6, 40)])
-		ci.draw_colored_polygon(bolt, Color(1.0, 0.97, 0.7, 0.9 * f))
+		ci.draw_colored_polygon(bolt(bx), Color(1.0, 0.97, 0.7, 0.9 * f))
+
+
+static func bolt(bx: float) -> PackedVector2Array:
+	# A fork of lightning coming down at bx: down the right-hand edge to the point, and back up the left.
+	# The edges must not cross, or the engine cannot fill it and says so on every flash.
+	return PackedVector2Array([Vector2(bx + 6, 40), Vector2(bx - 3, 80), Vector2(bx + 5, 84), Vector2(bx - 12, 128), Vector2(bx - 4, 92), Vector2(bx - 11, 88), Vector2(bx, 40)])
+
+
+static func glass_bolt(glyph: Vector2) -> PackedVector2Array:
+	# And the small one under the cloud on the weather glass.
+	return PackedVector2Array([glyph + Vector2(0.6, 1.6), glyph + Vector2(-1.8, 4.6), glyph + Vector2(-0.2, 4.4), glyph + Vector2(-1.2, 7.0), glyph + Vector2(2.2, 3.2), glyph + Vector2(0.6, 3.4)])
 
 
 static func queasy(ci: CanvasItem, pos: Vector2, id: int, at: float, ps: float) -> void:
@@ -141,8 +151,7 @@ static func glass(ci: CanvasItem, size: Vector2, state: int, t: float) -> void:
 		ci.draw_circle(glyph + Vector2(-2.2, -0.6), 2.4, Color(0.2, 0.24, 0.32))
 		ci.draw_circle(glyph + Vector2(1.6, -1.0), 2.9, Color(0.2, 0.24, 0.32))
 		ci.draw_rect(Rect2(glyph + Vector2(-4.0, -0.4), Vector2(8.2, 2.4)), Color(0.2, 0.24, 0.32))
-		ci.draw_colored_polygon(PackedVector2Array([glyph + Vector2(0.6, 1.6), glyph + Vector2(-1.8, 4.6), glyph + Vector2(-0.2, 4.4), glyph + Vector2(-1.2, 7.0), glyph + Vector2(2.2, 3.2), glyph + Vector2(0.6, 3.4)]),
-			Color(1.0, 0.85, 0.2) if flash(t) > 0.0 or fmod(t, 1.4) < 0.9 else Color(0.8, 0.62, 0.1))
+		ci.draw_colored_polygon(glass_bolt(glyph), Color(1.0, 0.85, 0.2) if flash(t) > 0.0 or fmod(t, 1.4) < 0.9 else Color(0.8, 0.62, 0.1))
 	# The needle: fair points up and to the right, change straight up, stormy up and to the left. It never quite holds still.
 	var want: float = [-PI * 0.22, -PI * 0.5, -PI * 0.8][clampi(state, 0, 2)]
 	var na: float = want + sin(t * (2.0 + 3.0 * state)) * (0.02 + 0.05 * state)
