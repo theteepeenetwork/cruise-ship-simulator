@@ -44,6 +44,9 @@ const Forecast = preload("res://scripts/forecast.gd")
 const WeatherGlass = preload("res://scripts/weather_glass.gd")
 const SelfTests = preload("res://scripts/selftests.gd")
 const TestShip = preload("res://scripts/test_ship.gd")
+const Seats = preload("res://scripts/seats.gd")
+const Charters = preload("res://scripts/charters.gd")
+const ChartersPanel = preload("res://scripts/charters_panel.gd")
 
 # ---------------------------------------------------------------- layout
 const TILE := 30
@@ -269,6 +272,9 @@ var v_suite_fares := 0.0     # what they paid for their tickets
 var v_suite_spend := 0.0     # and what they spent aboard and on trips ashore
 var v_suite_rep := 0.0       # what they did to the ship's reputation between them
 var weather = Weather.new()  # the forecast, the sea state and what the captain chose to do about it (scripts/weather.gd). Off for --autotest unless --weather is given
+var seats = Seats.new()      # lifeboat seats against beds, and what the tannoy has said about them (scripts/seats.gd)
+var charters = Charters.new()   # commissions: the one on offer, the one accepted, and the tally (scripts/charters.gd). Off for --autotest unless --charters is given
+var charter_panel = null
 var v_mood := 0.0            # arrival mood from the fare and stabilisers, fixed when tickets are sold
 var v_rep := 0.0             # reputation gained or lost to events this cruise
 var ent = Entertainment.new()   # the theatre booking sheet
@@ -408,6 +414,7 @@ func _ready() -> void:
 	sick_on = not autotest or args.has("--sick")
 	rowdy_on = not autotest or args.has("--rowdy")
 	weather.setup(args, autotest)
+	charters.setup(args, autotest)
 	for a in args:
 		if a.begins_with("--shot="):
 			shot_kind = a.get_slice("=", 1)
@@ -468,6 +475,8 @@ func _ready() -> void:
 		return      # a picture of a brand new game
 	if autotest or shot_mode:
 		build_demo_ship()
+		if shot_mode:
+			charters.stage(self)      # --charter=<id> puts that letter on the desk for the picture
 		if shot_kind == "planner":
 			open_planner()
 			return
@@ -479,6 +488,9 @@ func _ready() -> void:
 			return
 		if shot_kind == "dock":
 			open_refit()
+			return
+		if shot_kind == "charter":      # a commission on the desk: --charter=<id> picks which
+			charters.shot(self)
 			return
 		if shot_kind == "goals":
 			open_career()
@@ -979,7 +991,9 @@ func place_room(type: String, cell: Vector2i, d: int, free: bool = false):
 				p.state = ST_IDLE
 	if not free:
 		sfx("build")
+		var heard: String = lbl_tannoy.text
 		career_check()
+		seats.placed(self, type, lbl_tannoy.text != heard)      # beds past the lifeboat seats, or a port outgrown: said once
 	return r
 
 
@@ -1221,7 +1235,7 @@ func start_voyage() -> void:
 			announce_text("The hold is looking thin. Stock up, or press Board again to sail hungry.")
 			open_provisions()
 			return
-	var problem: String = Ports.validate(stops, unlocked, total_beds())
+	var problem: String = Ports.validate(stops, unlocked, ship_size(), Seats.reach(self))
 	if problem != "":
 		announce_text("Itinerary problem: " + problem)
 		return
@@ -1278,6 +1292,8 @@ func start_voyage() -> void:
 		r.dirt = 0.0
 		r.wanted = 0.0
 		r.wear_from = r.wear
+	charters.sail(self)      # a commission is taken or it is gone, before the tickets are counted: one of them leaves some in the drawer
+	exc.tender = Ports.tender_stops(stops, ship_size(), Seats.reach(self))      # ports she is too big to berth in, and calls at by tender
 	v_n = bookings()
 	v_suite_n = mini(suite_bookings(), v_n)
 	swells_to_board = v_suite_n
@@ -1308,6 +1324,7 @@ func start_voyage() -> void:
 	for i in v_suite_n:
 		mix_all.append(Suites.GUEST)      # and the Suites with their own
 	weather.sail(self)      # the course is fixed, and the long way round paid for
+	charters.lock_up(self)      # and whatever a commission wants padlocked, is
 	if autotest:
 		print("   ", forecast_line())
 	fc_sailed = forecast()
@@ -1523,6 +1540,7 @@ func finish_voyage() -> void:
 		t += Suites.report_line(v_suite_n, v_suite_happy, v_suite_cross, v_suite_rep) + "\n"
 	if weather.report_line() != "":
 		t += weather.report_line() + "\n"
+	t += charters.settle(self)      # a commission is judged: the fee or the forfeit, and a line for the report
 	last_rowdy = v_rowdy
 	t += ent.report_text()
 	for extra_line in [exc.report_text(), prices.report_text()]:
@@ -1629,10 +1647,12 @@ func next_cruise() -> void:
 	loss_warned = false
 	phase = PH_PORT
 	closed_until.clear()      # whatever an event or the weather had shut reopens at the quay
+	seats.home()
 	var posted: String = weather.home(self)      # the next forecast goes up; it is read out unless the shipyard has a bill to read first
 	var yard: String = yard_repairs()
 	crew_homecoming(yard if yard != "" else posted)
 	quay_refill()
+	charters.home(self)      # the post has come: perhaps a commission, once the forecast is up
 	if not (autotest or shot_mode):
 		SaveGame.write(0, save_data())
 
@@ -3192,6 +3212,9 @@ func build_hud() -> void:
 	career_panel = CareerPanel.new()
 	layer.add_child(career_panel)
 	career_panel.closed.connect(func(): career_panel.visible = false)
+	charter_panel = ChartersPanel.new()
+	layer.add_child(charter_panel)
+	charter_panel.setup(self)
 	build_menu(layer)
 	planner = VoyageMap.new()
 	layer.add_child(planner)      # last, so it draws over the rest of the HUD
@@ -3641,7 +3664,7 @@ func suggest_spot(type: String) -> Rect2:
 
 
 func modal_open() -> bool:
-	return event_popup.visible or prices_panel.visible or menu_bg.visible
+	return event_popup.visible or prices_panel.visible or menu_bg.visible or (charter_panel != null and charter_panel.visible)
 
 
 func mood_colour(h: float) -> Color:
@@ -3673,7 +3696,9 @@ func open_planner() -> void:
 		return
 	tool = ""
 	planner.fee_mult = float(refit.value("port_fee_mult"))
-	planner.open(money, unlocked, total_beds(), reputation, stops)
+	planner.reach = Seats.reach(self)
+	planner.ship_text = Seats.ship_text(total_beds(), pax_limit())
+	planner.open(money, unlocked, ship_size(), reputation, stops)
 
 
 func _on_itinerary(new_stops: Array) -> void:
@@ -3693,6 +3718,7 @@ func _on_unlock(port_id: String, cost: float) -> void:
 
 func start_day(first: bool = false) -> void:
 	port_today = {}
+	charters.day_begins(self)
 	var d: Dictionary = schedule[day - 1]
 	if d["type"] != "port":
 		announce("sail" if first else "day")
@@ -3708,10 +3734,11 @@ func start_day(first: bool = false) -> void:
 		return
 	port_today = Ports.get_port(d["port"])
 	weather.day_begins(self)
-	var fee: float = float(port_today["fee"]) * refit.value("port_fee_mult")
+	var by_tender: bool = exc.tender.has(str(port_today["id"]))      # too big to berth: at anchor, for double the fee (scripts/ports.gd)
+	var fee: float = float(port_today["fee"]) * refit.value("port_fee_mult") * (Ports.TENDER_FEE if by_tender else 1.0)
 	money -= fee
 	v_fees += fee
-	announce_text("Arrived in %s. Berth fee $%d. Gangway open." % [port_today["name"], int(fee)])
+	announce_text(("Anchored off %s. Berth fee $%d, double for the anchorage. The tenders are running." if by_tender else "Arrived in %s. Berth fee $%d. Gangway open.") % [port_today["name"], int(fee)])
 	if autotest:
 		auto_provision()      # the test purser restocks at every port
 	for p in pax:
@@ -4093,6 +4120,11 @@ func pax_limit() -> int:
 	return int(refit.value("pax_limit"))
 
 
+func ship_size() -> int:
+	# What a port measures the ship by: the people she can carry, not beds nobody may sell (scripts/seats.gd).
+	return Seats.carried(total_beds(), pax_limit())
+
+
 func boats_short() -> int:
 	# Beds that can never sell because nobody has a lifeboat seat to go with them.
 	return maxi(0, total_beds() - pax_limit())
@@ -4116,7 +4148,7 @@ func suite_bookings() -> int:
 
 func bookings() -> int:
 	# The law wants a lifeboat seat for everyone, however many beds you have built.
-	return maxi(1, mini(int(round(cabin_beds() * fill())) + suite_bookings(), pax_limit()))
+	return maxi(1, mini(mini(int(round(cabin_beds() * fill())) + suite_bookings(), pax_limit()), charters.pax_cap(self)))
 
 
 func apply_refit() -> void:
@@ -4177,6 +4209,7 @@ func open_tours() -> void:
 		var ch: Dictionary = PaxTypes.shore_chances(str(ty))
 		share += float(ch["ashore"]) * float(ch["paid"]) * 0.85
 	exc_panel.taker_share = share / maxf(1.0, mix.size())
+	exc.tender = Ports.tender_stops(stops, ship_size(), Seats.reach(self))
 	exc_panel.open(exc, stops, expected_pax(), count_rooms("desk") > 0)
 
 
@@ -4307,7 +4340,7 @@ func career_stats(at_end: bool) -> Dictionary:
 			ports_seen.append(str(d["port"]))
 	var levels := 0
 	var maxed := 0
-	for id in ["lifeboats", "hull", "engines", "hold", "livery", "quarters", "sanitation", "gangway", "stabilisers", "pilot"]:
+	for id in ["lifeboats", "hull", "engines", "hold", "livery", "quarters", "sanitation", "gangway", "stabilisers", "pilot", "tenders"]:
 		if refit.get_upgrade(id).is_empty():
 			continue
 		levels += int(refit.level(id))
@@ -4319,7 +4352,7 @@ func career_stats(at_end: bool) -> Dictionary:
 		"ports_this_cruise": ports_seen if at_end else [], "unlocked_ports": unlocked.size(), "beds": total_beds(),
 		"rooms": counts, "stewards": count_crew("steward"), "cleaners": count_crew("cleaner"), "engineers": count_crew("engineer"), "officers": count_crew("officer"),
 		"refit_levels": levels, "refit_maxed": maxed, "tours_sold": tours if at_end else 0,
-		"casino_income": casino if at_end else 0.0, "shop_income": shop if at_end else 0.0, "suite_happy": v_suite_happy if at_end else 0}
+		"casino_income": casino if at_end else 0.0, "shop_income": shop if at_end else 0.0, "suite_happy": v_suite_happy if at_end else 0}.merged(charters.stats(self))
 
 
 func pay_goals(done: Array) -> void:
@@ -4369,7 +4402,7 @@ func save_data() -> Dictionary:
 		"upper_deck": upper_deck, "stairs": SaveGame.cells_to(stair_feet()), "lifts": SaveGame.cells_to(lifts.keys()),
 		"signed_acts": signed_acts, "learned_rate": learned_rate, "v_prov": v_prov,
 		"exc": exc.save_state(), "prices": prices.save_state(), "refit": refit.save_state(),
-		"prov": prov.save_state(), "ent": ent.save_state(), "career": career.save_state(), "weather": weather.save_state()}
+		"prov": prov.save_state(), "ent": ent.save_state(), "career": career.save_state(), "weather": weather.save_state(), "charters": charters.save_state()}
 
 
 func stair_feet() -> Array:
@@ -4400,7 +4433,7 @@ func load_game(slot: int) -> bool:
 		announce_text("There is nothing saved in that slot.")
 		return false
 	loading = true
-	for panel in [planner, prov_panel, ent_panel, exc_panel, prices_panel, refit_panel, career_panel]:
+	for panel in [planner, prov_panel, ent_panel, exc_panel, prices_panel, refit_panel, career_panel, charter_panel]:
 		if panel != null:
 			panel.visible = false
 	var refund := 0.0
@@ -4441,6 +4474,8 @@ func load_game(slot: int) -> bool:
 	ent.load_state(save_dict(d, "ent"))
 	career.load_state(save_dict(d, "career"))
 	weather.load_state(save_dict(d, "weather"), hash([save_num(d, "voyage", 0.0), save_num(d, "money", 0.0), save_arr(d, "rooms").size()]))
+	charters.load_state(save_dict(d, "charters"))      # a save from before there were commissions has none
+	seats.home()
 	unlocked = []
 	for u in Ports.free_ports():
 		unlocked.append(str(u))

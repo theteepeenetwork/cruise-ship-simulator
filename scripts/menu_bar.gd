@@ -9,6 +9,7 @@ extends Control
 const ShelfButton = preload("res://scripts/shelf_button.gd")
 const Engineering = preload("res://scripts/engineering.gd")
 const Order = preload("res://scripts/order.gd")
+const Seats = preload("res://scripts/seats.gd")
 
 const BAR_Y := 704.0
 const PANEL := Color("122134")
@@ -29,13 +30,14 @@ const CRUISE := [
 	["shows", "Shows", "Fill the theatre"],
 	["prices", "Prices", "What guests pay"],
 	["dock", "Dry Dock", "Upgrade the ship"],
+	["charter", "Charter", "Commissions"],
 ]
 
 var g
 var open := ""               # which shelf is open: build, cruise, view, crew, or none
 var btn := {}                # build, crew, cruise, view, forecast, board
 var tiles := {}              # tool id -> its tile on the Build shelf
-var cruise := {}             # voyage, tours, provisions, shows, prices, dock
+var cruise := {}             # voyage, tours, provisions, shows, prices, dock, charter
 var viewb := {}              # jam, deck, main, upper
 var shelves := {}            # name -> the shelf's panel
 var status: Label
@@ -235,6 +237,8 @@ func cruise_go(id: String) -> void:
 			g.open_prices()
 		"dock":
 			g.open_refit()
+		"charter":
+			g.charter_panel.show_offer()
 
 
 func refresh(delta: float) -> void:
@@ -256,9 +260,15 @@ func refresh(delta: float) -> void:
 
 	var boats: String = g.boats_tip()
 	var boats_buy: bool = boats != "" and not g.refit.is_maxed("lifeboats")
-	btn["cruise"].badge = "!" if boats_buy else ""
-	btn["cruise"].badge_hot = boats_buy
-	btn["cruise"].tip = boats if boats_buy else ""
+	# Three more things the Cruise button can have to say: beds past the biggest lifeboats there are (quietly: there is
+	# nothing to buy), a port on the route the ship has outgrown, and a commission waiting for an answer.
+	var quiet: String = Seats.quiet_note(g)
+	var route: String = Seats.route_note(g) if port else ""
+	var letter: String = g.charters.note(g)
+	var notes: Array = [boats if boats_buy else quiet, route, letter].filter(func(s): return s != "")
+	btn["cruise"].badge = "!" if not notes.is_empty() else ""
+	btn["cruise"].badge_hot = boats_buy or route != "" or letter != ""
+	btn["cruise"].tip = "\n".join(PackedStringArray(notes))
 
 	if open == "build":
 		for id in tiles:
@@ -285,9 +295,13 @@ func refresh(delta: float) -> void:
 		var no_theatre: bool = port and g.count_rooms("theatre") == 0
 		lock(cruise["shows"], not port or no_theatre, "Build a Theatre first." if no_theatre else "The bill is set before you sail.")
 		lock(cruise["dock"], not port, "The ship is in the water, and in use. Only while you are tied up at home.")
-		cruise["dock"].sub = "Lifeboats are full" if boats_buy else "Upgrade the ship"
-		if port and boats_buy:
-			cruise["dock"].tip = boats
+		cruise["dock"].sub = "Lifeboats are full" if boats_buy else ("No bigger lifeboats" if quiet != "" else "Upgrade the ship")
+		if port and (boats_buy or quiet != ""):
+			cruise["dock"].tip = boats if boats_buy else quiet
+		cruise["voyage"].sub = "A port is too small" if route != "" else "Pick the route"
+		cruise["voyage"].tip = route
+		lock(cruise["charter"], g.charters.current().is_empty(), g.charters.shelf_tip(g))
+		cruise["charter"].sub = g.charters.shelf_sub()
 	elif open == "view":
 		var up: int = 1 if g.upper_deck else 0
 		if up != had_upper:

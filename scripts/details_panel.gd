@@ -14,6 +14,7 @@ const Engineering = preload("res://scripts/engineering.gd")
 const Sickbay = preload("res://scripts/sickbay.gd")
 const Order = preload("res://scripts/order.gd")
 const Suites = preload("res://scripts/suites.gd")
+const Seats = preload("res://scripts/seats.gd")
 
 const AT := Vector2(944, 56)
 const W := 320.0
@@ -90,6 +91,8 @@ func do_act() -> void:
 		g.call_out(g.selected)
 	elif act == "course":
 		g.weather.toggle(g)
+	elif act == "charter":
+		g.charter_panel.show_offer()
 
 
 func money(v: float) -> String:
@@ -202,10 +205,13 @@ func fill_build(t: String) -> void:
 		row("Staff", "Needs a steward to open" if g.STAFFED.has(t) else "No steward needed")
 	if Engineering.wears(t):
 		row("Upkeep", "Wears out with use")
+	var boats: Dictionary = Seats.card(g, t) if g.BERTHS.has(t) else {}      # the seats these beds would need, and whether there are any
 	if t == "cabins":
 		row("Holds", "Four beds")
+		row(str(boats["label"]), str(boats["value"]), LOSS if boats["over"] else CREAM)
 	elif t == "suite":
 		row("Holds", "Two beds")
+		row(str(boats["label"]), str(boats["value"]), LOSS if boats["over"] else CREAM)
 		row("Guests pay", "%s x the fare: %s today" % [Suites.mult_text(), money(Suites.fare(g.quote_ticket()))])
 	elif t == "mess":
 		row("Holds", "%d crew on a break" % int(d["cap"]))
@@ -217,6 +223,9 @@ func fill_build(t: String) -> void:
 	elif float(d["price"]) > 0.0:
 		row("Guests pay", "%s a visit" % money(d["price"]))
 	row("Running cost", "%s a day" % money(d["upkeep"]))
+	if str(boats.get("note", "")) != "":
+		items.append({"k": "text", "v": str(boats["note"]), "c": LOSS})
+		return      # a bed too many: that is the thing to know about this one
 	if t == "suite":
 		items.append({"k": "text", "v": "Its guests spend double and book by reputation: none at %d%%, all from %d%%. Queues, dirt and singing upset them, and their word makes or breaks the ship's name." % [int(Suites.SELLS_FROM), int(Suites.SELLS_OUT)]})
 	if Order.serves(t) and g.rowdy_on:
@@ -238,7 +247,7 @@ func fill_room(r) -> void:
 			posts += 1
 	var short: int = posts - g.count_crew("steward")
 	if shut_by_event:
-		sub = g.weather.SHUT if (g.weather.today == g.weather.STORM and g.weather.OUTDOOR.has(r.type)) else "Closed for now. The tannoy said why."
+		sub = g.weather.SHUT if (g.weather.today == g.weather.STORM and g.weather.OUTDOOR.has(r.type)) else ("Padlocked for the charter" if g.charters.shuts(r.type) else "Closed for now. The tannoy said why.")
 		sub_col = LOSS
 		sub_cross = true
 	elif Engineering.broken(r):
@@ -493,6 +502,8 @@ func fill_forecast() -> void:
 	var net: int = g.forecast_net()
 	var days: int = Ports.plan_days(g.stops).size()
 	sub = "A rough guess for a %d-day cruise." % days
+	for cr in g.charters.rows(g):      # a commission on the desk or under way, and how its conditions stand
+		row(str(cr[0]), str(cr[1]), LOSS if cr[2] else CREAM)
 	if g.boats_short() > 0 and int(fc["pax"]) >= g.pax_limit():
 		row("Passengers", "%d, lifeboats full" % int(fc["pax"]), LOSS)
 	else:
@@ -512,6 +523,10 @@ func fill_forecast() -> void:
 		row("Shipyard", "%s to mend %s" % [money(roundi(float(fc["yard"]))), "one room" if shaky == 1 else "%d rooms" % shaky], LOSS)
 	if roundi(float(fc["lurgy"])) > 0:
 		row("The lurgy", "%s in refunds: no cleaners" % money(roundi(float(fc["lurgy"]))), LOSS)
+	if roundi(float(fc["tender"])) > 0:
+		# Ports the ship is too big to berth in: the fee is doubled, and it is in Money out already.
+		var off: Array = Ports.tender_stops(g.stops, g.ship_size(), Seats.reach(g)).keys().map(func(id): return str(Ports.get_port(id)["name"]))
+		row("By tender", "%s: %s more in berth fees" % [", ".join(PackedStringArray(off)), money(roundi(float(fc["tender"])))], LOSS)
 	if g.weather.posted(g) and g.phase == g.PH_PORT:
 		# The harbour office's forecast, and the one thing to be done about it from here.
 		row("Weather", g.weather.forecast_text(g), CREAM if g.weather.ahead(g) == 0 else LOSS)
@@ -540,6 +555,11 @@ func fill_forecast() -> void:
 			items.append({"k": "text", "v": "More beds will not fix it. Check wages, fares and the route."})
 		else:
 			items.append({"k": "text", "v": "Needs about %d beds to break even." % int(fc["beds_needed"])})
+	if g.charters.act(g) != "" and act == "":
+		act = "charter"
+		btn_act.dear = false
+		btn_act.title = g.charters.act(g)
+		btn_act.tip = "The letter, its conditions, the fee and the forfeit."
 	if g.total_beds() > g.pax_limit():
 		items.append({"k": "text", "v": g.boats_tip()})
 	if g.weather.on and g.weather.advice(g) != "":
@@ -663,4 +683,4 @@ func _draw() -> void:
 					vx += 18.0
 				draw_multiline_string(font, Vector2(vx, y + 8.0 + font.get_ascent(14)), str(it["v"]), HORIZONTAL_ALIGNMENT_LEFT, W - PAD - vx, 14, -1, it["c"])
 			"text":
-				draw_multiline_string(font, Vector2(PAD, y + font.get_ascent(14)), str(it["v"]), HORIZONTAL_ALIGNMENT_LEFT, W - PAD * 2.0, 14, -1, CREAM.darkened(0.06))
+				draw_multiline_string(font, Vector2(PAD, y + font.get_ascent(14)), str(it["v"]), HORIZONTAL_ALIGNMENT_LEFT, W - PAD * 2.0, 14, -1, it.get("c", CREAM.darkened(0.06)))

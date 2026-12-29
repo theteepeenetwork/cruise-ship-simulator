@@ -26,20 +26,22 @@ const SECTION := "audio"
 # The effects play() knows about.
 const SOUNDS: Array[String] = ["chime", "build", "paint", "bulldoze", "error", "click", "money", "spend",
 	"complaint", "happy", "gong", "horn", "lift", "fanfare", "sad", "splash",
-	"clunk", "ratchet", "sneeze", "cure", "sing", "whistle", "ting", "thunder"]
+	"clunk", "ratchet", "sneeze", "cure", "sing", "whistle", "ting", "thunder", "charter", "charter_won"]
 
 # Shortest time, in seconds, between two plays of the same effect.
 const MIN_GAP := {"chime": 1.5, "complaint": 1.2, "build": 0.06, "paint": 0.04, "click": 0.03, "bulldoze": 0.1,
 	"error": 0.25, "money": 0.12, "spend": 0.1, "happy": 0.4, "gong": 2.0, "horn": 2.0, "lift": 0.3,
 	"fanfare": 1.5, "sad": 1.5, "splash": 0.3, "gull": 0.5, "clank": 0.5,
 	# The newer systems speak up rarely: a bad cruise must not be a racket.
-	"clunk": 4.0, "ratchet": 4.0, "sneeze": 20.0, "cure": 6.0, "sing": 12.0, "whistle": 8.0, "ting": 3.0, "thunder": 25.0}
+	"clunk": 4.0, "ratchet": 4.0, "sneeze": 20.0, "cure": 6.0, "sing": 12.0, "whistle": 8.0, "ting": 3.0, "thunder": 25.0,
+	"charter": 5.0, "charter_won": 5.0}
 
 # How loud each effect plays against the others (the streams themselves are all near full scale).
 const LEVEL := {"chime": 0.8, "build": 0.7, "paint": 0.3, "bulldoze": 0.65, "error": 0.42, "click": 0.22,
 	"money": 0.6, "spend": 0.45, "complaint": 0.6, "happy": 0.55, "gong": 1.0, "horn": 1.0, "lift": 0.45,
 	"fanfare": 0.75, "sad": 0.5, "splash": 0.6, "gull": 0.5, "clank": 0.5,
-	"clunk": 0.7, "ratchet": 0.5, "sneeze": 0.55, "cure": 0.45, "sing": 0.5, "whistle": 0.36, "ting": 0.42, "thunder": 0.7}
+	"clunk": 0.7, "ratchet": 0.5, "sneeze": 0.55, "cure": 0.45, "sing": 0.5, "whistle": 0.36, "ting": 0.42, "thunder": 0.7,
+	"charter": 0.5, "charter_won": 0.55}
 
 # How far the pitch may wander each time, so repeats do not sound stamped out.
 const WANDER := {"complaint": 0.1, "build": 0.04, "paint": 0.06, "money": 0.03, "spend": 0.04, "bulldoze": 0.06,
@@ -49,7 +51,7 @@ const WANDER := {"complaint": 0.1, "build": 0.04, "paint": 0.06, "money": 0.03, 
 const MADE_AT_ONCE: Array[String] = ["click", "paint", "build", "error", "spend", "lift", "money", "chime"]
 const MADE_LATER: Array[String] = ["happy", "complaint1", "complaint2", "complaint3", "bulldoze", "splash", "fanfare",
 	"sad", "gong", "horn", "gull1", "gull2", "gull3", "clank",
-	"clunk", "ratchet", "sneeze", "cure", "sing1", "sing2", "whistle", "ting", "thunder",
+	"clunk", "ratchet", "sneeze", "cure", "sing1", "sing2", "whistle", "ting", "thunder", "charter", "charter_won",
 	"amb_port", "music_port", "amb_sea", "music_sea"]
 
 const CROSSFADE := 1.5
@@ -579,7 +581,7 @@ class Synth:
 	# The effects added after the first set each start from a number of their own, so making
 	# them changes nothing about the sounds that were already there.
 	const OWN_SEED := {"clunk": 1101, "ratchet": 1202, "sneeze": 1303, "cure": 1404, "sing1": 1505, "sing2": 1606,
-		"whistle": 1707, "ting": 1808, "thunder": 1909}
+		"whistle": 1707, "ting": 1808, "thunder": 1909, "charter": 2010, "charter_won": 2111}
 
 	var s := 1
 	var abort := false
@@ -627,6 +629,8 @@ class Synth:
 			"whistle": data = whistle()
 			"ting": data = ting()
 			"thunder": data = thunder()
+			"charter": data = charter()
+			"charter_won": data = charter_won()
 			"amb_port":
 				data = amb_port()
 				stereo = true
@@ -1253,6 +1257,32 @@ class Synth:
 			burst(b, at, 0.9, 0.9 * (1.0 - 0.15 * i), 30.0, 120.0 + 80.0 * unit(), 0.06, 0.25)
 		lowpass(b, 700.0)
 		return finish(b, 0.85, 0.004, 0.5)
+
+	# A commission by the morning post: an envelope through the door, and the postman's horn going away down the quay.
+	func charter() -> PackedByteArray:
+		var b := buf(1.2)
+		burst(b, 0.0, 0.16, 0.5, 1500.0, 6000.0, 0.02, 0.05)      # paper
+		thump(b, 0.15, 150.0, 90.0, 0.02, 0.4, 0.05)               # mat
+		brass(b, 0.3, 0.13, 587.33, 587.33, 0.6, 0.012, 0.04, 1.4, 0.0, false)
+		brass(b, 0.45, 0.13, 587.33, 587.33, 0.55, 0.012, 0.04, 1.4, 0.0, false)
+		brass(b, 0.6, 0.36, 880.0, 880.0, 0.6, 0.014, 0.16, 1.3, 0.006, false)
+		comb(b, 0.11, 0.2)
+		lowpass(b, 5200.0)
+		return finish(b, 0.7, 0.002, 0.12)
+
+	# A commission kept: the seal comes down on the receipt, and the fee is counted out on top of it.
+	func charter_won() -> PackedByteArray:
+		var b := buf(1.5)
+		thump(b, 0.0, 190.0, 70.0, 0.03, 0.9, 0.07)                 # the stamp
+		burst(b, 0.0, 0.03, 0.5, 400.0, 2500.0, 0.001, 0.012)
+		var notes := [1046.5, 1318.5, 1568.0, 2093.0]
+		for i in notes.size():
+			var f: float = notes[i]
+			coin(b, 0.2 + 0.11 * i, f, 0.8 if i == 3 else 0.6, 0.3 if i == 3 else 0.14)
+		brass(b, 0.53, 0.5, 523.25, 523.25, 0.3, 0.02, 0.2, 1.5, 0.005, false)
+		brass(b, 0.53, 0.5, 659.25, 659.25, 0.22, 0.02, 0.2, 1.5, 0.005, false)
+		comb(b, 0.09, 0.2)
+		return finish(b, 0.72, 0.001, 0.2)
 
 	# -------------------------------------------------------------- background loops
 

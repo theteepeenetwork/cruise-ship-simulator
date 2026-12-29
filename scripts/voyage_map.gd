@@ -66,7 +66,9 @@ const LABEL_ABOVE := ["sangria_sands", "crumblios"]
 
 var font: Font
 var money := 0.0
-var beds := 0
+var beds := 0                  # the ship's size as a port sees it: the people she can carry (the smaller of beds and lifeboat seats)
+var reach := 0                 # how much too big for a port she may be and still call, by tender. Set by the game before open()
+var ship_text := ""            # the header's words for the ship, when the game has better ones than a bare number
 var reputation := 0.0
 var unlocked: Array = []
 var stops: Array = []          # the route being planned: port ids, home excluded
@@ -182,20 +184,20 @@ func _build_panel() -> void:
 	UITheme.heading(lbl_port, 20)
 	lbl_port_status = _label(panel, Vector2(14, 40), Vector2(w, 18), 12, C_DIM)
 	lbl_port_desc = _label(panel, Vector2(14, 62), Vector2(w, 38), 12)
-	lbl_port_stats = _label(panel, Vector2(14, 104), Vector2(w, 18), 12, C_GOOD)
-	lbl_excursions = _label(panel, Vector2(14, 126), Vector2(w, 124), 12)
-	btn_unlock = _button(panel, "", Vector2(14, 256), Vector2(w, 30), _on_unlock)
+	lbl_port_stats = _label(panel, Vector2(14, 104), Vector2(w, 36), 12, C_GOOD)      # two lines: the fee and appeal, then how big a ship it takes and how this one gets in
+	lbl_excursions = _label(panel, Vector2(14, 142), Vector2(w, 124), 12)
+	btn_unlock = _button(panel, "", Vector2(14, 268), Vector2(w, 30), _on_unlock)
 
 	var rule := ColorRect.new()
-	rule.position = Vector2(14, 296)
+	rule.position = Vector2(14, 303)
 	rule.size = Vector2(w, 1)
 	rule.color = Color(UITheme.BRASS, 0.55)
 	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(rule)
-	var head := _label(panel, Vector2(14, 304), Vector2(w, 22), 15, UITheme.BRASS)
+	var head := _label(panel, Vector2(14, 308), Vector2(w, 22), 15, UITheme.BRASS)
 	UITheme.heading(head, 15)
 	head.text = "ITINERARY"
-	lbl_days = _label(panel, Vector2(14, 328), Vector2(w, 176), 12)
+	lbl_days = _label(panel, Vector2(14, 332), Vector2(w, 174), 12)
 	lbl_totals = _label(panel, Vector2(14, 508), Vector2(w, 54), 12, C_GOOD)
 	lbl_problem = _label(panel, Vector2(14, 564), Vector2(w, 38), 12, C_BAD)
 	btn_undo = _button(panel, "Undo last stop", Vector2(14, 608), Vector2(w / 2.0 - 4.0, 30), _on_undo)
@@ -226,15 +228,16 @@ func _refresh() -> void:
 	var is_unlocked := unlocked.has(shown)
 	var unlock_cost: float = p["unlock"]
 	var max_beds: int = p["max_beds"]
-	var fee: float = float(p["fee"]) * fee_mult
+	var way: String = Ports.access(shown, beds, reach)      # berth, tender, or not at all
+	var fee: float = Ports.berth_fee(shown, beds, reach) * fee_mult
 	lbl_port.text = p["name"]
 	var status := "Home port" if shown == Ports.HOME else ("Open to you" if is_unlocked else "LOCKED - berthing rights %s" % _money(unlock_cost))
 	lbl_port_status.text = "%s  -  %s" % [Ports.REGION_NAMES[p["region"]], status]
 	lbl_port_desc.text = p["desc"]
-	var fits := "any ship" if max_beds >= 999 else "ships up to %d beds" % max_beds
-	lbl_port_stats.text = "Berth fee %s   Appeal %d/10   Takes %s" % [_money(fee), int(p["appeal"]), fits]
-	lbl_port_stats.add_theme_color_override("font_color", C_BAD if beds > max_beds else C_GOOD)
-	var ex_text := "Excursions (ticket / your cost per head):\n"
+	var fits := "Takes any ship." if max_beds >= 999 else "Takes ships up to %d. Yours carries %d%s" % [max_beds, beds, ": too big." if way == "" else (": by tender." if way == "tender" else ".")]
+	lbl_port_stats.text = "Berth fee %s%s   Appeal %d/10\n%s" % [_money(fee), " (double, by tender)" if way == "tender" else "", int(p["appeal"]), fits]
+	lbl_port_stats.add_theme_color_override("font_color", C_BAD if way == "" else (UITheme.BRASS if way == "tender" else C_GOOD))
+	var ex_text := "Excursions by tender, a quarter fewer seats (ticket / cost):\n" if way == "tender" else "Excursions (ticket / your cost per head):\n"
 	var excs: Array = p["excursions"]
 	for e in excs:
 		var ex: Dictionary = e
@@ -243,7 +246,7 @@ func _refresh() -> void:
 		var risk: float = ex["risk"]
 		var dur: float = ex["duration"]
 		ex_text += "%s\n     %s / %s, %d seats, fun %d/10, risk %d%%, %d%% of day\n" % [
-			ex["name"], _money(price), _money(cost), int(ex["capacity"]), int(ex["appeal"]),
+			ex["name"], _money(price), _money(cost), int(floor(float(ex["capacity"]) * (Ports.TENDER_SEATS if way == "tender" else 1.0))), int(ex["appeal"]),
 			int(round(risk * 100.0)), int(round(dur * 100.0))]
 	lbl_excursions.text = ex_text
 	# The unlock button belongs to the clicked port, not the hovered one, so it cannot
@@ -265,7 +268,7 @@ func _refresh() -> void:
 		var what := "At sea"
 		if d["type"] == "port":
 			var dp: Dictionary = Ports.get_port(d["port"])
-			what = str(dp["name"])
+			what = str(dp["name"]) + {"berth": "", "tender": "  (by tender)", "": "  (TOO SMALL)"}[Ports.access(str(d["port"]), beds, reach)]
 			port_days += 1
 		elif i == days.size() - 1:
 			what = "At sea, home by morning"
@@ -275,9 +278,9 @@ func _refresh() -> void:
 	lbl_days.text = text
 	var mult: float = Ports.suggested_ticket_multiplier(stops)
 	lbl_totals.text = "%d days (%d in port, %d at sea)   Berth fees %s\nBrochure appeal %d/100\nSuggested ticket price x%.2f" % [
-		days.size(), port_days, days.size() - port_days, _money(Ports.itinerary_fees(stops) * fee_mult),
+		days.size(), port_days, days.size() - port_days, _money(Ports.itinerary_fees(stops, beds, reach) * fee_mult),
 		int(round(Ports.itinerary_appeal(stops))), mult]
-	var problem: String = Ports.validate(stops, unlocked, beds)
+	var problem: String = Ports.validate(stops, unlocked, beds, reach)
 	lbl_problem.text = problem
 	btn_sail.disabled = problem != ""
 	btn_undo.disabled = stops.is_empty()
@@ -306,7 +309,7 @@ func _on_clear() -> void:
 
 
 func _on_sail() -> void:
-	if Ports.validate(stops, unlocked, beds) == "":
+	if Ports.validate(stops, unlocked, beds, reach) == "":
 		itinerary_confirmed.emit(stops.duplicate())
 
 
@@ -650,7 +653,7 @@ func _draw() -> void:
 	draw_rect(Rect2(0, 0, MAP.end.x + 4.0, 38), UITheme.DEEP)
 	draw_string(font, Vector2(14, 29), "VOYAGE PLANNER", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(0, 0, 0, 0.45))
 	draw_string(font, Vector2(14, 27), "VOYAGE PLANNER", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, UITheme.BRASS)
-	draw_string(font, Vector2(236, 26), "Funds %s    Ship: %d beds    Reputation %d" % [_money(money), beds, int(round(reputation))],
+	draw_string(font, Vector2(236, 26), "Funds %s    %s    Reputation %d" % [_money(money), ship_text if ship_text != "" else "Ship carries %d" % beds, int(round(reputation))],
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 14, UITheme.CREAM)
 	# How to use the chart, on a little plaque in the corner.
 	var hint_w := font.get_string_size("Click the last stop again to remove it.", HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
@@ -719,8 +722,8 @@ func _draw_ports() -> void:
 		var p: Dictionary = Ports.get_port(id)
 		var at := _port_px(id)
 		var open := unlocked.has(id)
-		var max_beds: int = p["max_beds"]
-		var too_small := beds > max_beds
+		var way: String = Ports.access(id, beds, reach)
+		var too_small := way == ""
 		if id == hovered or id == selected:
 			draw_arc(at, 17.0, 0.0, TAU, 32, UITheme.INK, 4.5, true)
 			draw_arc(at, 17.0, 0.0, TAU, 32, Color.WHITE if id == hovered else UITheme.BRASS, 2.5, true)
@@ -737,8 +740,14 @@ func _draw_ports() -> void:
 			draw_polyline(flag, UITheme.INK, 1.0, true)
 		elif open:
 			draw_circle(at, 10.0, UITheme.CREAM)
-			draw_circle(at, 7.5, UITheme.CORAL if too_small else UITheme.TEAL)
+			draw_circle(at, 7.5, UITheme.CORAL if too_small else (UITheme.BRASS if way == "tender" else UITheme.TEAL))
 			draw_circle(at, 2.5, UITheme.CREAM)
+			if way == "tender":      # a little boat beside the dot: this one is reached at anchor
+				var bt := at + Vector2(-19, 2)
+				draw_colored_polygon(PackedVector2Array([bt + Vector2(-6, 0), bt + Vector2(6, 0), bt + Vector2(4, 4), bt + Vector2(-4, 4)]), UITheme.INK)
+				draw_colored_polygon(PackedVector2Array([bt + Vector2(-5, 0.5), bt + Vector2(5, 0.5), bt + Vector2(3.4, 3.2), bt + Vector2(-3.4, 3.2)]), UITheme.CREAM)
+				draw_line(bt + Vector2(0, 0), bt + Vector2(0, -6), UITheme.INK, 1.5)
+				draw_colored_polygon(PackedVector2Array([bt + Vector2(0.8, -6), bt + Vector2(5, -1.5), bt + Vector2(0.8, -1.5)]), UITheme.BRASS)
 		else:
 			draw_circle(at, 10.0, Color("5d7388"))
 			_padlock(at + Vector2(0, 1))
@@ -754,8 +763,11 @@ func _draw_ports() -> void:
 		elif id == Ports.HOME:
 			sub = "(home)"
 		elif too_small:
-			sub = "ship too big"
+			sub = "too small: takes %d" % int(p["max_beds"])
 			sub_col = C_BAD
+		elif way == "tender":
+			sub = "by tender"
+			sub_col = UITheme.BRASS
 		if LABEL_ABOVE.has(id):
 			_text(at + Vector2(0, -35 if sub != "" else -20), p["name"], 13, name_col)
 			if sub != "":

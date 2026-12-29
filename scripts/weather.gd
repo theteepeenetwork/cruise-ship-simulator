@@ -43,8 +43,8 @@ const TOLL_FLOOR := 0.08              # that floor, as a share of the fares: a c
 const TOLL_TALK := 1.7                # each $1 of those refunds is somebody telling their friends
 const TOLL_SEA := 2.0 / 3.0           # the share of days at sea on the cruises it was measured on (two days out of three)
 const BOARD_ALSO := "A storm is forecast, and the forecast offers a way round it."      # Board's warning when it has others to give
-const ROUND_DAY := 40.0               # going round: extra fuel for each sea day
-const ROUND_BED := 3.0                # and for each bed, each sea day
+const ROUND_DAY := 30.0               # going round: extra fuel for each sea day
+const ROUND_BED := 2.25               # and for each bed, each sea day
 const FIRST_ROUGH := 2                # the first cruise that can be anything but calm
 const THOUGHT := "Is the floor moving?"
 const SHUT := "Closed: too rough for swimming"
@@ -182,7 +182,7 @@ static func sea_days(stops: Array) -> int:
 
 func round_cost(g) -> float:
 	# The long way round burns fuel for every sea day, and more for a bigger ship.
-	return sea_days(g.stops) * (ROUND_DAY + ROUND_BED * g.total_beds())
+	return roundf(sea_days(g.stops) * (ROUND_DAY + ROUND_BED * g.total_beds()))      # to the dollar: the bunker barge has no change
 
 
 func cost_ahead(g) -> float:

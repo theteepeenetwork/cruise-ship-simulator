@@ -8,6 +8,7 @@ const Events = preload("res://scripts/events.gd")
 const Engineering = preload("res://scripts/engineering.gd")
 const Sickbay = preload("res://scripts/sickbay.gd")
 const Suites = preload("res://scripts/suites.gd")
+const Seats = preload("res://scripts/seats.gd")
 
 
 static func service_load(g, n: int, short_staffed: bool = true) -> Dictionary:
@@ -85,6 +86,8 @@ static func event_allowance(g, n: int) -> float:
 static func sums(g) -> Dictionary:
 	# A rough guess at the coming cruise, so nobody sails into a loss by surprise.
 	var days: int = Ports.plan_days(g.stops).size()
+	if g.phase == g.PH_PORT:      # which ports are by tender is settled when she sails; until then it follows the route and the ship
+		g.exc.tender = Ports.tender_stops(g.stops, g.ship_size(), Seats.reach(g))
 	var n: int = g.expected_pax()
 	var wages: float = g.wage_bill()
 	var upkeep: float = 100.0 + g.fuel_per_bed() * g.total_beds()
@@ -109,7 +112,7 @@ static func sums(g) -> Dictionary:
 	var toll: Dictionary = g.weather.toll_ahead(g, fares, refunds)
 	var rough: float = float(toll["now"])
 	# Wages run through boarding and going ashore as well (about 0.9 of a day); running costs are billed once a day.
-	var costs: float = wages * (days + 0.9) + upkeep * days + Ports.itinerary_fees(g.stops) * g.refit.value("port_fee_mult") + n * days * 9.0 + g.weather.cost_ahead(g)
+	var costs: float = wages * (days + 0.9) + upkeep * days + Ports.itinerary_fees(g.stops, g.ship_size(), Seats.reach(g)) * g.refit.value("port_fee_mult") + n * days * 9.0 + g.weather.cost_ahead(g)
 	# Beds needed to cover the costs that do not depend on passengers.
 	var per_bed: float = g.fill() * (g.quote_ticket() + days * 19.0) - g.fuel_per_bed() * days
 	var fixed: float = costs - n * days * 9.0 - g.fuel_per_bed() * g.total_beds() * days
@@ -117,7 +120,7 @@ static func sums(g) -> Dictionary:
 	# to turn a forecast profit into a loss, so the net now sets g.money aside for both.
 	return {"pax": n, "suite_pax": swells, "income": income, "costs": costs, "plain_net": income - costs,
 		"refunds": refunds, "events": surprises, "furious": float(fury["share"]) * n, "why": str(fury["why"]),
-		"yard": yard, "lurgy": lurgy, "weather": g.weather.cost_ahead(g), "rough": rough, "after": float(toll["after"]), "saved": g.weather.saving(g, fares, refunds),
+		"yard": yard, "lurgy": lurgy, "tender": (Ports.itinerary_fees(g.stops, g.ship_size(), Seats.reach(g)) - Ports.itinerary_fees(g.stops)) * g.refit.value("port_fee_mult"), "weather": g.weather.cost_ahead(g), "rough": rough, "after": float(toll["after"]), "saved": g.weather.saving(g, fares, refunds),
 		"net": income - costs - refunds - surprises - yard - lurgy - rough,
 		"beds_needed": int(ceil(fixed / maxf(1.0, per_bed)))}
 
@@ -146,6 +149,4 @@ static func line(g, rounded: bool = true) -> String:
 		t += " = LOSS once refunds and surprises are counted."
 	else:
 		t += " = +$%d." % (net(g) if rounded else int(fc["plain_net"]))
-	if g.total_beds() > g.pax_limit():
-		t += " Lifeboats seat only %d: more in Dry Dock." % g.pax_limit()
-	return t
+	return t + Seats.forecast_tail(g)      # beds past the lifeboat seats: more in Dry Dock, or none bigger to be had

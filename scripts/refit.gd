@@ -104,6 +104,16 @@ const UPGRADES := [
 			{"cost": 2200.0, "value": 0.45, "text": "Port fees -55%"},
 		],
 	},
+	{
+		# How much too big for a port the ship may be and still call there, at anchor: scripts/ports.gd has the rules.
+		"id": "tenders", "name": "Tenders", "key": "tender_beds", "base": 0.0,
+		"blurb": "Boats for ports the ship has outgrown. Slower, wetter, double the fee.",
+		"base_text": "Alongside, or not at all",
+		"levels": [
+			{"cost": 9000.0, "value": 60.0, "text": "Anchor off ports up to 60 too small"},
+			{"cost": 16000.0, "value": 150.0, "text": "Anchor off ports up to 150 too small"},
+		],
+	},
 ]
 
 var levels := {}               # upgrade id -> level bought (0 = none)

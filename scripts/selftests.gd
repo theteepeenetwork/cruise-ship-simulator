@@ -2,7 +2,8 @@ extends RefCounted
 # Cruise Shipulator - the built-in self-tests.
 #
 # `--autotest --savetest` builds the test ship and runs these against the real game: building by
-# hand, pay rises, saving, breakdowns, the shipyard's call-out, the lurgy and rowdy passengers.
+# hand, pay rises, saving, breakdowns, the shipyard's call-out, the lurgy, rowdy passengers, Suites,
+# the weather, lifeboat seats, tenders and charters.
 # Each prints one line ending in PASS or FAIL. The game (game.gd) owns everything they poke at;
 # this file only does the poking, through `g`.
 
@@ -12,8 +13,10 @@ const Order = preload("res://scripts/order.gd")
 const PaxScript = preload("res://scripts/passenger.gd")
 const PaxTypes = preload("res://scripts/passenger_types.gd")
 const Ports = preload("res://scripts/ports.gd")
+const Charters = preload("res://scripts/charters.gd")
 const Roster = preload("res://scripts/roster.gd")
 const SaveGame = preload("res://scripts/savegame.gd")
+const Seats = preload("res://scripts/seats.gd")
 const Sickbay = preload("res://scripts/sickbay.gd")
 const Suites = preload("res://scripts/suites.gd")
 const Tannoy = preload("res://scripts/tannoy.gd")
@@ -154,6 +157,9 @@ func save_self_test() -> void:
 	suite_self_test()
 	specialist_self_test()
 	weather_self_test()
+	seats_self_test()
+	tender_self_test()
+	charter_self_test()
 
 
 func callout_self_test() -> void:
@@ -2110,13 +2116,13 @@ func weather_self_test() -> void:
 	# ---- the long way round: one step calmer, for fuel by the sea day and the bed, and the forecast owns up to both
 	var sea: int = Weather.sea_days(g.stops)
 	var days: float = Ports.plan_days(g.stops).size()
-	var bill: float = sea * (Weather.ROUND_DAY + Weather.ROUND_BED * g.total_beds())
+	var bill: float = roundf(sea * (Weather.ROUND_DAY + Weather.ROUND_BED * g.total_beds()))      # $30 a sea day and $2.25 a bed: $240 for 40 beds and two days at sea
 	var fc_storm: Dictionary = g.forecast()
 	var load_storm: float = w.loo_load(g)
 	var text_storm: String = w.button_text(g)
 	w.toggle(g)
 	var fc_round: Dictionary = g.forecast()
-	var round_ok: bool = sea >= 1 and w.go_round and w.ahead(g) == Weather.CHOPPY and is_equal_approx(w.round_cost(g), bill) and is_equal_approx(float(fc_round["weather"]), bill) and float(fc_storm["weather"]) == 0.0 \
+	var round_ok: bool = sea >= 1 and is_equal_approx(2.0 * (Weather.ROUND_DAY + Weather.ROUND_BED * 40.0), 240.0) and w.go_round and w.ahead(g) == Weather.CHOPPY and is_equal_approx(w.round_cost(g), bill) and is_equal_approx(float(fc_round["weather"]), bill) and float(fc_storm["weather"]) == 0.0 \
 		and is_equal_approx(float(fc_round["costs"]) - float(fc_storm["costs"]), bill) and text_storm == "Go round it: $%d of fuel" % int(bill) and w.button_text(g) == "Sail straight through after all" \
 		and is_equal_approx(load_storm, 1.0 + 0.35 * bis * (Weather.LOO - 1.0) * sea / days) and is_equal_approx(w.loo_load(g), 1.0 + 0.12 * bis * (Weather.LOO - 1.0) * sea / days) \
 		and float(fc_storm["refunds"]) >= float(fc_off["refunds"]) and float(fc_storm["net"]) <= float(fc_off["net"]) and w.forecast_text(g).begins_with("Going round the storm: a chop instead") and w.advice(g) != ""
@@ -2493,3 +2499,504 @@ func weather_edges() -> Dictionary:
 	w.go_round = false
 	g.autotest = true
 	return out
+
+
+# ================================================================ seats, tenders and charters
+class FullDock:
+	# A Dry Dock with nothing left to sell, for the ship below.
+	func is_maxed(_id: String) -> bool:
+		return true
+	func next_cost(_id: String) -> float:
+		return 0.0
+
+
+class FullShip:
+	# As much of a ship as scripts/seats.gd asks about: one with every lifeboat the yard sells and beds to spare.
+	var beds := 240
+	var seats := 200
+	var refit := FullDock.new()
+	func total_beds() -> int:
+		return beds
+	func pax_limit() -> int:
+		return seats
+
+
+class Ranked:
+	var at := 0
+	func rank() -> int:
+		return at
+
+
+class Desk:
+	# As much of the game as Charters.open_for() asks about.
+	var career := Ranked.new()
+
+
+func spare_spots(n: int) -> Array:
+	# Empty places for a Cabin Block along the top rail of the test ship.
+	var out: Array = []
+	for i in 11:
+		var at := Vector2i(2 + i * 3, 0)
+		var free := true
+		for x in 3:
+			for y in 2:
+				free = free and not g.grid_room.has(at + Vector2i(x, y))
+		if free and out.size() < n:
+			out.append(at)
+	return out
+
+
+func seats_self_test() -> void:
+	# Lifeboat seats against beds, from the sums to the words: what the ship carries, what a bed past the seats
+	# is worth (something while demand is short, nothing once every seat is sold), the row and the line on the
+	# build cards, the tannoy saying it once in a stay in port, the note when the yard has no bigger boats, and
+	# a port measuring the ship by her people and not her empty beds.
+	var was := [g.phase, g.autotest, g.reputation, g.demand, g.money, g.refit.level("lifeboats"), g.stops.duplicate(), g.unlocked.duplicate(), g.lbl_tannoy.text]
+	g.phase = g.PH_PORT
+	g.autotest = false
+	g.pax.clear()
+	var sums_ok: bool = Seats.carried(196, 200) == 196 and Seats.carried(240, 200) == 200 and Seats.spare(240, 200) == 40 and Seats.spare(196, 200) == 0 \
+		and Seats.beds_of(g, "cabins") == 4 and Seats.beds_of(g, "suite") == Suites.BEDS and Seats.beds_of(g, "buffet") == 0
+	# ---- seats to spare: the card shows the two figures and has nothing more to say
+	g.refit.set_level("lifeboats", g.refit.max_level("lifeboats"))
+	g.apply_refit()
+	var beds: int = g.total_beds()
+	var roomy: Dictionary = Seats.card(g, "cabins")
+	var card_ok: bool = g.pax_limit() == 200 and not roomy["over"] and str(roomy["note"]) == "" and str(roomy["label"]) == "Lifeboat seats" and str(roomy["value"]) == "200, beds %d" % beds and g.ship_size() == beds
+	# ---- too few boats: the card goes coral, and says truly what the bed would do
+	g.refit.set_level("lifeboats", 0)
+	g.apply_refit()
+	var seats: int = g.pax_limit()
+	g.reputation = 80.0
+	g.demand = 1.0
+	var full: Dictionary = Seats.card(g, "cabins")
+	card_ok = card_ok and beds > seats and full["over"] and str(full["value"]) == "%d, beds %d" % [seats, beds] and g.bookings() == seats \
+		and str(full["note"]) == "No seat for these beds, and every seat is sold already: they would sail empty. Dry Dock has more seats for $%d." % int(g.refit.next_cost("lifeboats")) and g.ship_size() == seats
+	g.demand = 0.3      # a ship nobody has heard of: beds sell slowly, and one more block is a few more tickets
+	var sold_few: int = g.bookings()
+	var short: Dictionary = Seats.card(g, "cabins")
+	card_ok = card_ok and sold_few < seats and str(short["note"]).begins_with("No seat for these beds: they sell only when demand is short, as it is now (%d of %d seats booked)." % [sold_few, seats])
+	var swell: Dictionary = Seats.card(g, "suite")
+	card_ok = card_ok and swell["over"] and str(swell["note"]).begins_with("No seat for these beds: they sell only when demand is short") and str(swell["value"]) == str(short["value"])
+	g.demand = 1.0      # every seat sold: a Suite guest is seated first, so takes a seat from the cabins
+	card_ok = card_ok and Suites.fill(g.reputation) > 0.0 and str(Seats.card(g, "suite")["note"]).begins_with("No spare seat for these beds. Suite guests are seated first")
+	g.demand = 0.3
+	# ---- and it is true: with demand short a block past the seats sells tickets; with every seat sold it sells none
+	var spots: Array = spare_spots(2)
+	if spots.size() < 2:
+		print("SEATS TEST: FAIL  the test ship has no room for two more Cabin Blocks on the top rail")
+		return
+	g.seats.home()
+	g.lbl_tannoy.text = ""
+	g.money = 99999.0
+	var c1 = g.place_room("cabins", spots[0], 0)
+	var said1: String = g.lbl_tannoy.text
+	var rule_ok: bool = c1 != null and g.total_beds() == beds + 4 and g.bookings() > sold_few and g.bookings() <= seats
+	g.demand = 1.0
+	rule_ok = rule_ok and g.bookings() == seats and g.bookings() == mini(int(round(g.cabin_beds() * g.fill())) + g.suite_bookings(), seats)
+	# ---- the tannoy says so once in a stay in port, and again after the next cruise
+	g.lbl_tannoy.text = ""
+	var c2 = g.place_room("cabins", spots[1], 0)
+	var said2: String = g.lbl_tannoy.text
+	var want: String = "BING BONG: " + Seats.line(beds + 4, seats, false, g.refit.next_cost("lifeboats"))
+	var want2: String = "BING BONG: " + Seats.line(beds + 8, seats, false, g.refit.next_cost("lifeboats"))
+	var once_ok: bool = c2 != null and g.seats.said and ((said1 == want and said2 != want2) or (said1 != want and said2 == want2)) and want.contains("%d beds for %d lifeboat seats" % [beds + 4, seats])
+	g.lbl_tannoy.text = ""
+	g.seats.placed(g, "cabins", false)
+	once_ok = once_ok and g.lbl_tannoy.text == ""
+	g.seats.home()
+	g.seats.placed(g, "cabins", true)      # the tannoy is busy with a goal: it waits its turn
+	once_ok = once_ok and g.lbl_tannoy.text == "" and not g.seats.said
+	g.seats.placed(g, "buffet", false)     # not a room with beds in it
+	once_ok = once_ok and g.lbl_tannoy.text == ""
+	g.seats.placed(g, "cabins", false)
+	once_ok = once_ok and g.lbl_tannoy.text.contains("%d beds for %d lifeboat seats" % [beds + 8, seats]) and g.seats.said
+	# ---- the forecast's one line, and the yard with nothing bigger to sell
+	var top := FullShip.new()
+	var words_ok: bool = g.forecast_line().ends_with(" Lifeboats seat only %d: more in Dry Dock." % seats) and Seats.forecast_tail(top) == " Lifeboats seat only 200, and the yard sells none bigger." \
+		and Seats.quiet_note(g) == "" and Seats.quiet_note(top) == "240 beds and 200 lifeboat seats, the most the yard sells. The spare beds sell only when demand is short." \
+		and Seats.line(240, 200, true, 0.0).contains("the yard sells no bigger boats") and Seats.more(top) == "The yard sells no bigger lifeboats." \
+		and Seats.ship_text(196, 200) == "Ship carries 196" and Seats.ship_text(240, 200) == "Ship carries 200 (240 beds, 200 lifeboat seats)"
+	top.beds = 200
+	words_ok = words_ok and Seats.quiet_note(top) == "" and Seats.forecast_tail(top) == ""
+	# ---- a port counts people: beds nobody may sell do not keep her out, and the map is given her own figure
+	var free: Array = Ports.free_ports()
+	var port_ok: bool = Ports.validate(["flipflop_cay"], free, 80) != "" and Ports.validate(["flipflop_cay"], free, Seats.carried(80, 60)) == "" \
+		and Ports.validate(["flipflop_cay"], free, 61).contains("Your ship carries 61 and will not fit in Flip-Flop Cay (max 60)")
+	g.unlocked = free.duplicate()
+	g.stops = ["flipflop_cay"]
+	g.open_planner()      # still on the launch lifeboats, with more beds than seats
+	port_ok = port_ok and g.total_beds() > seats and g.planner.beds == seats and g.planner.ship_text == "Ship carries %d (%d beds, %d lifeboat seats)" % [seats, g.total_beds(), seats] and not g.planner.btn_sail.disabled
+	g.planner.close()
+	g.planner.visible = false
+	for r in [c1, c2]:
+		if r != null:
+			g.demolish(r)
+	g.seats.home()
+	g.phase = was[0]
+	g.autotest = was[1]
+	g.reputation = was[2]
+	g.demand = was[3]
+	g.money = was[4]
+	g.refit.set_level("lifeboats", was[5])
+	g.apply_refit()
+	g.stops = was[6]
+	g.unlocked = was[7]
+	g.lbl_tannoy.text = was[8]
+	print("SEATS TEST: ", "PASS" if sums_ok and card_ok and rule_ok and once_ok and words_ok and port_ok and g.total_beds() == beds else "FAIL",
+		"  sums ", sums_ok, ", build card ", card_ok, " (", full["value"], "), sells only when short ", rule_ok, " (", sold_few, " then ", seats, " of ", seats, " seats), tannoy once ", once_ok, ", words ", words_ok, ", port counts people ", port_ok)
+
+
+func tender_self_test() -> void:
+	# Tenders from end to end: the Dry Dock's two levels, which ports they open, the doubled berth fee in the
+	# sums, the forecast and at the anchorage itself, a quarter fewer seats on every excursion there, what the
+	# map is told, and through a save old and new.
+	var was := [g.phase, g.autotest, g.reputation, g.demand, g.money, g.refit.level("lifeboats"), g.stops.duplicate(), g.unlocked.duplicate(), g.lbl_tannoy.text, g.refit.level("tenders"), g.voyage, g.weather.on]
+	g.phase = g.PH_PORT
+	g.autotest = false
+	g.weather.on = false
+	g.pax.clear()
+	var up: Dictionary = g.refit.get_upgrade("tenders")
+	g.refit.set_level("tenders", 0)
+	var dock_ok: bool = not up.is_empty() and str(up["key"]) == "tender_beds" and g.refit.max_level("tenders") == 2 and g.refit.value("tender_beds") == 0.0 and g.refit.next_cost("tenders") == 9000.0 \
+		and g.refit.value_at("tenders", 1) == 60.0 and g.refit.value_at("tenders", 2) == 150.0 and g.refit.ids().size() == 11 and Seats.reach(g) == 0
+	g.refit.set_level("tenders", 1)
+	dock_ok = dock_ok and g.refit.next_cost("tenders") == 16000.0 and Seats.reach(g) == 60
+	g.refit.set_level("tenders", 2)
+	dock_ok = dock_ok and g.refit.is_maxed("tenders") and Seats.reach(g) == 150
+	# ---- which ports: alongside if she fits, at anchor if she is too big by no more than the tenders' reach
+	var rule_ok: bool = Ports.access("flipflop_cay", 60, 0) == "berth" and Ports.access("flipflop_cay", 61, 0) == "" and Ports.access("flipflop_cay", 120, 60) == "tender" and Ports.access("flipflop_cay", 121, 60) == "" \
+		and Ports.access("flipflop_cay", 210, 150) == "tender" and Ports.access("flipflop_cay", 211, 150) == "" and Ports.access("port_sunburn", 400, 0) == "berth" and Ports.access("nowhere", 10, 0) == ""
+	var free: Array = Ports.free_ports()
+	rule_ok = rule_ok and Ports.validate(["flipflop_cay"], free, 100) != "" and Ports.validate(["flipflop_cay"], free, 100, 60) == "" and Ports.validate(["flipflop_cay"], free, 130, 60) != "" \
+		and Ports.tender_stops(["flipflop_cay", "sangria_sands"], 100, 60).keys() == ["flipflop_cay"] and Ports.tender_stops(["flipflop_cay"], 50, 60).is_empty() \
+		and Ports.misfit(["sangria_sands", "flipflop_cay"], 130, 60) == "flipflop_cay" and Ports.misfit(["sangria_sands", "flipflop_cay"], 100, 60) == ""
+	# ---- the fee is double there, and nowhere else
+	var fee_ok: bool = Ports.TENDER_FEE == 2.0 and Ports.berth_fee("flipflop_cay", 100, 60) == 500.0 and Ports.berth_fee("flipflop_cay", 50, 60) == 250.0 and Ports.berth_fee("flipflop_cay") == 250.0 \
+		and Ports.itinerary_fees(["flipflop_cay", "sangria_sands"], 100, 60) == 850.0 and Ports.itinerary_fees(["flipflop_cay", "sangria_sands"]) == 600.0
+	# ---- a ship of 52 and Lilo Lagoon, which takes 48: no way in, then a way in at a price
+	var most: int = int(Ports.get_port("lilo_lagoon")["max_beds"])
+	var spots: Array = spare_spots(maxi(1, ceili((most + 1 - g.total_beds()) / 4.0)))
+	for at in spots:
+		g.place_room("cabins", at, 0, true)
+	if g.total_beds() <= most:
+		print("TENDER TEST: FAIL  the test ship has no room for the Cabin Blocks that would make her too big for Lilo Lagoon")
+		return
+	g.refit.set_level("lifeboats", g.refit.max_level("lifeboats"))
+	g.refit.set_level("tenders", 0)
+	g.apply_refit()
+	g.unlocked = free.duplicate()
+	g.unlocked.append("lilo_lagoon")
+	g.stops = ["lilo_lagoon"]
+	var size: int = g.ship_size()
+	var lagoon: float = float(Ports.get_port("lilo_lagoon")["fee"])
+	var ship_ok: bool = size > most and size - most <= 60 and Ports.validate(g.stops, g.unlocked, size, Seats.reach(g)) != "" and Seats.route_note(g).contains("Lilo Lagoon takes ships carrying up to %d, and yours now carries %d" % [most, size]) \
+		and Seats.route_note(g).ends_with("Tenders from Dry Dock would get you in.")
+	var plain: Dictionary = g.forecast()
+	g.refit.set_level("tenders", 1)
+	var fc: Dictionary = g.forecast()
+	var mult: float = g.refit.value("port_fee_mult")
+	ship_ok = ship_ok and Ports.validate(g.stops, g.unlocked, size, Seats.reach(g)) == "" and Seats.route_note(g) == "" and float(plain["tender"]) == 0.0 and is_equal_approx(float(fc["tender"]), lagoon * mult) \
+		and is_equal_approx(float(fc["costs"]) - float(plain["costs"]), lagoon * mult)
+	# ---- the map is told: her size, her reach, and the port by tender
+	g.open_planner()
+	var map_ok: bool = g.planner.beds == size and g.planner.reach == 60 and not g.planner.btn_sail.disabled and g.planner.lbl_problem.text == ""
+	g.planner._click_port("lilo_lagoon")
+	g.planner._click_port("lilo_lagoon")
+	map_ok = map_ok and g.planner.lbl_days.text.contains("Lilo Lagoon  (by tender)") and g.planner.lbl_port_stats.text.contains("Takes ships up to %d. Yours carries %d: by tender." % [most, size]) and g.planner.lbl_port_stats.text.contains("(double, by tender)")
+	g.planner.close()
+	g.planner.visible = false
+	g.stops = ["lilo_lagoon"]
+	# ---- excursions there have three quarters of their seats
+	g.exc.tender = {}
+	var whole: Array = []
+	for ex in g.exc.all_for("lilo_lagoon"):
+		whole.append(int(ex["capacity"]))
+	g.exc.tender = {"lilo_lagoon": true}
+	var trips_ok: bool = not whole.is_empty() and Ports.TENDER_SEATS == 0.75
+	var i := 0
+	var caps := ""
+	for ex in g.exc.all_for("lilo_lagoon"):
+		var now: int = int(ex["capacity"])
+		trips_ok = trips_ok and now == maxi(1, int(floor(whole[i] * 0.75))) and now < whole[i]
+		caps += "%s%d to %d" % ["" if i == 0 else ", ", whole[i], now]
+		i += 1
+	g.exc.tender = {}
+	# ---- sailing: the game knows which ports are by tender, charges double at the anchorage and says so
+	for flag in ["crew_warned", "stairs_warned", "loss_warned", "prov_warned", "wear_warned"]:
+		g.set(flag, true)
+	g.reputation = 80.0
+	g.demand = 1.0
+	g.start_voyage()
+	var sail_ok: bool = g.phase == g.PH_BOARDING and g.exc.tender.has("lilo_lagoon")
+	g.to_spawn = 0
+	g.pax.clear()
+	g.phase = g.PH_SEA
+	var port_day := 0
+	for d in g.schedule.size():
+		if port_day == 0 and str(g.schedule[d]["type"]) == "port":
+			port_day = d + 1
+	var fees0: float = g.v_fees
+	var purse: float = g.money
+	g.day = port_day
+	g.start_day()
+	sail_ok = sail_ok and port_day > 0 and is_equal_approx(g.v_fees - fees0, 2.0 * lagoon * mult) and is_equal_approx(purse - g.money, 2.0 * lagoon * mult) \
+		and g.lbl_tannoy.text == "BING BONG: Anchored off Lilo Lagoon. Berth fee $%d, double for the anchorage. The tenders are running." % int(2.0 * lagoon * mult)
+	g.port_today = {}
+	g.phase = g.PH_PORT
+	g.closed_until.clear()
+	g.schedule = []
+	g.day = 0
+	g.exc.tender = {}
+	# ---- the save file: tenders are an upgrade like the others, and a save from before there were any has none
+	var data: Dictionary = g.save_data()
+	var save_ok: bool = SaveGame.write(96, data)
+	g.refit.set_level("tenders", 0)
+	save_ok = save_ok and g.load_game(96) and g.refit.level("tenders") == 1 and Seats.reach(g) == 60
+	var old: Dictionary = data.duplicate(true)
+	var kept := false
+	for key in old.keys():
+		if old[key] is Dictionary and (old[key] as Dictionary).has("tenders"):
+			(old[key] as Dictionary).erase("tenders")
+			kept = true
+		elif old[key] is Dictionary:
+			for k2 in (old[key] as Dictionary).keys():
+				if old[key][k2] is Dictionary and (old[key][k2] as Dictionary).has("tenders"):
+					(old[key][k2] as Dictionary).erase("tenders")
+					kept = true
+	var old_ok: bool = kept and SaveGame.write(96, old) and g.load_game(96) and g.refit.level("tenders") == 0 and Seats.reach(g) == 0 and g.refit.level("lifeboats") == g.refit.max_level("lifeboats")
+	SaveGame.remove(96)
+	for r in g.rooms.duplicate():
+		if spots.has(r.rect.position):
+			g.demolish(r)
+	g.phase = was[0]
+	g.autotest = was[1]
+	g.reputation = was[2]
+	g.demand = was[3]
+	g.money = was[4]
+	g.refit.set_level("lifeboats", was[5])
+	g.refit.set_level("tenders", was[9])
+	g.apply_refit()
+	g.stops = was[6]
+	g.unlocked = was[7]
+	g.lbl_tannoy.text = was[8]
+	g.voyage = was[10]
+	g.weather.on = was[11]
+	print("TENDER TEST: ", "PASS" if dock_ok and rule_ok and fee_ok and ship_ok and map_ok and trips_ok and sail_ok and save_ok and old_ok else "FAIL",
+		"  dry dock ", dock_ok, " ($9000 for 60, $16000 for 150), which ports ", rule_ok, ", double fee ", fee_ok, ", a ship of ", size, " at a port for ", most, " ", ship_ok, " (forecast +$", int(float(fc["tender"])),
+		"), map ", map_ok, ", excursion seats ", trips_ok, " (", caps, "), at anchor ", sail_ok, ", saved ", save_ok, ", old save ", old_ok)
+
+
+func charter_self_test() -> void:
+	# Charters from end to end: nothing at all when they are off; the eight letters and their sums; the post by
+	# rank and by its own dice; what fits which ship; accepting, declining and letting one lapse; the two that
+	# change the cruise itself (a padlocked Bar, tickets left in the drawer); the judging, the fee, the forfeit
+	# and the report; the words the panels are given; and through a save old and new.
+	var keep = g.charters
+	var was := [g.phase, g.autotest, g.reputation, g.demand, g.money, g.voyage, g.lbl_tannoy.text, g.rating, g.ticket_price, g.stops.duplicate(), g.unlocked.duplicate(), g.weather.on]
+	g.phase = g.PH_PORT
+	g.pax.clear()
+	g.closed_until.clear()
+	g.weather.on = false
+	# ---- switched off: no post, no stats, no cap, no line, and the dice of the game untouched
+	var off = Charters.new()
+	off.setup(PackedStringArray(["--seed=7"]), true)
+	g.charters = off
+	seed(777)
+	var next: float = randf()
+	seed(777)
+	off.home(g)
+	off.sail(g)
+	var cash0: float = g.money
+	var off_ok: bool = not off.on and off.offer == "" and off.stats(g).is_empty() and off.pax_cap(g) == Charters.NO_CAP and off.settle(g) == "" and off.rows(g).is_empty() and off.note(g) == "" and off.act(g) == "" \
+		and not off.shuts("bar") and g.money == cash0 and randf() == next and not g.career_stats(true).has("charters_won") and Charters.new().on
+	var live = Charters.new()
+	live.setup(PackedStringArray(["--seed=7", "--charters"]), true)
+	off_ok = off_ok and live.on and live.auto and live.quiet
+	# ---- the letters: eight of them, fees from $6,000 to $20,000, a quarter of it forfeit with 3 to 6 reputation
+	var data_ok: bool = Charters.CHARTERS.size() == 8
+	var ids := {}
+	for c in Charters.CHARTERS:
+		ids[str(c["id"])] = true
+		data_ok = data_ok and float(c["fee"]) >= 6000.0 and float(c["fee"]) <= 20000.0 and is_equal_approx(float(c["forfeit"]), float(c["fee"]) * 0.25) and float(c["rep"]) >= 3.0 and float(c["rep"]) <= 6.0 \
+			and not (c["conds"] as Array).is_empty() and str(c["letter"]).length() > 80 and str(c["accept"]) != "" and Charters.find(str(c["id"])) == c
+		for cond in c["conds"]:
+			data_ok = data_ok and (cond as Array).size() == 6 and (str(cond[1]) == ">=" or str(cond[1]) == "<=")
+	data_ok = data_ok and ids.size() == 8 and Charters.find("nobody").is_empty() and Charters.cash(16000.0) == "$16,000" and Charters.cash(1750.0) == "$1,750"
+	# ---- the post: from the third rank, on dice of its own, and never the same letter twice running
+	var desk := Desk.new()
+	var ch = Charters.new()
+	ch.setup(PackedStringArray(["--seed=7"]), true)
+	ch.on = true
+	g.charters = ch
+	var post_ok: bool = not ch.open_for(desk) and Charters.FROM_RANK == 3
+	desk.career.at = 1
+	post_ok = post_ok and not ch.open_for(desk)
+	desk.career.at = 2
+	post_ok = post_ok and ch.open_for(desk)
+	var real_rank: int = g.career.rank()
+	ch.home(g)
+	post_ok = post_ok and (ch.offer == "") == (real_rank < 2)
+	var a = Charters.new()
+	var b = Charters.new()
+	a.setup(PackedStringArray(["--seed=7", "--charters"]), true)
+	b.setup(PackedStringArray(["--charters", "--seed=7"]), true)
+	var seen := {}
+	var before := ""
+	for i in 40:
+		a.home(g)
+		b.home(g)
+		post_ok = post_ok and a.offer != "" and a.offer == b.offer and a.offer != before and a.fits(g, a.current())
+		before = a.offer
+		seen[a.offer] = true
+	post_ok = post_ok and seen.size() >= 3
+	# ---- what fits: no Duchess without six Suite beds, no storm chasers without a storm, no antiquarians without two ruins
+	var fit_ok: bool = (g.count_rooms("suite") * Suites.BEDS >= 6) == ch.fits(g, Charters.find("duchess")) and not ch.fits(g, Charters.find("storm")) \
+		and ch.fits(g, Charters.find("cartographers")) and ch.fits(g, Charters.find("thrift")) and ch.fits(g, Charters.find("recluse")) and ch.fits(g, Charters.find("inspectors"))
+	g.unlocked = Ports.free_ports()
+	fit_ok = fit_ok and not ch.fits(g, Charters.find("antiquarians"))
+	g.unlocked.append("scaffoldia")
+	g.unlocked.append("crumblios")
+	fit_ok = fit_ok and ch.fits(g, Charters.find("antiquarians")) and ch.fits(g, Charters.find("temperance")) == (g.count_rooms("bar") + g.count_rooms("casino") > 0)
+	var forced = Charters.new()
+	forced.setup(PackedStringArray(["--charters", "--charter=storm", "--seed=7"]), true)
+	forced.home(g)
+	fit_ok = fit_ok and forced.offer == "storm"
+	# ---- an answer: accept, decline, or let it go when the ship sails
+	g.autotest = false
+	g.lbl_tannoy.text = ""
+	ch.offer = "thrift"
+	ch.taken = false
+	var ask: Array = ch.rows(g)
+	var answer_ok: bool = ask.size() == 1 and str(ask[0][0]) == "Charter offered" and str(ask[0][1]) == "The Coupon Club, $7,000" and ch.act(g) == "Read the letter" and ch.note(g).begins_with("A charter is on offer: The Coupon Club, for $7,000.") \
+		and ch.shelf_sub() == "A letter is waiting" and ch.pax_cap(g) == Charters.NO_CAP
+	ch.accept(g)
+	var terms: Array = ch.rows(g)
+	answer_ok = answer_ok and ch.taken and g.lbl_tannoy.text == "BING BONG: " + str(Charters.find("thrift")["accept"]) and terms.size() == 3 and str(terms[0][0]) == "Charter" and str(terms[1][0]) == "Ticket price" and str(terms[1][1]) == "Cheap or lower" \
+		and ch.act(g) == "" and ch.note(g) == "" and ch.shelf_sub() == "Coupon Club"
+	ch.decline(g)      # too late to decline: it is accepted
+	answer_ok = answer_ok and ch.offer == "thrift" and ch.taken
+	ch.taken = false
+	ch.decline(g)
+	answer_ok = answer_ok and ch.offer == "" and g.lbl_tannoy.text == "BING BONG: " + Charters.DECLINED and ch.rows(g).is_empty() and ch.shelf_sub() == "Commissions"
+	ch.offer = "thrift"
+	ch.sail(g)      # unanswered: gone
+	answer_ok = answer_ok and ch.offer == "" and not ch.taken
+	# ---- the two that change the cruise: a padlocked Bar and Casino, and four tickets in ten left in the drawer
+	g.reputation = 80.0
+	g.demand = 1.0
+	var sold: int = g.bookings()
+	ch.offer = "recluse"
+	ch.taken = true
+	var hush: int = g.bookings()
+	var cruise_ok: bool = ch.pax_cap(g) == int(floor(g.ship_size() * 0.6)) and hush == mini(sold, ch.pax_cap(g)) and hush < sold and int(g.forecast()["pax"]) == hush
+	ch.offer = "temperance"
+	var bar = first_room("bar")
+	var open_was: bool = bar != null and g.room_open(bar)
+	cruise_ok = cruise_ok and g.bookings() == sold and bar != null and not ch.shuts("pool")
+	ch.sail(g)
+	cruise_ok = cruise_ok and ch.shuts("bar") and ch.shuts("casino") and not g.room_open(bar) and float(g.closed_until.get("casino", 0.0)) > g.DAY_LEN
+	g.closed_until["bar"] = 1.0
+	ch.day_begins(g)      # and every morning after
+	cruise_ok = cruise_ok and float(g.closed_until["bar"]) > g.DAY_LEN
+	g.closed_until.clear()
+	ch.taken = false
+	ch.lock_up(g)
+	cruise_ok = cruise_ok and g.closed_until.is_empty() and g.room_open(bar) == open_was
+	# ---- the judging: every condition kept, or the first one missed, in a few words
+	var duchess: Dictionary = Charters.find("duchess")
+	var judge_ok: bool = Charters.judge(duchess, {"suite_happy": 6, "rating": 85.0, "rowdy": 0}) == "" and Charters.judge(duchess, {"suite_happy": 6, "rating": 85.0, "rowdy": 2}) == "2 singing" \
+		and Charters.judge(duchess, {"suite_happy": 5, "rating": 99.0, "rowdy": 0}) == "5 Suite guests happy" and Charters.judge(duchess, {"suite_happy": 6, "rating": 84.9, "rowdy": 0}) == "rating 84%" \
+		and Charters.judge(Charters.find("storm"), {"storm_through": 0, "rating": 90.0}) == "went round the storm" and Charters.judge(Charters.find("storm"), {"storm_through": 1, "rating": 65.0}) == "" \
+		and Charters.judge(Charters.find("cartographers"), {"days": 7, "furious": 0}) == "" and Charters.judge(Charters.find("cartographers"), {"days": 6, "furious": 0}) == "6 days" \
+		and Charters.judge(Charters.find("inspectors"), {"ill": 0, "breakdowns": 1, "rating": 80.0}) == "1 breakdowns" and Charters.judge(Charters.find("antiquarians"), {"ruins_ports": 2, "tours_sold": 23}) == "23 excursion tickets" \
+		and Charters.judge(Charters.find("temperance"), {"rating": 70.0}) == "" and Charters.judge(Charters.find("recluse"), {"rating": 80.0}) == "rating 80%"
+	# ---- the reckoning: the fee, or the forfeit and the ship's name, and a line for the report either way
+	g.rating = 80.0
+	g.reputation = 70.0
+	ch.offer = "thrift"
+	ch.taken = true
+	ch.settled = false
+	ch.fare = 1
+	ch.won = 0
+	ch.lost = 0
+	ch.earned = 0.0
+	var purse: float = g.money
+	var kept_line: String = ch.settle(g)
+	var pay_ok: bool = kept_line == "Charter kept: The Coupon Club. Fee of $7,000 paid.\n" and is_equal_approx(g.money, purse + 7000.0) and g.reputation == 70.0 and ch.won == 1 and ch.lost == 0 and ch.earned == 7000.0 \
+		and ch.settle(g) == "" and is_equal_approx(g.money, purse + 7000.0) and ch.result == {"id": "thrift", "kept": true, "miss": ""}
+	ch.settled = false
+	ch.fare = 2
+	var lost_line: String = ch.settle(g)
+	pay_ok = pay_ok and lost_line == "Charter lost: The Coupon Club (fares were not Cheap). Forfeit $1,750 and 3 reputation.\n" and is_equal_approx(g.money, purse + 7000.0 - 1750.0) and is_equal_approx(g.reputation, 67.0) \
+		and is_equal_approx(g.demand, 0.87) and ch.won == 1 and ch.lost == 1 and int(g.career_stats(true)["charters_won"]) == 1 and int(g.career_stats(true)["charters_lost"]) == 1 and float(g.career_stats(true)["charters_fees"]) == 7000.0
+	g.open_career()      # and the Goals panel keeps the tally
+	pay_ok = pay_ok and g.career_panel.lbl_summary.text.contains(" Charters kept: 1 of 2, for ") and g.career_panel.lbl_summary.text.contains("7,000")
+	g.career_panel.visible = false
+	g.money = purse
+	# A real end of cruise: ten contented passengers walk off a cruise too short for the Cartographers, and the report says so.
+	ch.offer = "cartographers"
+	ch.taken = true
+	ch.settled = false
+	g.career = load("res://scripts/career.gd").new()      # not for the record
+	var crowd: Array = [80, 80, 80, 80, 80, 80, 80, 80, 80, 80]
+	var home_rep: float = gangway(crowd, 0, null)
+	var days: int = g.schedule.size()
+	pay_ok = pay_ok and days < 7 and g.last_report.contains("Charter lost: The Long Way Round (%d days). Forfeit $3,000 and 4 reputation." % days) and is_equal_approx(home_rep, 0.6 * 80.0 + 0.4 * 60.0 - 4.0) and ch.lost == 2 and ch.settled
+	g.phase = g.PH_SEA
+	ch.settled = false
+	ch.offer = "inspectors"
+	g.v_ill = 0
+	g.v_breaks = 0
+	var live_rows: Array = ch.rows(g)
+	g.v_ill = 3
+	var ill_rows: Array = ch.rows(g)
+	var words_ok: bool = live_rows.size() == 4 and str(live_rows[1][1]) == "nobody" and not live_rows[1][2] and str(ill_rows[1][1]) == "nobody: 3 so far" and ill_rows[1][2] and not ill_rows[2][2] and str(ill_rows[3][1]) == "75% or better"
+	g.v_ill = 0
+	g.phase = g.PH_PORT
+	ch.offer = ""
+	desk.career.at = 0
+	words_ok = words_ok and ch.shelf_tip(g) != "" and ch.summary().begins_with("charters on, offer none")
+	# ---- the save file: the letter, the answer and the tally; and a save from before there were any has none
+	ch.offer = "duchess"
+	ch.taken = true
+	ch.settled = false
+	ch.last = "duchess"
+	ch.fare = 1
+	var state: Dictionary = ch.save_state()
+	var back = Charters.new()
+	back.load_state(state)
+	var save_ok: bool = back.offer == "duchess" and back.taken and back.last == "duchess" and back.won == ch.won and back.lost == ch.lost and back.earned == ch.earned and back.fare == 1
+	back.load_state({})
+	save_ok = save_ok and back.offer == "" and not back.taken and back.won == 0 and back.lost == 0 and back.earned == 0.0 and back.fare == 2
+	back.load_state({"offer": "the moon", "taken": true, "won": -4, "lost": "lots", "earned": -1.0})
+	save_ok = save_ok and back.offer == "" and not back.taken and back.won == 0 and back.lost == 0 and back.earned == 0.0
+	var data: Dictionary = g.save_data()
+	save_ok = save_ok and (data.get("charters") as Dictionary) == state and SaveGame.write(96, data)
+	var won_was: int = ch.won
+	ch.offer = ""
+	ch.taken = false
+	ch.won = 0
+	save_ok = save_ok and g.load_game(96) and g.charters == ch and ch.offer == "duchess" and ch.taken and ch.won == won_was
+	var old: Dictionary = data.duplicate(true)
+	old.erase("charters")
+	var old_ok: bool = SaveGame.write(96, old) and g.load_game(96) and ch.offer == "" and not ch.taken and ch.won == 0 and ch.lost == 0 and ch.rows(g).is_empty()
+	SaveGame.remove(96)
+	g.charters = keep
+	g.report_panel.visible = false
+	g.closed_until.clear()
+	g.phase = was[0]
+	g.autotest = was[1]
+	g.reputation = was[2]
+	g.demand = was[3]
+	g.money = was[4]
+	g.voyage = was[5]
+	g.lbl_tannoy.text = was[6]
+	g.rating = was[7]
+	g.ticket_price = was[8]
+	g.stops = was[9]
+	g.unlocked = was[10]
+	g.weather.on = was[11]
+	print("CHARTER TEST: ", "PASS" if off_ok and data_ok and post_ok and fit_ok and answer_ok and cruise_ok and judge_ok and pay_ok and words_ok and save_ok and old_ok else "FAIL",
+		"  off-switch ", off_ok, ", eight letters ", data_ok, ", the post ", post_ok, " (", seen.size(), " different in 40), fits the ship ", fit_ok, ", accept decline lapse ", answer_ok, ", padlock and headcount ", cruise_ok, " (", hush, " of ", sold,
+		" tickets), judging ", judge_ok, ", fee and forfeit ", pay_ok, ", words ", words_ok, ", saved ", save_ok, ", old save ", old_ok)

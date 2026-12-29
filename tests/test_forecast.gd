@@ -103,7 +103,7 @@ func weather_sums() -> void:
 	check(is_equal_approx(w.saving(ship, fares, glad), float(chop["after"])) and is_equal_approx(w.saving(ship, fares, cross), float(chop_x["after"]) + over) and w.saving(ship, fares, cross) > 0.0, "going round a chop saves all of a chop ($%d contented, $%d careless)" % [int(w.saving(ship, fares, glad)), int(w.saving(ship, fares, cross))])
 	w.force = Weather.CALM
 	check(w.saving(ship, fares, cross) == 0.0, "nothing to go round, nothing saved")
-	check(Weather.toll_text("$0", "$800", false) == "about $800 off later bookings" and Weather.toll_text("$120", "$800", true) == "$120 set aside, about $800 off later bookings" and Weather.offer_text("$320", "$640") == "$320 of fuel, saves about $640", "the forecast's two rows read as they should")
+	check(Weather.toll_text("$0", "$800", false) == "about $800 off later bookings" and Weather.toll_text("$120", "$800", true) == "$120 set aside, about $800 off later bookings" and Weather.offer_text("$240", "$640") == "$240 of fuel, saves about $640", "the forecast's two rows read as they should")
 
 
 func _init() -> void:

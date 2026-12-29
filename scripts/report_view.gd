@@ -77,8 +77,10 @@ func show_report(text: String, cruise_profit: float) -> void:
 				out += "[font_size=5]\n[/font_size]"      # half a line between sections: the sheet is only so tall
 			elif ln.strip_edges().ends_with(":") and not ln.begins_with(" "):
 				out += "[b]%s[/b]\n" % ln
-			elif ln.begins_with("PROMOTED") or ln.begins_with("Goals met"):
+			elif ln.begins_with("PROMOTED") or ln.begins_with("Goals met") or ln.begins_with("Charter kept"):
 				out += "[color=%s][b]%s[/b][/color]\n" % [hexc(UITheme.SEA), ln]
+			elif ln.begins_with("Charter lost"):
+				out += "[color=%s][b]%s[/b][/color]\n" % [hexc(UITheme.RED), ln]
 			else:
 				out += ln + "\n"
 		i += 1

@@ -17,8 +17,9 @@ const EXPECT := {
 	"gangway": ["board_gap_mult", 1.0, [[1500.0, 0.6]]],
 	"stabilisers": ["arrival_mood", 0.0, [[2000.0, 4.0], [4500.0, 8.0]]],
 	"pilot": ["port_fee_mult", 1.0, [[1000.0, 0.7], [2200.0, 0.45]]],
+	"tenders": ["tender_beds", 0.0, [[9000.0, 60.0], [16000.0, 150.0]]],
 }
-const ORDER := ["lifeboats", "hull", "engines", "hold", "livery", "quarters", "sanitation", "gangway", "stabilisers", "pilot"]
+const ORDER := ["lifeboats", "hull", "engines", "hold", "livery", "quarters", "sanitation", "gangway", "stabilisers", "pilot", "tenders"]
 
 var failed := 0
 var bought: Array = []
@@ -38,8 +39,8 @@ func _init() -> void:
 	var r = Refit.new()
 
 	# ---------------------------------------------------------------- catalogue
-	check(r.ids() == ORDER, "ids() lists the ten upgrades in order")
-	check(Refit.UPGRADES.size() == 10, "UPGRADES has ten entries")
+	check(r.ids() == ORDER, "ids() lists the eleven upgrades in order")
+	check(Refit.UPGRADES.size() == 11, "UPGRADES has eleven entries")
 	var keys := {}
 	var shape_ok := true
 	for u in Refit.UPGRADES:
@@ -54,7 +55,7 @@ func _init() -> void:
 			if not (l.has("cost") and l.has("value") and l.has("text")) or str(l["text"]) == "":
 				shape_ok = false
 	check(shape_ok, "every upgrade has id, name, blurb, key, base and levels with cost/value/text")
-	check(keys.size() == 10, "every upgrade has its own effect key")
+	check(keys.size() == 11, "every upgrade has its own effect key")
 	check(str(r.get_upgrade("lifeboats")["blurb"]).to_lower().contains("seat"), "the lifeboat blurb grumbles about seats")
 	check(r.get_upgrade("hull")["id"] == "hull", "get_upgrade returns the entry")
 	check(r.get_upgrade("jacuzzi").is_empty(), "get_upgrade of an unknown id is empty")
@@ -114,7 +115,7 @@ func _init() -> void:
 			ok = false
 			why += " text_at-clamp"
 		check(ok, "%s: key %s, base %s, %d level(s), costs and values as specified%s" % [id, key, str(base), lv.size(), ("  [" + why + " ]") if why != "" else ""])
-	check(near(r.spent(), total_all) and near(total_all, 109700.0), "spent() adds up to the whole catalogue ($%.0f)" % r.spent())
+	check(near(r.spent(), total_all) and near(total_all, 134700.0), "spent() adds up to the whole catalogue ($%.0f)" % r.spent())
 
 	# ---------------------------------------------------------------- texts
 	check(r.text_at("engines", 1) == "Fuel bill -20%", "text_at gives the level's effect text (%s)" % r.text_at("engines", 1))
@@ -191,7 +192,7 @@ func _init() -> void:
 	r.reset()
 	r.set_level("gangway", 1)
 	p.open(r, 2600.0)
-	check(p.visible and p.rows.size() == 10, "panel: opens with ten rows")
+	check(p.visible and p.rows.size() == 11, "panel: opens with eleven rows")
 	check(p.block_reason("gangway") == "Maxed out" and p.block_reason("hull") == "Can't afford" and p.block_reason("lifeboats") == "", "panel: block reasons (maxed / can't afford / fine)")
 	var b_life: Button = p.rows["lifeboats"]["buy"]
 	var b_hull: Button = p.rows["hull"]["buy"]
@@ -208,7 +209,16 @@ func _init() -> void:
 		var row: Panel = p.rows[id]["panel"]
 		if row.position.y + row.size.y > 686.0 or row.position.x + row.size.x > 1280.0:
 			fits = false
-	check(fits, "panel: all ten rows sit above the footer, inside the window")
+	check(fits, "panel: all eleven rows sit above the footer, inside the window")
+	var clear: bool = p.spare != null and p.spare.position.y + p.spare.size.y <= 686.0
+	for id in ORDER:
+		var one: Panel = p.rows[id]["panel"]
+		clear = clear and not Rect2(one.position, one.size).intersects(Rect2(p.spare.position, p.spare.size))
+		for id2 in ORDER:
+			if id2 != id:
+				var third: Panel = p.rows[id2]["panel"]
+				clear = clear and not Rect2(one.position, one.size).intersects(Rect2(third.position, third.size))
+	check(clear, "panel: no two rows overlap, and the twelfth berth is drawn empty")
 	var closed_seen: Array = []
 	p.closed.connect(func() -> void: closed_seen.append(true))
 	p.btn_done.pressed.emit()

@@ -7,6 +7,9 @@ const HOME := "port_sunburn"      # every itinerary starts and ends here
 const MAX_DAYS := 10              # longest cruise the planner will allow
 const NOWHERE_DAYS := 2           # an empty itinerary is a "cruise to nowhere"
 const FAR_HOP := 0.55             # cross-region hops longer than this take 3 sea days
+# Tenders (Dry Dock): a ship no more than her tenders' reach too big for a port anchors off it and ferries people in.
+const TENDER_FEE := 2.0          # the berth fee is this many times the usual: the harbour charges for the anchorage and the boat traffic
+const TENDER_SEATS := 0.75       # and each excursion has this share of its seats: the boats are small, and the coach will not wait
 
 const REGION_NAMES := {
 	"tropics": "The Lilo Isles",
@@ -190,14 +193,50 @@ static func plan_days(stops: Array) -> Array:
 	return days
 
 
+# How a ship carrying `size` people gets into a port: "berth" alongside, "tender" at anchor with the boats running
+# (she is too big, but by no more than `reach`), or "" not at all. `size` is people, not beds: see scripts/seats.gd.
+static func access(port_id: String, size: int, reach: int = 0) -> String:
+	var p := get_port(port_id)
+	if p.is_empty():
+		return ""
+	var most: int = p["max_beds"]
+	if size <= most:
+		return "berth"
+	return "tender" if size - most <= reach else ""
+
+
+# The stops reached only by tender, as a set: port id -> true.
+static func tender_stops(stops: Array, size: int, reach: int) -> Dictionary:
+	var out := {}
+	for s in stops:
+		if access(str(s), size, reach) == "tender":
+			out[str(s)] = true
+	return out
+
+
+# The first stop the ship cannot get into at all, or "".
+static func misfit(stops: Array, size: int, reach: int = 0) -> String:
+	for s in stops:
+		if not get_port(str(s)).is_empty() and str(s) != HOME and access(str(s), size, reach) == "":
+			return str(s)
+	return ""
+
+
+# One port's berth fee for this ship: doubled where she lies at anchor and sends the tenders in.
+static func berth_fee(port_id: String, size: int = 0, reach: int = 0) -> float:
+	var p := get_port(port_id)
+	if p.is_empty():
+		return 0.0
+	var fee: float = p["fee"]
+	return fee * (TENDER_FEE if access(port_id, size, reach) == "tender" else 1.0)
+
+
 # Total berth fees for every port call on the itinerary (the home port is free to return to).
-static func itinerary_fees(stops: Array) -> float:
+# With the ship's size and her tenders' reach, ports entered by tender count double.
+static func itinerary_fees(stops: Array, size: int = 0, reach: int = 0) -> float:
 	var total := 0.0
 	for s in stops:
-		var p := get_port(str(s))
-		if not p.is_empty():
-			var fee: float = p["fee"]
-			total += fee
+		total += berth_fee(str(s), size, reach)
 	return total
 
 
@@ -251,8 +290,10 @@ static func suggested_ticket_multiplier(stops: Array) -> float:
 
 
 # "" if the itinerary can be sailed, otherwise a short reason to show the player.
-# `unlocked` is an Array of port ids the player owns berthing rights for; `beds` is ship size.
-static func validate(stops: Array, unlocked: Array, beds: int) -> String:
+# `unlocked` is an Array of port ids the player owns berthing rights for; `beds` is ship size: the people she
+# can carry (the smaller of her beds and her lifeboat seats), not beds nobody may sell. `reach` is how much
+# too big for a port she may be and still call, by tender.
+static func validate(stops: Array, unlocked: Array, beds: int, reach: int = 0) -> String:
 	for s in stops:
 		var id: String = str(s)
 		var p := get_port(id)
@@ -264,8 +305,8 @@ static func validate(stops: Array, unlocked: Array, beds: int) -> String:
 		if not unlocked.has(id):
 			return "%s will not let you in yet. Buy berthing rights first." % pname
 		var max_beds: int = p["max_beds"]
-		if beds > max_beds:
-			return "Your %d-bed ship will not fit in %s (max %d). The harbour master laughed." % [beds, pname, max_beds]
+		if access(id, beds, reach) == "":
+			return "Your ship carries %d and will not fit in %s (max %d). The harbour master laughed." % [beds, pname, max_beds]
 	var days := plan_days(stops).size()
 	if days > MAX_DAYS:
 		return "%d days is too long. Passengers have jobs, allegedly. Maximum %d." % [days, MAX_DAYS]

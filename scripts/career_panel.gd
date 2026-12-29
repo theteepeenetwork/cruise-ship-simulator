@@ -284,6 +284,8 @@ func _refresh() -> void:
 		marks.append({"kind": "anchor", "pos": p.position + Vector2(ROW_W - 14.0, 32.0), "count": int(g["anchors"]), "color": C_FAINT if is_done else C_GOLD})
 
 	lbl_summary.text = "%d of %d goals done. Bonuses paid so far: %s." % [finished, total, career.money_text(career.total_rewards())]
+	if int(stats.get("charters_won", 0)) + int(stats.get("charters_lost", 0)) > 0:      # the running tally of commissions (scripts/charters.gd)
+		lbl_summary.text += " Charters kept: %d of %d, for %s." % [int(stats["charters_won"]), int(stats["charters_won"]) + int(stats["charters_lost"]), career.money_text(float(stats["charters_fees"]))]
 	var hints: PackedStringArray = PackedStringArray()
 	for g in career.next_goals(stats, 3):
 		hints.append("%s (%s)" % [str(g["title"]), str(g["progress"])])

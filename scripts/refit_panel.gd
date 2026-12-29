@@ -1,6 +1,7 @@
 extends Control
 # Cruise Shipulator - the dry dock overlay: one row per permanent ship upgrade, in two
-# columns, with the bank balance on top and a Done button underneath. Built in code.
+# columns of six, with the bank balance on top and a Done button underneath. Built in code.
+# Eleven upgrades leave one berth of the twelve empty, and the yard says so.
 # The panel never changes money or levels: Buy emits buy_requested(id), the game checks
 # the money, calls refit.buy(id), pays, and then calls refresh(new_money). Done (or
 # close()) hides the panel; Done also emits closed.
@@ -14,9 +15,9 @@ const SCREEN := Vector2(1280, 764)
 const BODY_Y := 60.0
 const COL_X := [16.0, 646.0]
 const ROW_W := 618.0
-const ROW_H := 118.0
-const ROW_PITCH := 124.0
-const PER_COL := 5
+const ROW_H := 100.0
+const ROW_PITCH := 104.0
+const PER_COL := 6
 const FOOT := Rect2(16, 686, 1248, 70)
 const MAX_PIPS := 5
 
@@ -37,6 +38,7 @@ var lbl_summary: Label
 var lbl_hint: Label
 var btn_done: Button
 var rows := {}                 # upgrade id -> Dictionary of that row's controls
+var spare: Panel = null        # the empty berth, when the catalogue does not fill the grid
 var sb := {}                   # shared styleboxes
 
 
@@ -163,13 +165,16 @@ func _build_frame() -> void:
 	UITheme.primary(btn_done)
 
 
-# One row per upgrade, five to a column. Rebuilt on open() so the panel follows whatever
+# One row per upgrade, six to a column. Rebuilt on open() so the panel follows whatever
 # catalogue the refit instance carries.
 func _build_rows() -> void:
 	for id in rows:
 		var old: Dictionary = rows[id]
 		var old_panel: Panel = old["panel"]
 		old_panel.queue_free()
+	if spare != null:
+		spare.queue_free()
+		spare = null
 	rows = {}
 	if refit == null:
 		return
@@ -195,21 +200,36 @@ func _build_rows() -> void:
 			pip_list.append(pip)
 		r["pips"] = pip_list
 		r["level"] = _label(p, Vector2(maxf(302.0, 222.0 + 20.0 * float(pip_list.size())), 9), Vector2(130, 20), 12, C_FAINT)
-		var blurb := _label(p, Vector2(12, 34), Vector2(430, 18), 12, C_DIM)
+		var blurb := _label(p, Vector2(12, 30), Vector2(430, 18), 12, C_DIM)
 		blurb.text = str(u["blurb"])
-		_label(p, Vector2(12, 62), Vector2(40, 20), 13, C_FAINT).text = "Now"
-		r["now"] = _label(p, Vector2(56, 62), Vector2(386, 20), 13)
-		_label(p, Vector2(12, 86), Vector2(40, 20), 13, C_FAINT).text = "Next"
-		r["next"] = _label(p, Vector2(56, 86), Vector2(386, 20), 13, C_GOOD)
+		_label(p, Vector2(12, 52), Vector2(40, 20), 13, C_FAINT).text = "Now"
+		r["now"] = _label(p, Vector2(56, 52), Vector2(386, 20), 13)
+		_label(p, Vector2(12, 74), Vector2(40, 20), 13, C_FAINT).text = "Next"
+		r["next"] = _label(p, Vector2(56, 74), Vector2(386, 20), 13, C_GOOD)
 		_rect(p, Vector2(448, 10), Vector2(1, ROW_H - 20.0), Color(1, 1, 1, 0.08))
-		var cost := _label(p, Vector2(458, 8), Vector2(148, 28), 19)
+		var cost := _label(p, Vector2(458, 4), Vector2(148, 28), 19)
 		cost.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		r["cost"] = cost
-		r["buy"] = _button(p, "Buy", Vector2(458, 40), Vector2(148, 40), _on_buy.bind(id), 16)
-		var why := _label(p, Vector2(458, 86), Vector2(148, 20), 12, C_BAD)
+		r["buy"] = _button(p, "Buy", Vector2(458, 34), Vector2(148, 38), _on_buy.bind(id), 16)
+		var why := _label(p, Vector2(458, 75), Vector2(148, 20), 12, C_BAD)
 		why.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		r["why"] = why
 		rows[id] = r
+	if all.size() % PER_COL != 0 and all.size() < PER_COL * 2:
+		# The grid has a berth left over. It is drawn as one, so the gap reads as room and not as a mistake.
+		var at: int = all.size()
+		spare = Panel.new()
+		spare.position = Vector2(COL_X[(at / PER_COL) % 2], BODY_Y + ROW_PITCH * float(at % PER_COL))
+		spare.size = Vector2(ROW_W, ROW_H)
+		spare.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		spare.add_theme_stylebox_override("panel", UITheme.row("dim"))
+		add_child(spare)
+		var head := _label(spare, Vector2(12, 28), Vector2(ROW_W - 24.0, 22), 15, C_FAINT)
+		head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		head.text = "This berth is empty"
+		var note := _label(spare, Vector2(12, 52), Vector2(ROW_W - 24.0, 18), 12, C_FAINT)
+		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		note.text = "The yard is thinking of something else to sell you."
 
 
 # ---------------------------------------------------------------- helpers

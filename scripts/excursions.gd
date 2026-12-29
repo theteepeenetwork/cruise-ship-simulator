@@ -48,6 +48,7 @@ const QUAY_UPTAKE := 0.25     # share of would-be customers who still buy on the
 var plan := {}          # "port_id|name" -> {"offered": bool, "level": int, "coach": String}
 var stats := {}         # "port_id|name" -> {"port", "name", "sales", "income", "cost", "late"}
 var turned_away := {}   # port_id -> int
+var tender := {}        # port_id -> true where the ship calls by tender: a quarter fewer seats on every trip (Ports.TENDER_SEATS). Set by the game
 
 
 # ---------------------------------------------------------------- lookups
@@ -162,6 +163,8 @@ func _effective(port_id: String, ex: Dictionary) -> Dictionary:
 	d["offered"] = e["offered"]
 	d["uptake"] = UPTAKE_MULT[level]
 	d["joy_adj"] = p_joy + c_joy
+	if tender.has(port_id):
+		d["capacity"] = maxi(1, int(floor(float(ex["capacity"]) * Ports.TENDER_SEATS)))      # the boats ashore are small, and the coach will not wait
 	return d
 
 
