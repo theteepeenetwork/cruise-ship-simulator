@@ -361,11 +361,13 @@ func draw_hire() -> void:
 		var havee: int = g.count_crew("engineer")
 		var bust: int = Engineering.count_broken(g.rooms)
 		var worn: int = Engineering.count_worn(g.rooms)
-		var smalle := "One keeps about ten rooms going. Without one, what breaks stays broken."
+		var smalle: String = "One keeps up with about %d beds. Without one, what breaks stays broken." % Engineering.BEDS_EACH
 		if bust > 0:
 			smalle = "%d out of order right now.%s" % [bust, "" if havee > 0 else " The shipyard charges $%d each." % int(Engineering.YARD_FEE)]
 		elif worn > 0 and havee == 0:
 			smalle = "%d wearing out, and nobody to see to %s." % [worn, "it" if worn == 1 else "them"]
+		elif havee > 0 and g.total_beds() > havee * Engineering.BEDS_EACH * 1.2:
+			smalle = "%d beds is a stretch for %s. One keeps up with about %d." % [g.total_beds(), "one engineer" if havee == 1 else "%d engineers" % havee, Engineering.BEDS_EACH]
 		info_box("%d %s with use. You have %d %s." % [wearing, "room wears out" if wearing == 1 else "rooms wear out", havee, "engineer" if havee == 1 else "engineers"], smalle)
 	else:
 		var havec: int = g.count_crew("cleaner")

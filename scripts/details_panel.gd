@@ -20,6 +20,7 @@ const REACH := 150.0       # how near the pointer may come before the panel hops
 const PAD := 16.0
 const GAP := 12.0
 const VALUE_X := 112.0
+const BAR_H := 68.0         # the bottom bar, which the panel must not cover
 const PANEL := Color("122134")
 const GOLD := Color("dab25c")
 const CREAM := Color("f4ecd5")
@@ -194,7 +195,7 @@ func fill_build(t: String) -> void:
 	else:
 		row("Staff", "Needs a steward to open" if g.STAFFED.has(t) else "No steward needed")
 	if Engineering.wears(t):
-		row("Upkeep", "Wears out with use. An engineer keeps it going.")
+		row("Upkeep", "Wears out with use")
 	if t == "cabins":
 		row("Holds", "Four beds")
 	elif t == "mess":
@@ -203,7 +204,7 @@ func fill_build(t: String) -> void:
 		row("Holds", "%d at a time" % int(d["cap"]))
 	if t == "sickbay":
 		row("Patients pay", "%s a cure" % money(Sickbay.FEE))
-		items.append({"k": "text", "v": "Filthy rooms spread the lurgy. The ill mope, avoid the fun, and want a quarter of the fare back if they go home green. Without a Sick Bay they take to their cabins for a day and a half."})
+		items.append({"k": "text", "v": "Filthy rooms spread the lurgy. Without a Sick Bay the ill take to their cabins for a day and a half, and want a quarter of the fare back if they go home green."})
 	elif float(d["price"]) > 0.0:
 		row("Guests pay", "%s a visit" % money(d["price"]))
 	row("Running cost", "%s a day" % money(d["upkeep"]))
@@ -222,6 +223,8 @@ func fill_room(r) -> void:
 		sub = "Out of order: no engineer aboard"
 		if r.engineer != null:
 			sub = "Out of order: %s is %s" % [r.engineer.name, "mending it" if r.engineer.state == g.ST_INSIDE else "on the way"]
+			if r.engineer.state == g.ST_INSIDE and r.engineer.goal == "mend":
+				sub += ", about %d seconds more" % (ceili(r.engineer.timer / 5.0) * 5)
 		elif g.count_crew("engineer") > 0:
 			sub = "Out of order: waiting for an engineer"
 		elif g.phase == g.PH_REPORT:
@@ -291,6 +294,8 @@ func fill_room(r) -> void:
 		act = "callout"
 		btn_act.title = "Call out the shipyard: %s" % money(g.Engineering.CALLOUT_FEE)
 		btn_act.tip = "Mended on the spot, at sea prices. An engineer of your own does it for wages."
+		if g.money < g.Engineering.CALLOUT_FEE:
+			btn_act.tip = "You cannot afford the shipyard just now. They do not do credit at sea."
 		return
 	act = "bulldoze"
 	btn_act.title = "Bulldoze this room"
@@ -324,8 +329,10 @@ func fill_pax(p) -> void:
 	sub = doing
 	row("One of the", str(ty.get("short", "Regulars")))
 	if p.ill:
-		var cure: String = {"none": "No Sick Bay aboard, so it is bed rest.", "shut": "The Sick Bay has no nurse.", "open": "The nurse will see them."}[g.sick_state()]
+		var cure: String = Sickbay.WHERE[g.sick_state()]
 		row("Health", "Has the lurgy. %s" % cure, LOSS)
+	elif p.frail_t > 0.0:
+		row("Health", "Getting over the lurgy. Off the bar and the shops for now.")
 	elif p.immune:
 		row("Health", "Over the lurgy")
 	row("Mood", "%d%%" % (int(p.happy / 5.0) * 5), CREAM, float(int(p.happy / 5.0) * 5))
@@ -400,11 +407,16 @@ func fill_forecast() -> void:
 		row("Refunds", "%s, about %d furious" % [money(roundi(float(fc["refunds"]))), maxi(1, furious)], LOSS)
 	if roundi(float(fc["events"])) > 0:
 		row("Surprises", "%s set aside" % money(roundi(float(fc["events"]))), LOSS)
+	if roundi(float(fc["yard"])) > 0:
+		var shaky: int = Engineering.count_shaky(g.rooms)
+		row("Shipyard", "%s to mend %s" % [money(roundi(float(fc["yard"]))), "one room" if shaky == 1 else "%d rooms" % shaky], LOSS)
+	if roundi(float(fc["lurgy"])) > 0:
+		row("The lurgy", "%s in refunds: no cleaners" % money(roundi(float(fc["lurgy"]))), LOSS)
 	row("Profit" if net >= 0 else "Loss", ("+" if net >= 0 else "") + money(net), MINT if net >= 0 else LOSS)
 	if str(fc["why"]) != "":
 		items.append({"k": "text", "v": "%s, and furious passengers get half their fare back." % str(fc["why"])})
 	if net < 0 and float(fc["plain_net"]) >= 0.0:
-		items.append({"k": "text", "v": "The cruise pays its way until refunds and surprises are counted."})
+		items.append({"k": "text", "v": "The cruise pays its way until refunds, repairs and surprises are counted."})
 	elif net < 0:
 		if int(fc["beds_needed"]) > g.pax_limit():
 			items.append({"k": "text", "v": "More beds will not fix it. Check wages, fares and the route."})
@@ -413,7 +425,7 @@ func fill_forecast() -> void:
 	if g.total_beds() > g.pax_limit():
 		items.append({"k": "text", "v": g.boats_tip()})
 	var worn: String = Engineering.hint(g.rooms, g.count_crew("engineer"))
-	if worn != "":
+	if worn != "" and roundi(float(fc["yard"])) == 0:
 		items.append({"k": "text", "v": worn})
 	var w: Dictionary = PaxTypes.mix_weights(g.mix_ctx())
 	var ids: Array = w.keys()
@@ -436,6 +448,19 @@ func lines_h(text: String, width: float, fs: int) -> float:
 
 
 func layout() -> void:
+	# A forecast with every warning on it at once is taller than the deck. The rows are in
+	# order of importance, so the last ones go until it fits above the bottom bar.
+	var y: float = measure()
+	var room: float = get_viewport_rect().size.y - position.y - BAR_H
+	while mode == "forecast" and y + PAD - 4.0 > room and items.size() > 4:
+		items.pop_back()
+		y = measure()
+	size = Vector2(W, y + PAD - 4.0)
+	queue_redraw()
+
+
+func measure() -> float:
+	# Places every row and the button. Returns where the panel's contents end.
 	var y := PAD + 26.0
 	if sub != "":
 		y += lines_h(sub, W - PAD * 2.0 - 44.0 - (18.0 if sub_cross else 0.0), 14) + 2.0
@@ -461,8 +486,7 @@ func layout() -> void:
 		y += 40.0 + 4.0
 	else:
 		btn_act.visible = false
-	size = Vector2(W, y + PAD - 4.0)
-	queue_redraw()
+	return y
 
 
 func _draw() -> void:

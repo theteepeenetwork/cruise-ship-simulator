@@ -4,6 +4,9 @@ extends SceneTree
 # To mark the whole forecast against real cruises, run tests/forecast_check.sh.
 
 const Events = preload("res://scripts/events.gd")
+const Engineering = preload("res://scripts/engineering.gd")
+const Sickbay = preload("res://scripts/sickbay.gd")
+const Room = preload("res://scripts/room.gd")
 
 var failed := 0
 
@@ -17,6 +20,13 @@ func check(ok: bool, what: String) -> void:
 func ctx(n: int, day_type: String) -> Dictionary:
 	return {"day_type": day_type, "region": "tropics", "day": 1, "total_days": 3, "avg_dirt": 20.0, "avg_happy": 60.0,
 		"pax": n, "reputation": 60.0, "money": 99999.0, "fired": [], "rooms": ["buffet", "theatre", "bar", "pool"]}
+
+
+func room(type: String, wear: float):
+	var r = Room.new()
+	r.type = type
+	r.wear = wear
+	return r
 
 
 func _init() -> void:
@@ -58,5 +68,21 @@ func _init() -> void:
 	var big: float = Events.typical_cost(ctx(70, "sea"))
 	check(small > 100.0 and big > small, "the allowance grows with the ship ($%.0f for 13, $%.0f for 70)" % [small, big])
 	check(Events.typical_cost(ctx(0, "sea")) == 0.0, "no passengers, no events, no allowance")
+	# The shipyard's bill: rooms already shaky or broken, and only when nobody aboard can mend them.
+	var ship: Array = [room("bar", 74.0), room("pool", 75.0), room("toilet", 100.0), room("cabins", 100.0), room("buffet", 10.0)]
+	check(Engineering.count_shaky(ship) == 2, "shaky or broken rooms are counted, and cabins never are")
+	check(is_equal_approx(Engineering.yard_guess(ship, 0), 2.0 * Engineering.YARD_FEE), "no engineer: the forecast sets aside the yard's fee for each ($%d)" % int(Engineering.yard_guess(ship, 0)))
+	check(Engineering.yard_guess(ship, 1) == 0.0, "an engineer aboard: nothing set aside for the yard")
+	check(Engineering.yard_guess([room("bar", 74.0), room("pool", 40.0)], 0) == 0.0, "rooms that are only rattling are not guessed at")
+	check(Engineering.yard_guess([], 0) == 0.0, "an empty ship owes the yard nothing")
+	check(Engineering.lasting(room("pool", 80.0), 0) == 0.5 and Engineering.lasting(room("pool", 100.0), 0) == 0.0 and Engineering.lasting(room("pool", 74.0), 0) == 1.0, "no engineer: a shaky room is forecast to last half the cruise, a broken one none of it")
+	check(Engineering.lasting(room("pool", 100.0), 1) == 1.0 and Engineering.lasting(room("cabins", 100.0), 0) == 1.0, "an engineer aboard, or a room that never wears: open all cruise")
+	# The lurgy's refunds: only on a ship with no cleaner at all.
+	var bare: float = Sickbay.refund_guess(40, 200.0, 3, 0, false)
+	var with_bay: float = Sickbay.refund_guess(40, 200.0, 3, 0, true)
+	check(is_equal_approx(bare, 40 * Sickbay.NO_MOP_SHARE * 0.75 * 200.0 * Sickbay.REFUND_SHARE), "no cleaners, no Sick Bay: three quarters of the ill go home green on a 3-day cruise ($%d)" % int(bare))
+	check(with_bay > 0.0 and with_bay < bare * 0.1, "a Sick Bay leaves a small fraction of that ($%d)" % int(with_bay))
+	check(Sickbay.refund_guess(40, 200.0, 3, 1, false) == 0.0 and Sickbay.refund_guess(0, 200.0, 3, 0, false) == 0.0, "one cleaner, or no passengers: nothing set aside")
+	check(Sickbay.refund_guess(40, 200.0, 7, 0, false) < bare and Sickbay.refund_guess(40, 200.0, 1, 0, false) <= 40 * Sickbay.NO_MOP_SHARE * 200.0 * Sickbay.REFUND_SHARE + 0.01, "a longer cruise gives more of them time to get over it, and a day trip does not divide by zero")
 	print("FORECAST: %s" % ("PASS" if failed == 0 else "FAIL (%d)" % failed))
 	quit()

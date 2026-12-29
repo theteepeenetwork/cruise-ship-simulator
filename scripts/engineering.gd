@@ -11,12 +11,17 @@ extends RefCounted
 # check-in, the crew mess and the tour desk. Set so that on a 40-bed ship the toilets
 # go early in the third cruise, the buffet halfway through it, the bar and pool near
 # its end and the theatre in the fourth: not all on the same morning.
-const WEAR := {"toilet": 0.8, "buffet": 0.5, "bar": 0.5, "pool": 0.9, "theatre": 0.5, "shop": 0.6, "boutique": 0.5, "casino": 0.6}
+# The Sick Bay sees few visitors and each one is hard on it: fifty patients and it is done.
+const WEAR := {"toilet": 0.8, "buffet": 0.5, "bar": 0.5, "pool": 0.9, "theatre": 0.5, "shop": 0.6, "boutique": 0.5, "casino": 0.6, "sickbay": 2.0}
 const WORN := 40.0            # an engineer bothers with a room from here
 const SHAKY := 75.0
 const BROKEN := 100.0
-const SERVICE_TIME := 4.0     # seconds to service a room that still works
-const MEND_MULT := 3.0        # a broken one takes this many times longer
+const SECS_PER_POINT := 0.7   # an engineer takes this long over each point of wear, in a room of six tiles
+const ROOM_TILES := 6.0      # the size of a Bar. Bigger rooms take longer in proportion, smaller ones less
+const SIZE_SHARE := 0.5      # how much of the job grows with the room: the rest is finding the spanner
+const MEND_EXTRA := 10.0     # seconds more for a broken one, most of them spent looking at it
+const NEARLY := 8.0           # a mend this close to done is worth waiting outside for
+const BEDS_EACH := 60         # one engineer keeps up with a ship of about this many beds
 const YARD_FEE := 200.0       # what the shipyard charges for each broken room it mends
 const CALLOUT_FEE := 350.0   # the yard will come out to you at sea, for a consideration
 const SULK := 15.0            # seconds before a passenger turned away by the sign tries again
@@ -62,8 +67,14 @@ static func urgency(r, dist: float) -> float:
 	return r.wear + (1000.0 if r.wear >= BROKEN else 0.0) - dist * 0.5
 
 
+static func size_mult(r) -> float:
+	# A Bar is 1. Toilets 0.83, a Buffet 1.5, a Pool 1.83, a Theatre 2.17.
+	return (1.0 - SIZE_SHARE) + SIZE_SHARE * float(r.rect.get_area()) / ROOM_TILES
+
+
 static func fix_time(r, mult: float = 1.0) -> float:
-	return SERVICE_TIME * (MEND_MULT if r.wear >= BROKEN else 1.0) * mult
+	# The more worn, the longer the job: a service at 40 is quick, one left to 90 is an afternoon.
+	return (r.wear * SECS_PER_POINT * size_mult(r) + (MEND_EXTRA if r.wear >= BROKEN else 0.0)) * mult
 
 
 static func condition(r) -> float:
@@ -115,6 +126,32 @@ static func yard(rooms: Array) -> Array:
 	return done
 
 
+static func count_shaky(rooms: Array) -> int:
+	# On their last legs or already gone: the ones a cruise with no engineer will finish off.
+	var k := 0
+	for r in rooms:
+		if WEAR.has(r.type) and r.wear >= SHAKY:
+			k += 1
+	return k
+
+
+static func lasting(r, engineers: int) -> float:
+	# For the forecast: how much of the coming cruise this room will be open for. With an
+	# engineer aboard, all of it. With none, a shaky room is good for about half and a broken one for nothing.
+	if engineers > 0 or not WEAR.has(r.type) or r.wear < SHAKY:
+		return 1.0
+	return 0.0 if r.wear >= BROKEN else 0.5
+
+
+static func yard_guess(rooms: Array, engineers: int) -> float:
+	# For the forecast: what the shipyard is likely to charge at the end of the coming cruise.
+	# With an engineer aboard, nothing: mending is what the wage is for. With none, every room
+	# already shaky or broken will be on the bill. Rooms in better shape may hold, and are not guessed at.
+	if engineers > 0:
+		return 0.0
+	return count_shaky(rooms) * YARD_FEE
+
+
 static func the(room_name: String) -> Dictionary:
 	# "The Toilets are", "The Bar is".
 	var many: bool = room_name.ends_with("s")
@@ -130,6 +167,10 @@ static func line(pick: int, room_name: String, engineers: int) -> String:
 
 static func grumble(room_name: String) -> String:
 	return "{room} {is} out of order!".format(the(room_name))
+
+
+static func no_credit() -> String:
+	return "The shipyard will not launch the launch for less than $%d, cash. The till disagrees." % int(CALLOUT_FEE)
 
 
 static func yard_line(names: Array) -> String:

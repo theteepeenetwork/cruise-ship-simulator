@@ -229,6 +229,7 @@ var wear_warned := false
 var wear_on := true          # rooms wear out and break down. Off for --autotest unless --wear is given, so old runs still match
 var v_breaks := 0            # breakdowns this cruise
 var v_mends := 0             # rooms an engineer serviced or mended this cruise
+var test_cruises := 3        # --autotest plays this many cruises: --cruises=N for a longer look
 var sick_on := true          # passengers can catch the lurgy (scripts/sickbay.gd). Off for --autotest unless --sick is given
 var sick_force := -1.0       # tests: 0 to 1 stands in for the dice when somebody leaves a filthy room
 var sick_said := 0           # 0 nothing announced this cruise, 1 the first case, 2 the outbreak
@@ -386,6 +387,8 @@ func _ready() -> void:
 			shot_sel = a.substr(9)
 		elif a.begins_with("--cash="):
 			set_deferred("money", float(a.substr(7)))
+		elif a.begins_with("--cruises="):
+			test_cruises = maxi(1, int(a.substr(10)))
 	no_tour = args.has("--notour") or autotest or perf_mode or (shot_mode and shot_kind != "tour")
 	if not (autotest or perf_mode or args.has("--mute") or DisplayServer.get_name() == "headless") and (not shot_mode or args.has("--silent")):
 		audio = GameAudio.new()
@@ -1357,7 +1360,7 @@ func finish_voyage() -> void:
 		for r in rooms:
 			st += 1 if STAFFED.has(r.type) else 0
 			dr += 1 if DIRT.has(r.type) else 0
-		print("FCDATA v=%d n=%d days=%d fc=%d profit=%d refunds=%d furious=%d events=%d nev=%d exc=%d prov=%d ent=%d rating=%d stew=%d staffed=%d clean=%d dirty=%d beds=%d rooms=%d mood=%d fare=%d rep=%d tick=%d spend=%d run=%d finc=%d fcost=%d fref=%d fev=%d lfood=%d lloo=%d lfun=%d manned=%d" % [voyage, v_n, schedule.size(), int(fc_sailed.get("net", 0)), int(v_profit), int(v_refunds), v_furious, int(v_events), events_fired.size(), int(v_exc), int(v_prov), int(v_ent), int(rating), count_crew("steward"), st, count_crew("cleaner"), dr, total_beds(), rooms.size(), int(v_mood), int(ticket_price), int(reputation), int(v_tickets), int(v_spend), int(v_fees + v_upkeep + v_wages), int(fc_sailed.get("income", 0)), int(fc_sailed.get("costs", 0)), int(fc_sailed.get("refunds", 0)), int(fc_sailed.get("events", 0)), int(100.0 * float(service_load(v_n)["food"])), int(100.0 * float(service_load(v_n)["loo"])), int(100.0 * float(service_load(v_n)["fun"])), int(100.0 * float(service_load(v_n)["manned"]))])
+		print("FCDATA v=%d n=%d days=%d fc=%d profit=%d refunds=%d furious=%d events=%d nev=%d exc=%d prov=%d ent=%d rating=%d stew=%d staffed=%d clean=%d dirty=%d beds=%d rooms=%d mood=%d fare=%d rep=%d tick=%d spend=%d run=%d finc=%d fcost=%d fref=%d fev=%d lfood=%d lloo=%d lfun=%d manned=%d fyard=%d yard=%d flurgy=%d sickref=%d" % [voyage, v_n, schedule.size(), int(fc_sailed.get("net", 0)), int(v_profit), int(v_refunds), v_furious, int(v_events), events_fired.size(), int(v_exc), int(v_prov), int(v_ent), int(rating), count_crew("steward"), st, count_crew("cleaner"), dr, total_beds(), rooms.size(), int(v_mood), int(ticket_price), int(reputation), int(v_tickets), int(v_spend), int(v_fees + v_upkeep + v_wages), int(fc_sailed.get("income", 0)), int(fc_sailed.get("costs", 0)), int(fc_sailed.get("refunds", 0)), int(fc_sailed.get("events", 0)), int(100.0 * float(service_load(v_n)["food"])), int(100.0 * float(service_load(v_n)["loo"])), int(100.0 * float(service_load(v_n)["fun"])), int(100.0 * float(service_load(v_n)["manned"])), int(fc_sailed.get("yard", 0)), int(Engineering.count_broken(rooms) * Engineering.YARD_FEE) if wear_on else 0, int(fc_sailed.get("lurgy", 0)), int(v_sick_refunds)])
 	var goals_done: Array = career.record_cruise(career_stats(true))
 	pay_goals(goals_done)
 	tune_recommendation(true)
@@ -1428,7 +1431,10 @@ func finish_voyage() -> void:
 			var most_worn := 0.0
 			for r in rooms:
 				most_worn = maxf(most_worn, r.wear)
-			print("   WEAR: %d breakdowns, %d visits from an engineer, %d rooms still out of order, most worn %d%%" % [v_breaks, v_mends, Engineering.count_broken(rooms), int(most_worn)])
+			var all_wear := 0.0
+			for r in rooms:
+				all_wear += r.wear if Engineering.wears(r.type) else 0.0
+			print("   WEAR: %d breakdowns, %d visits from an engineer, %d rooms still out of order, most worn %d%%, mean %d%%" % [v_breaks, v_mends, Engineering.count_broken(rooms), int(most_worn), int(all_wear / maxf(1.0, Engineering.count_wearing(rooms)))])
 		if sick_on:
 			var takings := 0.0
 			for r in rooms:
@@ -1436,7 +1442,7 @@ func finish_voyage() -> void:
 					takings += r.income
 			print("   " + Sickbay.summary(v_ill, v_treated, v_alone, v_sick_left, v_sick_refunds, takings))
 		print("   money now $%d\n" % int(money))
-		if voyage >= 3 or game_over:
+		if voyage >= test_cruises or game_over:
 			get_tree().quit()
 		else:
 			next_cruise()
@@ -1665,6 +1671,11 @@ func breakdown(r) -> void:
 		print("   BREAKDOWN: %s, cruise %d day %d" % [room_name, voyage, day])
 
 
+func mend_nearly_done(r) -> bool:
+	# An engineer is inside a broken room and will have it open within a short wait.
+	return r.engineer != null and r.engineer.state == ST_INSIDE and r.engineer.goal == "mend" and r.engineer.timer <= Engineering.NEARLY
+
+
 func can_call_out(r) -> bool:
 	return r != null and not r.dead and Engineering.broken(r) and phase != PH_PORT and phase != PH_REPORT
 
@@ -1672,6 +1683,9 @@ func can_call_out(r) -> bool:
 func call_out(r) -> bool:
 	# The shipyard's launch comes alongside and mends one room on the spot, at sea prices.
 	if not can_call_out(r):
+		return false
+	if money < Engineering.CALLOUT_FEE:
+		announce_text(Engineering.no_credit())
 		return false
 	if r.engineer != null:
 		crew_release(r.engineer)
@@ -1734,8 +1748,8 @@ func crew_decide(c) -> void:
 		if c.role == "steward":
 			if not STAFFED.has(r.type) or r.claimed != null:
 				continue
-			if r.wear >= Engineering.BROKEN and r.engineer == null:
-				continue      # nothing to run until somebody is mending it
+			if r.wear >= Engineering.BROKEN and not mend_nearly_done(r):
+				continue      # nothing to run until it is all but mended
 			# A staffed room only needs someone if its steward is asking for relief.
 			if r.worker != null and not r.needs_relief:
 				continue
@@ -1877,25 +1891,31 @@ func ill_aboard() -> int:
 
 
 func sick_state() -> String:
-	# none: no Sick Bay. shut: there is one, with nobody to be the nurse. open: the nurse is in.
+	# none: no Sick Bay. shut: there is one, with nobody to be the nurse. bust: it is out of order. open: the nurse is in.
 	var bays := 0
 	var open_bays := 0
+	var bust := 0
 	for r in rooms:
 		if r.type == "sickbay":
 			bays += 1
 			if room_open(r):
 				open_bays += 1
-	return Sickbay.state(bays, open_bays)
+			elif Engineering.broken(r):
+				bust += 1
+	return Sickbay.state(bays, open_bays, bust)
 
 
-func fall_ill(p) -> bool:
-	# One passenger goes green. Nobody catches it twice in a cruise.
+func fall_ill(p, hit: float = 0.0) -> bool:
+	# One passenger goes green. Nobody catches it twice in a cruise. hit is what it does to
+	# their mood on the spot: the ship's own dirt is held against the ship, a bad prawn ashore is not.
 	if not sick_on or p.ill or p.immune or p.state == ST_GONE:
 		return false
 	p.ill = true
 	p.ill_t = 0.0
 	p.ill_griped = false
 	v_ill += 1
+	p.frail_t = 0.0
+	p.happy = clampf(p.happy - hit, 0.0, 100.0)
 	p.thought = Sickbay.THOUGHT
 	p.thought_t = 4.0
 	if p.room != null and p.room.type != "cabins" and Sickbay.avoids(str(DEFS[p.room.type]["need"])):
@@ -1918,6 +1938,11 @@ func fall_ill(p) -> bool:
 	return true
 
 
+func off_colour(p) -> bool:
+	# Ill, or cured and still getting over it: either way no use to the bar.
+	return sick_on and (p.ill or p.frail_t > 0.0)
+
+
 func get_well(p, bay = null) -> void:
 	# Cured by the nurse (bay is the Sick Bay, and there is a fee) or by a day and a half of bed rest.
 	if not p.ill:
@@ -1925,6 +1950,7 @@ func get_well(p, bay = null) -> void:
 	p.ill = false
 	p.immune = true
 	p.ill_t = 0.0
+	p.frail_t = Sickbay.frail_time(DAY_LEN)      # cured, but not yet up to a cocktail
 	if bay == null:
 		v_alone += 1
 		p.thought = Sickbay.BETTER
@@ -2162,7 +2188,8 @@ func decide(p) -> void:
 			return
 		else:
 			p.shore_plan = {}
-	if bool(p.tour.get("want", false)) and float(p.cooldown.get("tour", 0.0)) <= 0.0 and count_rooms("desk") > 0:
+	var frail: bool = off_colour(p)      # cured, and still off the bar, the shops and the Tour Desk
+	if not frail and bool(p.tour.get("want", false)) and float(p.cooldown.get("tour", 0.0)) <= 0.0 and count_rooms("desk") > 0:
 		# Wants an excursion: off to the Tour Desk, unless something is really pressing.
 		var target: Dictionary = tour_target()
 		if target.is_empty() or int(target["day"]) != int(p.tour["day"]) or (not port_today.is_empty() and day_t > DAY_LEN * 0.45):
@@ -2179,13 +2206,15 @@ func decide(p) -> void:
 				return
 	var worst := ""
 	var worst_v := SEEK
-	if float(p.needs["fun"]) >= SEEK and float(p.cooldown.get("fun", 0.0)) <= 0.0 and theatre_open():
+	if not frail and float(p.needs["fun"]) >= SEEK and float(p.cooldown.get("fun", 0.0)) <= 0.0 and theatre_open():
 		# A show they fancy pulls them in before they are properly bored.
 		var pull: float = float(show_visit(p)["draw"])
 		if pull > 0.0 and float(p.needs["fun"]) < 58.0 + pull:
 			worst = "fun"
 			worst_v = float(p.needs["fun"]) - pull
 	for k in p.needs:
+		if frail and Sickbay.avoids(k):
+			continue
 		if float(p.needs[k]) < worst_v and float(p.cooldown.get(k, 0.0)) <= 0.0:
 			worst_v = p.needs[k]
 			worst = k
@@ -2250,7 +2279,7 @@ func step_pax(p, dt: float) -> void:
 	if p.checked_in and phase != PH_DISEMBARK:
 		var miserable := false
 		for k in DECAY:
-			if p.ill and sick_on and Sickbay.avoids(k):
+			if off_colour(p) and Sickbay.avoids(k):
 				continue      # too ill to be bored: fun and shopping wait until they are better
 			p.needs[k] = maxf(0.0, float(p.needs[k]) - float(DECAY[k]) * float(p.T["decay"][k]) * dt)
 			if k != "shop" and float(p.needs[k]) < CRITICAL:
@@ -2261,6 +2290,8 @@ func step_pax(p, dt: float) -> void:
 					complain(p, "Desperate for %s" % NEED_WORD[k])
 		if not miserable:
 			p.happy += 0.02 * dt
+		if p.frail_t > 0.0:
+			p.frail_t -= dt
 		if p.ill and sick_on:
 			p.happy -= Sickbay.DRAIN * dt
 			p.ill_t += dt
@@ -2379,7 +2410,7 @@ func step_queue(p, dt: float) -> void:
 			if p.gripe_t <= 0.0:
 				p.gripe_t = 12.0
 				complain(p, "Check-in is a shambles")
-	elif r.wear >= Engineering.BROKEN and r.engineer == null and p.wait > 2.0:
+	elif r.wear >= Engineering.BROKEN and p.wait > 2.0 and not mend_nearly_done(r):
 		# Walked all this way to read a sign.
 		r.queue.erase(p)
 		p.cooldown[p.need] = Engineering.SULK
@@ -2416,7 +2447,7 @@ func leave_room(p) -> void:
 			elif not p.immune and was_dirt >= FILTHY:
 				# The dice only come out in a filthy room, so a clean ship never rolls them.
 				if Sickbay.catches(r.type, was_dirt, FILTHY, DIRT, sick_force if sick_force >= 0.0 else randf()):
-					fall_ill(p)
+					fall_ill(p, Sickbay.CATCH_HIT)
 	if wear_on and Engineering.use(r):
 		breakdown(r)
 	if r.worker != null and r.worker.charm != 0.0:
@@ -3215,6 +3246,11 @@ func build_demo_ship() -> void:
 		hire("cleaner")
 	for i in engineers:
 		hire("engineer")
+	for a in args:
+		if a.begins_with("--worn="):      # every room that wears starts this worn: --worn=95 for breakdowns on day one
+			for r in rooms:
+				if Engineering.wears(r.type):
+					r.wear = clampf(float(a.get_slice("=", 1)), 0.0, Engineering.BROKEN - 1.0)
 	if autotest:
 		print("SHIP: %d beds, %d stewards, %d cleaners, money $%d" % [total_beds(), stewards, cleaners, int(money)])
 		if wear_on or engineers > 0:
@@ -3688,12 +3724,13 @@ func service_load(n: int, short_staffed: bool = true) -> Dictionary:
 			staffed += 1
 	var manned: float = 1.0 if staffed == 0 else clampf(float(count_crew("steward")) / staffed, 0.0, 1.0)
 	var out := {"manned": manned}
+	var menders: int = count_crew("engineer")
 	for need in ["food", "loo", "fun"]:
 		var supply := 0.0
 		for r in rooms:
 			var d: Dictionary = DEFS[r.type]
 			if str(d["need"]) == need and float(d["time"]) > 0.0:
-				supply += float(d["cap"]) * float(d["gain"]) / float(d["time"]) * (manned if short_staffed and STAFFED.has(r.type) else 1.0)
+				supply += float(d["cap"]) * float(d["gain"]) / float(d["time"]) * (manned if short_staffed and STAFFED.has(r.type) else 1.0) * (Engineering.lasting(r, menders) if wear_on else 1.0)
 		out[need] = 9.0 if supply <= 0.0 else minf(9.0, n * float(DECAY[need]) / supply)
 	return out
 
@@ -3720,6 +3757,8 @@ func fury_guess(n: int) -> Dictionary:
 		why = "Rooms without a steward stay shut"
 	elif crowd > 0.08:
 		why = {"food": "The buffets will be stretched", "loo": "The toilets will be stretched", "fun": "There is too little to do"}[worst]
+		if wear_on and count_crew("engineer") == 0 and Engineering.count_shaky(rooms) > 0:
+			why = "Rooms on their last legs will not see out the cruise"
 	return {"share": clampf(crowd + closed, 0.0, 0.9), "why": why}
 
 
@@ -3760,6 +3799,10 @@ func forecast() -> Dictionary:
 	var fury: Dictionary = fury_guess(n)
 	var refunds: float = float(fury["share"]) * n * quote_ticket() * 0.5
 	var surprises: float = event_allowance(n)
+	# The two newer ways to lose money, and only the cases simple enough to call: rooms about to
+	# give with no engineer aboard (the shipyard's bill), and a ship with no cleaner at all (the lurgy's refunds).
+	var yard: float = Engineering.yard_guess(rooms, count_crew("engineer")) if wear_on else 0.0
+	var lurgy: float = Sickbay.refund_guess(n, quote_ticket(), days, count_crew("cleaner"), count_rooms("sickbay") > 0) if sick_on else 0.0
 	# Wages run through boarding and going ashore as well (about 0.9 of a day); running costs are billed once a day.
 	var costs: float = wages * (days + 0.9) + upkeep * days + Ports.itinerary_fees(stops) * refit.value("port_fee_mult") + n * days * 9.0
 	# Beds needed to cover the costs that do not depend on passengers.
@@ -3769,14 +3812,15 @@ func forecast() -> Dictionary:
 	# to turn a forecast profit into a loss, so the net now sets money aside for both.
 	return {"pax": n, "income": income, "costs": costs, "plain_net": income - costs,
 		"refunds": refunds, "events": surprises, "furious": float(fury["share"]) * n, "why": str(fury["why"]),
-		"net": income - costs - refunds - surprises,
+		"yard": yard, "lurgy": lurgy,
+		"net": income - costs - refunds - surprises - yard - lurgy,
 		"beds_needed": int(ceil(fixed / maxf(1.0, per_bed)))}
 
 
 func forecast_net() -> int:
 	# Money in and money out are rounded first, then subtracted, so the figures shown add up.
 	var fc: Dictionary = forecast()
-	return roundi(float(fc["income"])) - roundi(float(fc["costs"])) - roundi(float(fc["refunds"])) - roundi(float(fc["events"]))
+	return roundi(float(fc["income"])) - roundi(float(fc["costs"])) - roundi(float(fc["refunds"])) - roundi(float(fc["events"])) - roundi(float(fc["yard"])) - roundi(float(fc["lurgy"]))
 
 
 func forecast_line(rounded: bool = true) -> String:
@@ -3785,7 +3829,7 @@ func forecast_line(rounded: bool = true) -> String:
 		return "Build a Check-in, some Cabin Blocks and hire a steward. Dry Dock has a longer hull and more lifeboats."
 	var fc: Dictionary = forecast()
 	var t := "Forecast: %d passengers, about $%d in, $%d out" % [int(fc["pax"]), roundi(float(fc["income"])) if rounded else int(fc["income"]), roundi(float(fc["costs"])) if rounded else int(fc["costs"])]
-	var extra: int = roundi(float(fc["refunds"])) + roundi(float(fc["events"]))
+	var extra: int = roundi(float(fc["refunds"])) + roundi(float(fc["events"])) + roundi(float(fc["yard"])) + roundi(float(fc["lurgy"]))
 	if rounded and extra > 0:
 		t += ", $%d set aside" % extra
 	if float(fc["plain_net"]) < 0.0:
@@ -4455,6 +4499,13 @@ func callout_self_test() -> void:
 	bar.wear = Engineering.BROKEN
 	var had: float = money
 	var out_ok: bool = not room_open(bar) and can_call_out(bar) and call_out(bar) and bar.wear == 0.0 and is_equal_approx(had - money, Engineering.CALLOUT_FEE) and not call_out(bar)
+	# No money, no launch: the room stays broken and nothing is charged.
+	bar.wear = Engineering.BROKEN
+	var purse: float = money
+	money = Engineering.CALLOUT_FEE - 1.0
+	var skint_ok: bool = can_call_out(bar) and not call_out(bar) and Engineering.broken(bar) and money == Engineering.CALLOUT_FEE - 1.0 and lbl_tannoy.text.contains("cash")
+	money = purse
+	out_ok = out_ok and skint_ok
 	phase = PH_PORT
 	bar.wear = Engineering.BROKEN
 	out_ok = out_ok and not can_call_out(bar)
@@ -4525,7 +4576,8 @@ func breakdown_self_test() -> void:
 		for c in crew:
 			step_crew(c, 0.05)
 	shut_ok = shut_ok and not room_open(pool)
-	# An engineer goes to the broken room first, then to the worn one, and a mend takes three times a service.
+	# An engineer goes to the broken room first, then to the worn one, and the job takes as long as the wear and the room are big:
+	# a Bar (six tiles) at 55 is 55 points at the going rate; a broken Pool (sixteen tiles) is 100 points at eleven sixths of it, and ten seconds of staring.
 	bar.wear = 55.0
 	hire("engineer")
 	var e = crew[-1]
@@ -4544,9 +4596,11 @@ func breakdown_self_test() -> void:
 		if pool.wear == 0.0 and bar.wear == 0.0 and e.room == null:
 			break
 	var mend_ok: bool = first_job == "pool/mend" and room_open(pool) and pool.wear == 0.0 and bar.wear == 0.0 and pool.engineer == null and bar.engineer == null \
-		and absf(t_mend - Engineering.SERVICE_TIME * Engineering.MEND_MULT) < 0.2 and absf(t_service - Engineering.SERVICE_TIME) < 0.2 and v_mends >= 2 and e.wage == 70.0
+		and absf(t_mend - (100.0 * Engineering.SECS_PER_POINT * 11.0 / 6.0 + Engineering.MEND_EXTRA) * e.fix_mult) < 0.2 and absf(t_service - 55.0 * Engineering.SECS_PER_POINT * e.fix_mult) < 0.2 \
+		and is_equal_approx(Engineering.size_mult(bar), 1.0) and Engineering.size_mult(first_room("toilet")) < 1.0 and t_mend > 3.0 * t_service and v_mends >= 2 and e.wage == 70.0
 	# A room in fine fettle is left alone.
 	bar.wear = Engineering.WORN - 1.0
+	e.energy = 100.0      # rested: a long mend leaves them wanting the mess, which is not the point here
 	e.state = ST_IDLE
 	crew_decide(e)
 	mend_ok = mend_ok and e.room == null
@@ -4579,9 +4633,48 @@ func breakdown_self_test() -> void:
 	for r in rooms:
 		worn_after += r.wear
 	var old_ok: bool = ok and worn_after == 0.0 and count_crew("engineer") == 0 and applicants.filter(func(a): return a["job"] == "engineer").size() == Roster.ENGINEERS.size()
+	# Dismissed half way through a mend: the room is still broken and nobody is mending it.
+	# And nobody waits outside a broken room unless the engineer is nearly done.
+	pool = first_room("pool")
+	bar = first_room("bar")
+	pool.wear = Engineering.BROKEN
+	var fc_none: Dictionary = forecast()      # no engineer aboard and one room gone: the yard's fee is set aside
+	bar.wear = Engineering.SHAKY
+	var fc_two: Dictionary = forecast()
+	hire("engineer")
+	var e2 = crew[-1]
+	var fc_eng: Dictionary = forecast()
+	e2.room = pool
+	e2.goal = "mend"
+	e2.state = ST_INSIDE
+	e2.timer = Engineering.NEARLY + 20.0
+	pool.engineer = e2
+	var far_off: bool = not mend_nearly_done(pool)
+	var reader = test_pax()
+	reader.room = pool
+	reader.need = "fun"
+	reader.state = ST_QUEUE
+	pool.queue.append(reader)
+	for i in 60:
+		step_queue(reader, 0.05)
+	var sign_ok: bool = far_off and reader.state == ST_IDLE and pool.queue.is_empty() and reader.thought == Engineering.grumble("Pool")
+	e2.timer = Engineering.NEARLY - 1.0
+	reader.state = ST_QUEUE
+	reader.wait = 0.0
+	pool.queue.append(reader)
+	for i in 60:
+		step_queue(reader, 0.05)
+	sign_ok = sign_ok and mend_nearly_done(pool) and reader.state == ST_QUEUE and pool.queue.size() == 1
+	pool.queue.clear()
+	dismiss(e2)
+	var sacked_ok: bool = pool.engineer == null and Engineering.broken(pool) and not mend_nearly_done(pool) and count_crew("engineer") == 0 and not room_open(pool)
+	var fc_ok: bool = is_equal_approx(float(fc_none["yard"]), Engineering.YARD_FEE) and is_equal_approx(float(fc_two["yard"]), 2.0 * Engineering.YARD_FEE) and float(fc_eng["yard"]) == 0.0 \
+		and is_equal_approx(float(fc_none["net"]) + float(fc_none["refunds"]), float(fc_eng["net"]) + float(fc_eng["refunds"]) + float(fc_eng["costs"]) - float(fc_none["costs"]) - Engineering.YARD_FEE) and Engineering.wears("sickbay") and Engineering.visits_to_break("sickbay") == 50
+	pool.wear = 0.0
+	bar.wear = 0.0
 	wear_on = was_on
-	print("BREAKDOWN TEST: ", "PASS" if shut_ok and mend_ok and save_ok and yard_ok and old_ok else "FAIL", "  shut ", shut_ok, " after ", need_visits, " visits, mended ", mend_ok,
-		" (", first_job, ", mend ", snappedf(t_mend, 0.1), "s, service ", snappedf(t_service, 0.1), "s), saved ", save_ok, ", yard ", yard_ok, ", old save ", old_ok)
+	print("BREAKDOWN TEST: ", "PASS" if shut_ok and mend_ok and save_ok and yard_ok and old_ok and sign_ok and sacked_ok and fc_ok else "FAIL", "  shut ", shut_ok, " after ", need_visits, " visits, mended ", mend_ok,
+		" (", first_job, ", mend ", snappedf(t_mend, 0.1), "s, service ", snappedf(t_service, 0.1), "s), saved ", save_ok, ", yard ", yard_ok, ", old save ", old_ok, ", sign ", sign_ok, ", sacked ", sacked_ok, ", forecast ", fc_ok)
 
 
 func test_pax(at: Vector2i = GANGWAY + Vector2i(1, 0)):
@@ -4669,9 +4762,11 @@ func sick_self_test() -> void:
 	var a = test_pax()
 	pax.append(a)
 	test_visit(a, loo, "loo")      # filthy, and not
+	var hit_ok: bool = is_equal_approx(c1.happy - a.happy, Sickbay.CATCH_HIT) and a.frail_t == 0.0      # the same visit, ten points glummer
 	var said: String = lbl_tannoy.text
 	var catch_ok: bool = not c0.ill and not c1.ill and a.ill and v_ill == 1 and sick_said == 1 and said.contains("Build one") \
 		and Sickbay.chance("toilet", FILTHY, FILTHY, DIRT) == 0.10 and Sickbay.chance("pool", FILTHY, FILTHY, DIRT) == 0.04 and Sickbay.chance("desk", 100.0, FILTHY, DIRT) == 0.0
+	catch_ok = catch_ok and hit_ok
 	test_visit(a, loo, "loo")      # already ill: not counted twice
 	catch_ok = catch_ok and v_ill == 1
 	loo.dirt = 10.0
@@ -4716,6 +4811,7 @@ func sick_self_test() -> void:
 		t_alone += 0.05
 	var alone_ok: bool = not a.ill and a.immune and v_alone == 1 and absf(t_alone - Sickbay.alone_time(DAY_LEN)) < 0.2 and a.happy < mood0 - 3.0 \
 		and int(complaints.get(Sickbay.COMPLAINT, 0)) == 1 and v_treated == 0
+	alone_ok = alone_ok and is_equal_approx(a.frail_t, Sickbay.frail_time(DAY_LEN))      # over it, but not yet up to a cocktail
 	loo.dirt = FILTHY
 	sick_force = 0.0
 	a.state = ST_IDLE
@@ -4760,11 +4856,76 @@ func sick_self_test() -> void:
 	var cure_ok: bool = heading and not z.ill and z.immune and v_treated == 1 and is_equal_approx(money - purse, Sickbay.FEE) and is_equal_approx(v_spend - spend0, Sickbay.FEE) \
 		and bay.income == Sickbay.FEE and bay.served == 1 and absf(z.happy - mood_in - Sickbay.CURE_JOY) < 0.05 and t_bay > 4.5 and t_bay < 7.5 \
 		and int(complaints.get(Sickbay.COMPLAINT, 0)) == 2
+	# Cured, and off the bar for half a day: bored stiff, they still do not go, and boredom waits for them.
+	var frail_start: float = z.frail_t
+	z.needs["fun"] = 5.0
+	z.needs["shop"] = 5.0
+	z.tour = {"day": 1, "ashore": true, "want": true, "booked": {}}
+	z.state = ST_IDLE
+	z.room = null
+	decide(z)
+	var frail_ok: bool = absf(frail_start - Sickbay.frail_time(DAY_LEN)) < 0.1 and off_colour(z) and z.need != "fun" and z.need != "shop" and z.need != "tour" and bar.queue.is_empty()
+	z.state = ST_INSIDE      # parked somewhere harmless while the time passes
+	z.room = z.cabin
+	z.timer = 9999.0
+	for i in int(Sickbay.frail_time(DAY_LEN) / 0.05) + 2:
+		step_pax(z, 0.05)
+	frail_ok = frail_ok and z.frail_t <= 0.0 and not off_colour(z) and float(z.needs["fun"]) > 4.9      # frozen until the last tick
+	z.state = ST_IDLE
+	z.room = null
+	z.tour = {}
+	z.needs["food"] = 100.0
+	z.needs["loo"] = 100.0
+	z.needs["rest"] = 100.0
+	decide(z)
+	frail_ok = frail_ok and z.state == ST_WALK and z.need == "fun"
+	z.state = ST_IDLE
+	# A broken Sick Bay cures nobody, and says so.
+	bay.wear = Engineering.BROKEN
+	var y = test_pax()
+	pax.append(y)
+	fall_ill(y)
+	var bust_said: String = sick_state()
+	decide(y)
+	var bust_ok: bool = bust_said == "bust" and y.need == "sickbed" and Sickbay.line(0, "bust").contains("out of order") and Sickbay.WHERE.has("bust") and Sickbay.SPREAD.has("bust")
+	bay.wear = 0.0
+	# The nurse is dismissed with a patient on the couch: that one is seen out cured, the door shuts behind them.
+	y.state = ST_INSIDE
+	y.room = bay
+	y.need = "sick"
+	y.timer = 1.0
+	bay.inside.append(y)
+	dismiss(nurse)
+	var shut_again: bool = bay.worker == null and sick_state() == "shut" and not crew.has(nurse)
+	for i in 30:
+		step_pax(y, 0.05)
+	bust_ok = bust_ok and shut_again and not y.ill and v_treated == 2 and bay.inside.is_empty()
+	# Bulldozed with one patient inside and one in the queue: both are put out on deck, still ill, and go to bed.
+	var q1 = test_pax()
+	var q2 = test_pax()
+	for q in [q1, q2]:
+		pax.append(q)
+		fall_ill(q)
+		q.room = bay
+		q.need = "sick"
+	q1.state = ST_INSIDE
+	q1.timer = 3.0
+	bay.inside.append(q1)
+	q2.state = ST_QUEUE
+	bay.queue.append(q2)
 	# The room goes through a save like any other.
 	var save_ok: bool = SaveGame.write(96, save_data())
 	var no_bay: Dictionary = save_data()      # and a save from before there were Sick Bays has none to load
 	no_bay["rooms"] = (no_bay["rooms"] as Array).filter(func(it): return it["type"] != "sickbay")
 	demolish(bay)
+	var treated_then: int = v_treated
+	for i in 80:
+		step_pax(q1, 0.05)
+		step_pax(q2, 0.05)
+	var dozed_ok: bool = bay.dead and q1.ill and q2.ill and v_treated == treated_then and sick_state() == "none" and q1.need == "sickbed" and q2.need == "sickbed" \
+		and q1.room == q1.cabin and q2.state == ST_WALK
+	pax.erase(q1)
+	pax.erase(q2)
 	phase = PH_PORT
 	save_ok = save_ok and count_rooms("sickbay") == 0 and load_game(96) and count_rooms("sickbay") == 1 and first_room("sickbay").rect.position == Vector2i(6, 4)
 	var n_rooms: int = rooms.size()
@@ -4781,7 +4942,7 @@ func sick_self_test() -> void:
 	pax.append(e1)
 	pax.append(e2)
 	apply_effect({"type": "ill", "fraction": 1.0})
-	var event_ok: bool = e1.ill and e2.ill and v_ill == 2 and e1.thought == Sickbay.THOUGHT
+	var event_ok: bool = e1.ill and e2.ill and v_ill == 2 and e1.thought == Sickbay.THOUGHT and is_equal_approx(e1.happy, 70.0 - Events.ILL_HAPPY)
 	e1.happy = 80.0      # ill, but not furious
 	e2.happy = 80.0
 	e2.ill = false
@@ -4797,14 +4958,26 @@ func sick_self_test() -> void:
 	var words: String = Sickbay.report_line(6, 4, 1, 1, 48.0)
 	var words_ok: bool = words == "Taken ill: 6. Treated in the Sick Bay: 4. Got over it in bed: 1. Still green at the gangway: 1, refunded $48." \
 		and Sickbay.report_line(6, 4, 0, 0, 0.0) == "Taken ill: 6. Treated in the Sick Bay: 4." and Sickbay.line(1, "open").contains("nurse is in") and Sickbay.line(2, "shut").contains("no steward free")
+	# The forecast sets refunds aside for the lurgy only on a ship with nobody to clean it.
+	phase = PH_PORT
+	hire("cleaner")      # one mop aboard is enough to say nothing
+	var fc_mop: Dictionary = forecast()
+	while count_crew("cleaner") > 0:
+		fire("cleaner")
+	var fc_filth: Dictionary = forecast()
+	var guess_ok: bool = float(fc_mop["lurgy"]) == 0.0 and float(fc_filth["lurgy"]) > 0.0 \
+		and is_equal_approx(float(fc_filth["lurgy"]), Sickbay.refund_guess(int(fc_filth["pax"]), quote_ticket(), Ports.plan_days(stops).size(), 0, false))
+	sick_on = false
+	guess_ok = guess_ok and float(forecast()["lurgy"]) == 0.0
+	phase = PH_SEA
 	pax.clear()
 	complaints.clear()
 	sick_on = was_on
 	phase = was_phase
 	autotest = was_auto
-	print("SICK TEST: ", "PASS" if off_ok and catch_ok and mess_ok and avoid_ok and alone_ok and shut_ok and cure_ok and save_ok and event_ok and refund_ok and words_ok else "FAIL",
+	print("SICK TEST: ", "PASS" if off_ok and catch_ok and mess_ok and avoid_ok and alone_ok and shut_ok and cure_ok and save_ok and event_ok and refund_ok and words_ok and frail_ok and bust_ok and dozed_ok and guess_ok else "FAIL",
 		"  off-switch ", off_ok, ", caught ", catch_ok, ", toilet mess ", mess_ok, ", avoids fun ", avoid_ok, ", alone ", alone_ok, " (", snappedf(t_alone, 0.1), "s, mood ", snappedf(mood0, 0.1), " to ", snappedf(a.happy, 0.1),
-		"), bay shut ", shut_ok, ", cured ", cure_ok, " (", snappedf(t_bay, 0.1), "s), saved ", save_ok, ", event ", event_ok, ", refund ", refund_ok, " ($", int(owed), "), words ", words_ok)
+		"), bay shut ", shut_ok, ", cured ", cure_ok, " (", snappedf(t_bay, 0.1), "s), saved ", save_ok, ", event ", event_ok, ", refund ", refund_ok, " ($", int(owed), "), words ", words_ok, ", frail ", frail_ok, ", bust ", bust_ok, ", bulldozed ", dozed_ok, ", forecast ", guess_ok)
 
 
 func save_arr(d: Dictionary, key: String) -> Array:

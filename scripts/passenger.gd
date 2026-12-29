@@ -38,3 +38,4 @@ var ill := false         # has the lurgy (scripts/sickbay.gd)
 var ill_t := 0.0         # seconds spent ill so far
 var ill_griped := false  # has already complained that there is nowhere to be cured
 var immune := false      # had it this cruise: nobody catches it twice
+var frail_t := 0.0       # seconds of getting over it still to go: cured, but off the bar and the shops
