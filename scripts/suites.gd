@@ -113,9 +113,12 @@ static func mult_text() -> String:
 	return ("%d" % int(m)) if is_equal_approx(m, roundf(m)) else ("%.1f" % m)
 
 
-static func booking_text(beds: int, reputation: float) -> String:
-	# For the Suite's details and the forecast: how they are selling, and why.
+static func booking_text(beds: int, reputation: float, sold: int = -1) -> String:
+	# For the Suite's details and the forecast: how they are selling, and why. sold is what the game
+	# actually booked, when that can be fewer than reputation would sell: lifeboat seats come first.
 	var n: int = booked(beds, reputation)
+	if sold >= 0 and sold < n:
+		return "%d of %d beds sold: the lifeboats are full" % [sold, beds]
 	if n >= beds:
 		return "Sold out"
 	if n <= 0:

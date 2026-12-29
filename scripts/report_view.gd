@@ -13,17 +13,18 @@ var pax_n := 0
 
 
 func _init() -> void:
-	size = Vector2(600, 714)
+	size = Vector2(600, 656)      # from under the top bar to just above the bottom bar, which stays in sight and in reach
 	add_theme_stylebox_override("panel", UITheme.paper())
 	body = RichTextLabel.new()
 	body.bbcode_enabled = true
-	body.position = Vector2(26, 104)
-	body.size = Vector2(548, 560)
+	body.position = Vector2(26, 88)
+	body.size = Vector2(548, 516)
 	body.scroll_active = true
 	body.add_theme_color_override("default_color", UITheme.INK)
 	body.add_theme_font_size_override("normal_font_size", 13)
 	body.add_theme_font_size_override("bold_font_size", 13)
 	body.add_theme_constant_override("table_h_separation", 18)
+	body.add_theme_constant_override("table_v_separation", 1)
 	add_child(body)
 
 
@@ -72,7 +73,9 @@ func show_report(text: String, cruise_profit: float) -> void:
 			if in_table:
 				out += "[/table]\n"
 				in_table = false
-			if ln.strip_edges().ends_with(":") and not ln.begins_with(" "):
+			if ln.strip_edges() == "":
+				out += "[font_size=5]\n[/font_size]"      # half a line between sections: the sheet is only so tall
+			elif ln.strip_edges().ends_with(":") and not ln.begins_with(" "):
 				out += "[b]%s[/b]\n" % ln
 			elif ln.begins_with("PROMOTED") or ln.begins_with("Goals met"):
 				out += "[color=%s][b]%s[/b][/color]\n" % [hexc(UITheme.SEA), ln]
@@ -92,10 +95,10 @@ func show_report(text: String, cruise_profit: float) -> void:
 
 func _draw() -> void:
 	var font: Font = ThemeDB.fallback_font
-	draw_string(font, Vector2(26, 38), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, UITheme.INK)
-	draw_rect(Rect2(26, 46, 548, 2), UITheme.BRASS)
+	draw_string(font, Vector2(26, 32), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, UITheme.INK)
+	draw_rect(Rect2(26, 39, 548, 2), UITheme.BRASS)
 	for s in 5:
-		var c := Vector2(42 + s * 34, 74)
+		var c := Vector2(42 + s * 34, 62)
 		var pts := PackedVector2Array()
 		for k in 10:
 			var rr: float = 14.0 if k % 2 == 0 else 6.0
@@ -104,9 +107,9 @@ func _draw() -> void:
 		draw_colored_polygon(pts, UITheme.BRASS if s < stars else Color(0.82, 0.78, 0.66))
 		pts.append(pts[0])
 		draw_polyline(pts, UITheme.INK, 1.5, true)
-	draw_string(font, Vector2(206, 71), "%s happy" % pct, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, UITheme.INK)
-	draw_string(font, Vector2(206, 88), "%d passengers" % pax_n, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(UITheme.INK, 0.7))
+	draw_string(font, Vector2(206, 59), "%s happy" % pct, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, UITheme.INK)
+	draw_string(font, Vector2(206, 76), "%d passengers" % pax_n, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(UITheme.INK, 0.7))
 	var word: String = "PROFIT" if profit >= 0.0 else "LOSS"
-	draw_string(font, Vector2(374, 66), word, HORIZONTAL_ALIGNMENT_RIGHT, 200, 12, Color(UITheme.INK, 0.7))
-	draw_string(font, Vector2(374, 90), "$%d" % int(absf(profit)), HORIZONTAL_ALIGNMENT_RIGHT, 200, 24, UITheme.money_colour(profit))
-	draw_rect(Rect2(26, 98, 548, 1), Color(UITheme.INK, 0.25))
+	draw_string(font, Vector2(374, 54), word, HORIZONTAL_ALIGNMENT_RIGHT, 200, 12, Color(UITheme.INK, 0.7))
+	draw_string(font, Vector2(374, 78), "$%d" % int(absf(profit)), HORIZONTAL_ALIGNMENT_RIGHT, 200, 24, UITheme.money_colour(profit))
+	draw_rect(Rect2(26, 84, 548, 1), Color(UITheme.INK, 0.25))

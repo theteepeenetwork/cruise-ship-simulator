@@ -538,10 +538,12 @@ func step_2() -> void:
 	await click_ctrl(tile, "the Sick Bay tile on the shelf")
 	await sleep(0.3)
 	check(g.tool == "sickbay", "the Sick Bay is in hand")
+	check(g.menu.hovered == tile and g.menu.tip_key == "", "the tile in hand drops its tooltip: the info box says it all, and the deck above the shelf is in view")
 	check(g.details.visible and g.details.mode == "build" and g.details.title == "Sick Bay", "the info box describes the Sick Bay")
 	var r: Dictionary = rows()
 	check(str(r.get("Staff", "")) == "Needs a steward to be the nurse" and str(r.get("Patients pay", "")) == "$35 a cure", "the info box says it needs a steward as nurse and charges $35 (%s / %s)" % [r.get("Staff", "?"), r.get("Patients pay", "?")])
 	details_fit("Sick Bay in hand")
+	check(g.details.global_position.y + g.details.size.y <= g.menu.shelves["build"].global_position.y, "the info box ends above the Build shelf (%d of %d)" % [int(g.details.global_position.y + g.details.size.y), int(g.menu.shelves["build"].global_position.y)])
 	check(is_equal_approx(g.details.position.x, 944.0), "the info box starts top right")
 	# Over to the right-hand end of the deck, under where the info box sits.
 	var right := Vector2i(33, 4)
@@ -878,6 +880,8 @@ func step_7() -> void:
 	var rep: String = g.last_report
 	var still: int = Engineering.count_broken(g.rooms)
 	check(g.report_panel.visible and SCREEN.encloses(Rect2(g.report_panel.global_position, g.report_panel.size)), "the report is on screen")
+	check(g.report_panel.global_position.y + g.report_panel.size.y <= g.menu.BAR_Y, "the report ends above the bottom bar")
+	check(not g.tannoy.showing(), "the tannoy's banner is down while the report is open")
 	for line in rep.split("\n"):
 		if line.begins_with("Breakdowns") or line.begins_with("Taken ill") or line.begins_with("Rowdy") or line.begins_with("Profit") or line.begins_with("Passengers"):
 			say("   report: %s" % line)

@@ -40,6 +40,13 @@ func say(t: String) -> void:
 	queue_redraw()
 
 
+func hush() -> void:
+	# Take the banner down at once. The words stay in the log.
+	if showing():
+		age = hold + 1.0
+		queue_redraw()
+
+
 func toggle_log() -> void:
 	log_open = not log_open
 	queue_redraw()

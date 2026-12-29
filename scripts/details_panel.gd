@@ -23,6 +23,8 @@ const PAD := 16.0
 const GAP := 12.0
 const VALUE_X := 112.0
 const BAR_H := 68.0         # the bottom bar, which the panel must not cover
+const SHELF_Y := 600.0     # the Build shelf opens above the bar, and a build card must end above that
+const PIC_H := 124.0       # the picture on a build card, which gives way first when the card is too tall
 const PANEL := Color("122134")
 const GOLD := Color("dab25c")
 const CREAM := Color("f4ecd5")
@@ -298,7 +300,7 @@ func fill_room(r) -> void:
 		row("Inside now", "Nobody. We are in port." if in_port else "%d of %d residents" % [r.inside.size(), r.residents.size()])
 		if r.type == "suite":
 			if in_port:
-				row("Bookings", "All the Suites: %s" % Suites.booking_text(g.suite_beds(), g.reputation).to_lower() if g.count_rooms("suite") > 1 else Suites.booking_text(g.suite_beds(), g.reputation), LOSS if g.suite_bookings() == 0 else CREAM)
+				row("Bookings", "All the Suites: %s" % Suites.booking_text(g.suite_beds(), g.reputation, g.suite_bookings()).to_lower() if g.count_rooms("suite") > 1 else Suites.booking_text(g.suite_beds(), g.reputation, g.suite_bookings()), LOSS if g.suite_bookings() == 0 else CREAM)
 				row("Fare", "%s each, %s times the ticket" % [money(Suites.fare(g.quote_ticket())), Suites.mult_text()])
 			else:
 				row("Guests", "Nobody booked it" if r.residents.is_empty() else "%d, at %s each" % [r.residents.size(), money(Suites.fare(g.ticket_price))], MINT if not r.residents.is_empty() else LOSS)
@@ -489,7 +491,7 @@ func fill_forecast() -> void:
 		row("Passengers", "%d, for %d beds" % [int(fc["pax"]), g.total_beds()])
 	if g.suite_beds() > 0:
 		var sold: int = int(fc.get("suite_pax", 0))
-		row("Suites", "%d of %d beds sold, at %s each" % [sold, g.suite_beds(), money(Suites.fare(g.quote_ticket()))] if sold > 0 else Suites.booking_text(g.suite_beds(), g.reputation), LOSS if sold == 0 else CREAM)
+		row("Suites", "%d of %d beds sold, at %s each" % [sold, g.suite_beds(), money(Suites.fare(g.quote_ticket()))] if sold > 0 else Suites.booking_text(g.suite_beds(), g.reputation, g.suite_bookings()), LOSS if sold == 0 else CREAM)
 	row("Money in", money(roundi(float(fc["income"]))), MINT)
 	row("Money out", money(roundi(float(fc["costs"]))), LOSS)
 	var furious: int = roundi(float(fc["furious"]))
@@ -540,14 +542,24 @@ func lines_h(text: String, width: float, fs: int) -> float:
 	return font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, width, fs).y
 
 
+var pic_h := PIC_H
+
+
 func layout() -> void:
 	# A forecast with every warning on it at once is taller than the deck. The rows are in
 	# order of importance, so the last ones go until it fits above the bottom bar.
+	pic_h = PIC_H
 	var y: float = measure()
 	var room: float = get_viewport_rect().size.y - position.y - BAR_H
 	while mode == "forecast" and y + PAD - 4.0 > room and items.size() > 4:
 		items.pop_back()
 		y = measure()
+	if mode == "build":
+		# A card with a lot to say (a Suite) would hang over the shelf: the picture gives up the difference.
+		var over: float = position.y + y + PAD - 4.0 - SHELF_Y
+		if over > 0.0:
+			pic_h = maxf(44.0, PIC_H - over)
+			y = measure()
 	size = Vector2(W, y + PAD - 4.0)
 	queue_redraw()
 
@@ -562,8 +574,8 @@ func measure() -> float:
 		match str(it["k"]):
 			"pic":
 				it["y"] = y
-				it["h"] = 124.0
-				y += 124.0 + GAP
+				it["h"] = pic_h
+				y += pic_h + GAP
 			"row":
 				var vw: float = W - PAD - VALUE_X - (70.0 if float(it["bar"]) >= 0.0 else 0.0) - (18.0 if it["x"] else 0.0)
 				it["y"] = y

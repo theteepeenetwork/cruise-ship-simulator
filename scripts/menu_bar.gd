@@ -341,7 +341,9 @@ func refresh(delta: float) -> void:
 
 	var key := ""
 	# A bar button with its shelf open keeps quiet: its tooltip would lie across the shelf it has just opened.
-	if hovered != null and hovered.tip != "" and hovered.is_visible_in_tree() and not (hovered.kind == "menu" and hovered.active):
+	# So does the Build tile in hand: its card is open and says more, and its tooltip would lie across the deck being built on.
+	var in_hand: bool = open == "build" and g.tool != "" and tiles.has(g.tool) and hovered == tiles[g.tool]
+	if hovered != null and hovered.tip != "" and hovered.is_visible_in_tree() and not (hovered.kind == "menu" and hovered.active) and not in_hand:
 		key = "%d|%s" % [hovered.get_instance_id(), hovered.tip]
 	if key != tip_key:
 		tip_key = key
