@@ -18,7 +18,7 @@ const ROW_H := 118.0
 const ROW_PITCH := 124.0
 const PER_COL := 5
 const FOOT := Rect2(16, 686, 1248, 70)
-const MAX_PIPS := 4
+const MAX_PIPS := 5
 
 const C_GOLD := UITheme.BRASS
 const C_DIM := UITheme.MUTED
@@ -194,7 +194,7 @@ func _build_rows() -> void:
 			p.add_child(pip)
 			pip_list.append(pip)
 		r["pips"] = pip_list
-		r["level"] = _label(p, Vector2(302, 9), Vector2(130, 20), 12, C_FAINT)
+		r["level"] = _label(p, Vector2(maxf(302.0, 222.0 + 20.0 * float(pip_list.size())), 9), Vector2(130, 20), 12, C_FAINT)
 		var blurb := _label(p, Vector2(12, 34), Vector2(430, 18), 12, C_DIM)
 		blurb.text = str(u["blurb"])
 		_label(p, Vector2(12, 62), Vector2(40, 20), 13, C_FAINT).text = "Now"
@@ -228,7 +228,7 @@ func _refresh() -> void:
 		return
 	lbl_funds.text = "Funds: %s" % _money(money)
 	lbl_spent.text = "Spent on refits so far: %s" % _money(refit.spent())
-	lbl_summary.text = refit.summary()
+	lbl_summary.text = refit.summary() if refit.summary().length() <= 112 else refit.tally()
 	var buyable := 0
 	var cheapest := -1.0
 	for id in rows:

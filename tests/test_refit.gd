@@ -7,7 +7,7 @@ const RefitPanel = preload("res://scripts/refit_panel.gd")
 
 # The spec, written out again by hand: id -> [key, base, [[cost, value], ...]].
 const EXPECT := {
-	"lifeboats": ["pax_limit", 24.0, [[2500.0, 48.0], [6000.0, 80.0], [9000.0, 110.0]]],
+	"lifeboats": ["pax_limit", 24.0, [[2500.0, 48.0], [6000.0, 80.0], [9000.0, 110.0], [13000.0, 150.0], [18000.0, 200.0]]],
 	"hull": ["hull_cols", 28.0, [[6000.0, 35.0], [12000.0, 42.0]]],
 	"engines": ["fuel_mult", 1.0, [[1200.0, 0.8], [1500.0, 0.65], [2500.0, 0.5]]],
 	"hold": ["hold_bonus", 0.0, [[800.0, 120.0], [1600.0, 260.0], [3000.0, 420.0]]],
@@ -114,7 +114,7 @@ func _init() -> void:
 			ok = false
 			why += " text_at-clamp"
 		check(ok, "%s: key %s, base %s, %d level(s), costs and values as specified%s" % [id, key, str(base), lv.size(), ("  [" + why + " ]") if why != "" else ""])
-	check(near(r.spent(), total_all) and near(total_all, 78700.0), "spent() adds up to the whole catalogue ($%.0f)" % r.spent())
+	check(near(r.spent(), total_all) and near(total_all, 109700.0), "spent() adds up to the whole catalogue ($%.0f)" % r.spent())
 
 	# ---------------------------------------------------------------- texts
 	check(r.text_at("engines", 1) == "Fuel bill -20%", "text_at gives the level's effect text (%s)" % r.text_at("engines", 1))
@@ -143,7 +143,7 @@ func _init() -> void:
 	r.set_level("lifeboats", 2)
 	check(r.level("lifeboats") == 2 and near(r.value("pax_limit"), 80.0) and near(r.spent(), 0.0), "set_level sets the level without charging")
 	r.set_level("lifeboats", 99)
-	check(r.level("lifeboats") == 3 and near(r.value("pax_limit"), 110.0), "set_level clamps to the top level")
+	check(r.level("lifeboats") == 5 and near(r.value("pax_limit"), 200.0), "set_level clamps to the top level")
 	r.set_level("lifeboats", -4)
 	check(r.level("lifeboats") == 0 and near(r.value("pax_limit"), 24.0), "set_level clamps to 0")
 	r.max_all()
@@ -154,7 +154,7 @@ func _init() -> void:
 		if not r.is_maxed(id) or not near(r.value(e3[0]), float(lv3[lv3.size() - 1][1])):
 			all_max = false
 	check(all_max and near(r.spent(), 0.0), "max_all() takes everything to its top value, free of charge")
-	check(near(r.value("pax_limit"), 110.0) and near(r.value("hull_cols"), 42.0) and near(r.value("fuel_mult"), 0.5), "maxed: 130 passengers, 42 columns, half the fuel bill")
+	check(near(r.value("pax_limit"), 200.0) and near(r.value("hull_cols"), 42.0) and near(r.value("fuel_mult"), 0.5), "maxed: 200 passengers, 42 columns, half the fuel bill")
 	r.reset()
 
 	# ---------------------------------------------------------------- summary
@@ -171,8 +171,8 @@ func _init() -> void:
 	check(near(r.cheapest_for("pax_limit", 40.0), 2500.0), "cheapest_for: lifeboats for 40 passengers $2,500")
 	check(near(r.cheapest_for("pax_limit", 48.0), 2500.0), "cheapest_for: exactly 48 is still one level")
 	check(near(r.cheapest_for("pax_limit", 49.0), 8500.0), "cheapest_for: 49 passengers needs two levels ($8,500)")
-	check(near(r.cheapest_for("pax_limit", 110.0), 17500.0), "cheapest_for: 130 passengers needs all three ($20,500)")
-	check(near(r.cheapest_for("pax_limit", 131.0), -1.0), "cheapest_for: 131 passengers is impossible")
+	check(near(r.cheapest_for("pax_limit", 110.0), 17500.0), "cheapest_for: 110 passengers needs three levels ($17,500)")
+	check(near(r.cheapest_for("pax_limit", 201.0), -1.0) and near(r.cheapest_for("pax_limit", 200.0), 48500.0), "cheapest_for: 200 costs $48,500 and 201 passengers is impossible")
 	r.buy("lifeboats")
 	check(near(r.cheapest_for("pax_limit", 40.0), 0.0) and near(r.cheapest_for("pax_limit", 100.0), 15000.0), "cheapest_for counts only the levels still to buy")
 	check(near(r.cheapest_for("hull_cols", 40.0), 18000.0) and near(r.cheapest_for("hold_bonus", 200.0), 2400.0), "cheapest_for works for hull and hold too")
@@ -197,12 +197,12 @@ func _init() -> void:
 	var b_hull: Button = p.rows["hull"]["buy"]
 	var b_gang: Button = p.rows["gangway"]["buy"]
 	check(not b_life.disabled and b_hull.disabled and b_gang.disabled, "panel: Buy is disabled when maxed or unaffordable")
-	check(p.pips("lifeboats") == "○○○" and p.pips("gangway") == "●", "panel: pips text")
+	check(p.pips("lifeboats") == "○○○○○" and p.pips("gangway") == "●", "panel: pips text")
 	b_life.pressed.emit()
 	check(bought == ["lifeboats"] and r.level("lifeboats") == 0 and near(p.money, 2600.0), "panel: Buy emits buy_requested and changes nothing itself")
 	var cost: float = r.buy("lifeboats")
 	p.refresh(2600.0 - cost)
-	check(b_life.disabled and p.block_reason("lifeboats") == "Can't afford" and p.pips("lifeboats") == "●○○", "panel: refresh shows the new level and the emptier wallet")
+	check(b_life.disabled and p.block_reason("lifeboats") == "Can't afford" and p.pips("lifeboats") == "●○○○○", "panel: refresh shows the new level and the emptier wallet")
 	var fits := true
 	for id in p.rows:
 		var row: Panel = p.rows[id]["panel"]

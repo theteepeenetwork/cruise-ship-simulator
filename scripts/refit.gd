@@ -17,6 +17,8 @@ const UPGRADES := [
 			{"cost": 2500.0, "value": 48.0, "text": "Seats for 48 passengers"},
 			{"cost": 6000.0, "value": 80.0, "text": "Seats for 80 passengers"},
 			{"cost": 9000.0, "value": 110.0, "text": "Seats for 110 passengers"},
+			{"cost": 13000.0, "value": 150.0, "text": "Seats for 150 passengers"},
+			{"cost": 18000.0, "value": 200.0, "text": "Seats for 200 passengers"},
 		],
 	},
 	{
@@ -243,6 +245,18 @@ func summary() -> String:
 	if parts.is_empty():
 		return "Factory fresh: not so much as a new doormat."
 	return "Refits: " + ", ".join(PackedStringArray(parts))
+
+
+# The summary in few words, for when the full list would not fit on one line.
+func tally() -> String:
+	var have := 0
+	var top := 0
+	for u in UPGRADES:
+		have += level(u["id"])
+		top += max_level(u["id"])
+	if have >= top:
+		return "Refits: all %d fitted. The ship is as good as money can make it." % top
+	return "Refits: %d of %d fitted." % [have, top]
 
 
 # Total cost of raising the upgrade behind `key` from its current level until
