@@ -17,8 +17,11 @@ files in the project.
 ## Sound and music
 
 Every sound is synthesised by `scripts/audio.gd` when the game starts: the
-tannoy chime, the gong, the horn, the grumbles, the harbour and open-sea
-backgrounds and both tunes. The tunes are original and were written for this
+tannoy chime, the gong, the horn, the grumbles, the clunk of a room going out
+of order and the ratchet that mends it, the sneeze, the Sick Bay's chime, the
+tuneless singing, the Master-at-Arms's whistle, the Suite guest's glass, the
+thunder, the harbour and open-sea backgrounds and both tunes. The singing is
+two original non-tunes; no real song is quoted. The tunes are original and were written for this
 game. There are no audio files in the project.
 
 ## Font

@@ -15,7 +15,12 @@ const ONE_SHOTS := {"chime": [1.0, 1.5], "build": [0.1, 0.5], "paint": [0.02, 0.
 	"error": [0.2, 0.6], "click": [0.02, 0.1], "money": [0.4, 1.0], "spend": [0.2, 0.6],
 	"complaint1": [0.3, 0.9], "complaint2": [0.3, 0.9], "complaint3": [0.3, 0.9], "happy": [0.4, 1.2],
 	"gong": [2.5, 4.0], "horn": [1.5, 2.2], "lift": [0.4, 1.2], "fanfare": [1.2, 1.9], "sad": [1.2, 2.0],
-	"splash": [0.4, 1.2], "gull1": [0.8, 2.0], "gull2": [0.8, 2.0], "gull3": [0.8, 2.0], "clank": [0.8, 2.0]}
+	"splash": [0.4, 1.2], "gull1": [0.8, 2.0], "gull2": [0.8, 2.0], "gull3": [0.8, 2.0], "clank": [0.8, 2.0],
+	"clunk": [0.6, 1.3], "ratchet": [0.8, 1.4], "sneeze": [0.7, 1.3], "cure": [0.6, 1.3], "sing1": [1.2, 2.2], "sing2": [1.2, 2.2],
+	"whistle": [0.5, 1.1], "ting": [0.9, 1.8], "thunder": [2.4, 4.0]}
+# The effects for breakdowns, the lurgy, rowdy passengers, Suites and the weather. They were added after the rest and
+# a bad cruise sets all of them off at once, so each one has a long gap of its own.
+const LATER_SOUNDS: Array[String] = ["clunk", "ratchet", "sneeze", "cure", "sing", "whistle", "ting", "thunder"]
 const LOOPS := {"amb_port": [10.0, 40.0], "amb_sea": [10.0, 40.0], "music_port": [24.0, 60.0], "music_sea": [24.0, 60.0]}
 
 var failed := 0
@@ -192,6 +197,66 @@ func run() -> void:
 	a.play("kazoo")
 	a.play("")
 	check(not a.played.has("kazoo") and not a.played.has(""), "play: unknown names are ignored")
+	# ---------------------------------------------------------------- the newer effects: heard, but not a racket
+	for name: String in LATER_SOUNDS:
+		check(GameAudio.SOUNDS.has(name) and float(GameAudio.MIN_GAP.get(name, 0.0)) >= 3.0 and float(GameAudio.LEVEL.get(name, 1.0)) <= 0.7,
+			"later: \"%s\" waits at least 3 s between plays (%.0f s) and is no louder than the gong" % [name, float(GameAudio.MIN_GAP.get(name, 0.0))])
+	a.played.clear()
+	a.clock_override = 400.0
+	for i in 12:      # an outbreak: twelve passengers go green inside a minute
+		a.play("sneeze")
+		a.clock_override += 1.5
+	check(int(a.played.get("sneeze", 0)) == 1, "later: twelve sneezes in eighteen seconds play as one")
+	a.clock_override = 430.0
+	a.play("sneeze")
+	check(int(a.played.get("sneeze", 0)) == 2, "later: and a second one half a minute after the first")
+	# The worst minute of a bad cruise: every system firing once a second for sixty seconds.
+	a.played.clear()
+	a.clock_override = 500.0
+	for i in 60:
+		for name: String in LATER_SOUNDS:
+			a.play(name)
+		a.clock_override += 1.0
+	var racket := 0
+	for name: String in LATER_SOUNDS:
+		racket += int(a.played.get(name, 0))
+	check(int(a.played.get("clunk", 0)) == 15 and int(a.played.get("sing", 0)) == 5 and int(a.played.get("whistle", 0)) == 8
+		and int(a.played.get("sneeze", 0)) == 3 and int(a.played.get("thunder", 0)) == 3,
+		"later: asked 60 times each in a minute, the clunk plays 15 times, the whistle 8, the singing 5, the sneeze and the thunder 3")
+	check(racket <= 80, "later: 480 requests in a minute become %d sounds, not much more than one a second" % racket)
+	check(a.get_stream("sing") == a.get_stream("sing1") and a.get_stream("sing2") != null and a.get_stream("sing3") == null
+		and a.get_stream("sing1").data != a.get_stream("sing2").data, "later: there are two tuneless songs, and they are different")
+	# What each one is, as far as arithmetic can tell.
+	var ting := samples(a.get_stream("ting"))
+	check(goertzel(ting, 320, 16000, 2637.0, 32000) > goertzel(ting, 320, 16000, 1318.5, 32000) * 20.0
+		and goertzel(ting, 320, 16000, 2637.0, 32000) > goertzel(ting, 320, 16000, 880.0, 32000) * 20.0, "ting: one high clear note, an E7")
+	var pea := samples(a.get_stream("whistle"))
+	var pea_hi := goertzel(pea, 6400, 16000, 2230.0, 32000)
+	check(pea_hi > goertzel(pea, 6400, 16000, 1000.0, 32000) * 10.0 and pea_hi > goertzel(pea, 6400, 16000, 500.0, 32000) * 10.0, "whistle: a whistle, up at 2.2 kHz")
+	check(float(measure(pea.slice(3700, 5200))["rms"]) < float(measure(pea.slice(6400, 16000))["rms"]) * 0.2, "whistle: two blasts with a breath between them")
+	var rumble := samples(a.get_stream("thunder"))
+	var low := 0.0
+	var high := 0.0
+	for hz: float in [40.0, 60.0, 80.0, 100.0, 120.0]:
+		low += goertzel(rumble, 3200, 64000, hz, 32000)
+	for hz: float in [1500.0, 2000.0, 3000.0, 4000.0, 6000.0]:
+		high += goertzel(rumble, 3200, 64000, hz, 32000)
+	check(low > high * 20.0, "thunder: a rumble, nearly all of it below 150 Hz")
+	var song := samples(a.get_stream("sing1"))
+	var in_tune := 0
+	for hz: float in [196.0, 220.0, 246.94, 261.63, 293.66, 329.63]:      # G major, where a singer would be
+		if goertzel(song, 0, song.size(), hz, 32000) > float(measure(song)["rms"]) * 0.25:
+			in_tune += 1
+	check(in_tune == 0, "sing: tuneless, with nothing held on a note of the scale")
+	var bell := samples(a.get_stream("ratchet"))
+	check(goertzel(bell, 15400, 26000, 1568.0, 32000) > goertzel(bell, 1000, 14000, 1568.0, 32000) * 4.0, "ratchet: the clicks come first and the bell (a G6) after")
+	var nurse := samples(a.get_stream("cure"))
+	check(goertzel(nurse, 0, 3500, 987.77, 32000) > goertzel(nurse, 0, 3500, 1975.5, 32000) * 3.0
+		and goertzel(nurse, 7100, 20000, 1975.5, 32000) > goertzel(nurse, 7100, 20000, 987.77, 32000) * 3.0, "cure: the notes go up, from a B5 to the B above")
+	var choo := samples(a.get_stream("sneeze"))
+	check(float(measure(choo.slice(13200, 20000))["rms"]) > float(measure(choo.slice(0, 12000))["rms"]) * 1.5, "sneeze: the CHOO is louder than the two ahs before it")
+	var drop := samples(a.get_stream("clunk"))
+	check(float(measure(drop.slice(0, 3200))["rms"]) > float(measure(drop.slice(16000, drop.size()))["rms"]) * 4.0, "clunk: a thump first, and something small rolling away after")
 	a.clock_override = -1.0
 	for name: String in GameAudio.SOUNDS:
 		check(GameAudio.MIN_GAP.has(name) and GameAudio.LEVEL.has(name) and a.get_stream(name) != null, "play: \"%s\" is a real sound with a gap and a level" % name)

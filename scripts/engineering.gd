@@ -22,6 +22,7 @@ const SIZE_SHARE := 0.5      # how much of the job grows with the room: the rest
 const MEND_EXTRA := 10.0     # seconds more for a broken one, most of them spent looking at it
 const NEARLY := 8.0           # a mend this close to done is worth waiting outside for
 const BEDS_EACH := 60         # one engineer keeps up with a ship of about this many beds
+const TUNED := 0.80           # with an engineer aboard the engines are kept in tune: the fuel each bed burns, times this
 const YARD_FEE := 200.0       # what the shipyard charges for each broken room it mends
 const CALLOUT_FEE := 350.0   # the yard will come out to you at sea, for a consideration
 const SULK := 15.0            # seconds before a passenger turned away by the sign tries again
@@ -46,6 +47,11 @@ const LAST := {
 	"food": "{room} {is} out of order and nothing else aboard serves food. There is no engineer aboard: click the room to call the shipyard out for $%d, or brace for mutiny.",
 	"fun": "{room} {is} out of order and there is nothing else aboard to do. There is no engineer aboard: click the room to call the shipyard out for $%d, or settle in for a sulk.",
 }
+
+
+static func fuel_mult(engineers: int) -> float:
+	# One engineer is enough to keep the engines in tune; a second finds nothing left to tighten.
+	return TUNED if engineers > 0 else 1.0
 
 
 static func wears(type: String) -> bool:

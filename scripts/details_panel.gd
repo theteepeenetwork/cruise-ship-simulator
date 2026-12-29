@@ -88,6 +88,8 @@ func do_act() -> void:
 		g.demolish(g.selected)
 	elif act == "callout" and g.selected != null:
 		g.call_out(g.selected)
+	elif act == "course":
+		g.weather.toggle(g)
 
 
 func money(v: float) -> String:
@@ -219,6 +221,8 @@ func fill_build(t: String) -> void:
 		items.append({"k": "text", "v": "Its guests spend double and book by reputation: none at %d%%, all from %d%%. Queues, dirt and singing upset them, and their word makes or breaks the ship's name." % [int(Suites.SELLS_FROM), int(Suites.SELLS_OUT)]})
 	if Order.serves(t) and g.rowdy_on:
 		items.append({"k": "text", "v": Order.tip()})
+	if g.weather.on and g.weather.OUTDOOR.has(t):
+		items.append({"k": "text", "v": g.weather.tip()})
 
 
 func fill_room(r) -> void:
@@ -234,7 +238,7 @@ func fill_room(r) -> void:
 			posts += 1
 	var short: int = posts - g.count_crew("steward")
 	if shut_by_event:
-		sub = "Closed for now. The tannoy said why."
+		sub = g.weather.SHUT if (g.weather.today == g.weather.STORM and g.weather.OUTDOOR.has(r.type)) else "Closed for now. The tannoy said why."
 		sub_col = LOSS
 		sub_cross = true
 	elif Engineering.broken(r):
@@ -331,6 +335,8 @@ func fill_room(r) -> void:
 		var loud: int = g.rowdy_aboard()
 		if loud > 0 or g.v_rowdy > 0:
 			row("Rowdy", "%s now, %d so far this cruise" % ["Nobody" if loud == 0 else str(loud), g.v_rowdy], LOSS if loud > 0 else CREAM)
+	if g.weather.OUTDOOR.has(r.type) and not in_port and g.weather.today > 0:
+		row("Weather", "%s: %s" % [g.weather.title(g), "shut until it passes" if g.weather.joy(r.type) <= 0.0 else "half the fun today"], LOSS)
 	row("Running cost", "%s a day" % money(d["upkeep"]))
 	if g.can_call_out(r):
 		act = "callout"
@@ -392,6 +398,8 @@ func fill_pax(p) -> void:
 		row("Health", "Getting over the lurgy. Off the bar and the shops for now.")
 	elif p.immune:
 		row("Health", "Over the lurgy")
+	if p.queasy and not p.ill:
+		row("Sea legs", "Queasy. Wants the Toilets, not the Buffet.", LOSS)
 	row("Mood", "%d%%" % (int(p.happy / 5.0) * 5), CREAM, float(int(p.happy / 5.0) * 5))
 	for n in [["food", "Food"], ["loo", "Toilet"], ["fun", "Fun"], ["rest", "Rest"], ["shop", "Shopping"]]:
 		var v: float = float(p.needs[n[0]])
@@ -504,6 +512,18 @@ func fill_forecast() -> void:
 		row("Shipyard", "%s to mend %s" % [money(roundi(float(fc["yard"]))), "one room" if shaky == 1 else "%d rooms" % shaky], LOSS)
 	if roundi(float(fc["lurgy"])) > 0:
 		row("The lurgy", "%s in refunds: no cleaners" % money(roundi(float(fc["lurgy"]))), LOSS)
+	if g.weather.posted(g) and g.phase == g.PH_PORT:
+		# The harbour office's forecast, and the one thing to be done about it from here.
+		row("Weather", g.weather.forecast_text(g), CREAM if g.weather.ahead(g) == 0 else LOSS)
+		if roundi(float(fc["weather"])) > 0:
+			row("Going round", "%s of fuel, in Money out" % money(roundi(float(fc["weather"]))), LOSS)
+		if g.weather.button_text(g) != "":
+			act = "course"
+			btn_act.dear = false
+			btn_act.title = g.weather.button_text(g)
+			btn_act.tip = g.weather.button_tip(g)
+	elif g.weather.on and g.phase != g.PH_PORT and g.weather.outlook_was > 0:
+		row("Weather", "%s today%s" % [g.weather.title(g), "" if g.weather.v_cost <= 0.0 else ", the long way round"], CREAM if g.weather.today == 0 else LOSS)
 	row("Profit" if net >= 0 else "Loss", ("+" if net >= 0 else "") + money(net), MINT if net >= 0 else LOSS)
 	if str(fc["why"]) != "":
 		items.append({"k": "text", "v": "%s, and furious passengers get half their fare back." % str(fc["why"])})
@@ -516,6 +536,8 @@ func fill_forecast() -> void:
 			items.append({"k": "text", "v": "Needs about %d beds to break even." % int(fc["beds_needed"])})
 	if g.total_beds() > g.pax_limit():
 		items.append({"k": "text", "v": g.boats_tip()})
+	if g.weather.on and g.weather.advice(g) != "":
+		items.append({"k": "text", "v": g.weather.advice(g)})
 	var worn: String = Engineering.hint(g.rooms, g.count_crew("engineer"))
 	if worn != "" and roundi(float(fc["yard"])) == 0:
 		items.append({"k": "text", "v": worn})

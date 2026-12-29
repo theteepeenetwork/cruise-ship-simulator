@@ -39,6 +39,8 @@ const Engineering = preload("res://scripts/engineering.gd")
 const Sickbay = preload("res://scripts/sickbay.gd")
 const Order = preload("res://scripts/order.gd")
 const Suites = preload("res://scripts/suites.gd")
+const Weather = preload("res://scripts/weather.gd")
+const WeatherGlass = preload("res://scripts/weather_glass.gd")
 const SelfTests = preload("res://scripts/selftests.gd")
 const TestShip = preload("res://scripts/test_ship.gd")
 
@@ -136,7 +138,7 @@ const DIRT := {"toilet": 3.0, "buffet": 2.0, "bar": 1.2, "pool": 1.0, "theatre":
 const BERTHS := ["cabins", "suite"]      # rooms people live in for the cruise: a Cabin Block, or a Suite (scripts/suites.gd)
 const FILTHY := 60.0
 # Wear, the other thing visits do to a room, has its table in scripts/engineering.gd: Engineering.WEAR.
-const WAGE := {"steward": 60.0, "cleaner": 45.0, "engineer": 70.0, "officer": 65.0}      # officer: the Master-at-Arms (scripts/order.gd)
+const WAGE := {"steward": 60.0, "cleaner": 45.0, "engineer": 60.0, "officer": 55.0}      # officer: the Master-at-Arms (scripts/order.gd). Those two were $70 and $65: Roster.OLD_WAGE
 const TIRED := 25.0          # crew head for a break below this energy
 const BUILD_ORDER := ["checkin", "cabins", "suite", "buffet", "toilet", "bar", "theatre", "shop", "pool", "mess", "desk", "boutique", "casino", "sickbay"]
 const NEED_WORD := {"food": "food", "loo": "toilets", "fun": "fun", "rest": "a lie down", "shop": "shops", "checkin": "check-in desk", "tour": "tour desk", "sick": "the lurgy"}
@@ -265,6 +267,7 @@ var v_suite_mood := 0.0      # their moods at the gangway, added up
 var v_suite_fares := 0.0     # what they paid for their tickets
 var v_suite_spend := 0.0     # and what they spent aboard and on trips ashore
 var v_suite_rep := 0.0       # what they did to the ship's reputation between them
+var weather = Weather.new()  # the forecast, the sea state and what the captain chose to do about it (scripts/weather.gd). Off for --autotest unless --weather is given
 var v_mood := 0.0            # arrival mood from the fare and stabilisers, fixed when tickets are sold
 var v_rep := 0.0             # reputation gained or lost to events this cruise
 var ent = Entertainment.new()   # the theatre booking sheet
@@ -403,6 +406,7 @@ func _ready() -> void:
 	wear_on = not autotest or args.has("--wear")
 	sick_on = not autotest or args.has("--sick")
 	rowdy_on = not autotest or args.has("--rowdy")
+	weather.setup(args, autotest)
 	for a in args:
 		if a.begins_with("--shot="):
 			shot_kind = a.get_slice("=", 1)
@@ -550,9 +554,9 @@ func _process(delta: float) -> void:
 			if not crew.is_empty() and crew[0].ask <= 0.0:
 				crew[0].ask = Roster.raise_for(float(WAGE[crew[0].role]))
 			menu.hovered = menu.btn["crew"]
-		elif (shot_sel == "pax" or shot_sel == "pax:ill") and sel_pax == null:
+		elif (shot_sel == "pax" or shot_sel == "pax:ill" or shot_sel == "pax:queasy") and sel_pax == null:      # pax:queasy with --outlook=storm
 			for p in pax:
-				if p.state == ST_QUEUE or p.state == ST_WALK:
+				if (p.state == ST_QUEUE or p.state == ST_WALK) and (p.queasy or shot_sel != "pax:queasy"):
 					sel_pax = p
 					if shot_sel == "pax:ill":      # with --sick: this one has the lurgy, and so have a few others
 						var green := 0
@@ -1198,6 +1202,9 @@ func start_voyage() -> void:
 				if test_latehire:      # the test captain takes the hint
 					hire("engineer")
 					print("   LATE HIRE: an engineer, before cruise %d" % (voyage + 1))
+	var storm_word: String = weather.board_word(self, true)      # a storm nobody has decided about: said only when Board has nothing else to say, so the warning still fits the banner
+	if storm_word != "" and warns.is_empty():
+		warns.append(storm_word)
 	if not warns.is_empty():
 		announce_text(" ".join(PackedStringArray(warns)) + ("" if hope else " Press Board again to sail anyway."))
 		return
@@ -1298,6 +1305,7 @@ func start_voyage() -> void:
 	mix_all = pax_mix.duplicate()
 	for i in v_suite_n:
 		mix_all.append(Suites.GUEST)      # and the Suites with their own
+	weather.sail(self)      # the course is fixed, and the long way round paid for
 	if autotest:
 		print("   ", forecast_line())
 	fc_sailed = forecast()
@@ -1306,7 +1314,7 @@ func start_voyage() -> void:
 		v_tickets += ticket_price * float(PaxTypes.get_type(tid)["fare"])
 	v_suite_fares = v_suite_n * Suites.fare(ticket_price)
 	v_spend = 0.0
-	v_upkeep = 0.0
+	v_upkeep = weather.v_cost      # fuel for the long way round is billed with the rest of the running costs
 	v_happy_sum = 0.0
 	v_left = 0
 	money += v_tickets
@@ -1326,6 +1334,7 @@ func spawn_passenger() -> void:
 	if swells_to_board > 0:
 		swells_to_board -= 1      # priority boarding: it was in the brochure
 		p.type = Suites.GUEST
+		sfx("ting")
 	else:
 		p.type = pax_mix.pop_back() if not pax_mix.is_empty() else PaxTypes.default_type()
 	p.T = PaxTypes.get_type(p.type)
@@ -1508,6 +1517,8 @@ func finish_voyage() -> void:
 		t += Order.report_line(v_rowdy, v_escorted) + "\n"
 	if v_suite_n > 0:
 		t += Suites.report_line(v_suite_n, v_suite_happy, v_suite_cross, v_suite_rep) + "\n"
+	if weather.report_line() != "":
+		t += weather.report_line() + "\n"
 	last_rowdy = v_rowdy
 	t += ent.report_text()
 	for extra_line in [exc.report_text(), prices.report_text()]:
@@ -1584,6 +1595,8 @@ func finish_voyage() -> void:
 			print("   " + Order.summary(v_rowdy, v_escorted, v_sobered, v_rowdy_gripes, v_rowdy_mood, count_crew("officer")))
 		if count_rooms("suite") > 0:
 			print("   " + Suites.summary(count_rooms("suite"), v_suite_n, v_suite_happy, v_suite_cross, v_suite_mood / maxf(1.0, v_suite_left), v_suite_fares, v_suite_spend, v_suite_rep))
+		if weather.on:
+			print("   " + weather.summary())
 		print("   money now $%d\n" % int(money))
 		if voyage >= test_cruises or game_over:
 			get_tree().quit()
@@ -1611,7 +1624,9 @@ func next_cruise() -> void:
 	wear_warned = false
 	loss_warned = false
 	phase = PH_PORT
-	crew_homecoming(yard_repairs())
+	var posted: String = weather.home(self)      # the next forecast goes up; it is read out unless the shipyard has a bill to read first
+	var yard: String = yard_repairs()
+	crew_homecoming(yard if yard != "" else posted)
 	quay_refill()
 	if not (autotest or shot_mode):
 		SaveGame.write(0, save_data())
@@ -1844,6 +1859,7 @@ func breakdown(r) -> void:
 			need = ""
 			break
 	announce_text(Engineering.line(randi(), room_name, count_crew("engineer"), v_breaks == 1, need))
+	sfx("clunk", 1.0 if seen(r.rect.position) else 0.6)
 	if autotest:
 		print("   BREAKDOWN: %s, cruise %d day %d" % [room_name, voyage, day])
 		if test_callout and count_crew("engineer") == 0 and Engineering.LAST.has(need) and call_out(r):      # the test captain takes the tannoy up on it
@@ -2055,6 +2071,8 @@ func step_crew(c, dt: float) -> void:
 			c.energy = maxf(0.0, c.energy - 0.8 * c.drain * refit.value("crew_drain_mult") * dt)
 			c.timer -= dt
 			if c.timer <= 0.0:
+				if seen(c.room.rect.position) or Engineering.broken(c.room):
+					sfx("ratchet", 1.0 if Engineering.broken(c.room) else 0.45)      # a mend is worth hearing about; a service, only if you are looking
 				c.room.wear = 0.0      # good as new, or near enough
 				v_mends += 1
 				crew_release(c)
@@ -2115,9 +2133,11 @@ func fall_ill(p, hit: float = 0.0) -> bool:
 	var ill_now: int = ill_aboard()
 	if sick_said == 0:
 		sick_said = 1
+		sfx("sneeze")      # once for the first case and once for the outbreak: never one each
 		announce_text(Sickbay.line(randi(), sick_state()))
 	elif sick_said == 1 and ill_now >= Sickbay.OUTBREAK:
 		sick_said = 2
+		sfx("sneeze")
 		announce_text(Sickbay.outbreak_line(ill_now, sick_state()))
 	return true
 
@@ -2141,6 +2161,8 @@ func get_well(p, bay = null) -> void:
 		p.thought_t = 3.0
 		return
 	v_treated += 1
+	if seen(bay.rect.position):
+		sfx("cure")
 	p.happy = clampf(p.happy + Sickbay.CURE_JOY, 0.0, 100.0)
 	money += Sickbay.FEE
 	v_spend += Sickbay.FEE
@@ -2245,8 +2267,8 @@ func turn_rowdy(p) -> bool:
 		p.room.queue.erase(p)
 		p.state = ST_IDLE
 		p.timer = 0.5
-	if seen(tile_of(p.pos)):
-		sfx("happy", 0.5)
+	if seen(tile_of(p.pos)) or not rowdy_said:
+		sfx("sing", 1.0 if seen(tile_of(p.pos)) else 0.6)
 	if not rowdy_said:
 		rowdy_said = true
 		announce_text(Order.line(randi(), order_state()))
@@ -2319,7 +2341,7 @@ func rowdy_verse(p) -> void:
 			if not q.rowdy_by.has(id):
 				q.thought = Order.COMPLAINT      # a new voice: the same face about it, but nothing new for the complaints book
 				q.thought_t = 3.0
-		q.rowdy_by[id] = true
+		q.rowdy_by[id] = float(q.rowdy_by.get(id, 0.0)) + before - q.happy      # what this singer has cost them: Order.relief hands some of it back
 		v_rowdy_mood += before - q.happy
 	var best = null
 	var best_d := INF
@@ -2407,6 +2429,9 @@ func take_in_hand(c, p) -> void:
 		return
 	c.charge = p      # start_walk kept it; said again for the reader
 	p.escort = c
+	Order.relief(p, pax, TILE)      # everybody they were singing at breathes out
+	if seen(tile_of(c.pos)):
+		sfx("whistle")
 
 
 func put_to_bed(c, p) -> void:
@@ -2788,6 +2813,8 @@ func step_pax(p, dt: float) -> void:
 				get_well(p)
 		if rowdy_on and (p.rowdy or p.tipsy > 0.0):
 			rowdy_tick(p, dt)
+		if p.queasy:
+			weather.pax_tick(self, p, dt)
 	# Queues and the gangway scrum are judged separately, so they do not count as a crush.
 	if p.state == ST_WALK and tile_of(p.pos).x > 2 and not entries.has(tile_of(p.pos)) and not stairs.has(tile_of(p.pos)) and int(occ.get(tile_of(p.pos), 0)) >= CROWD_LIMIT:
 		p.happy -= 0.8 * dt
@@ -2979,7 +3006,7 @@ func leave_room(p) -> void:
 	var d: Dictionary = DEFS[r.type]
 	var price: float = d["price"]
 	var gain: float = d["gain"]
-	var joy: float = float(JOY.get(r.type, 0.0)) * PaxTypes.pref(p.type, str(PREF_AS.get(r.type, r.type)))
+	var joy: float = float(JOY.get(r.type, 0.0)) * PaxTypes.pref(p.type, str(PREF_AS.get(r.type, r.type))) * weather.joy(r.type)
 	var cat: String = prices.cat_for_room(r.type)
 	var spend: float = float(p.T["spend"])
 	if r.type == "boutique" and randf() > spend * 0.7:
@@ -3094,6 +3121,9 @@ func build_hud() -> void:
 		top.add_child(b)
 		speed_buttons.append([s, b])
 		sx += 45.0
+	hud["glass"] = WeatherGlass.new()
+	top.add_child(hud["glass"])
+	hud["glass"].setup(self)
 
 	menu = ShelfMenu.new()
 	menu.theme = th
@@ -3237,7 +3267,7 @@ func update_hud() -> void:
 		ph = "Boarding"
 	elif phase == PH_SEA:
 		var where: String = "at sea" if port_today.is_empty() else str(port_today["name"])
-		ph = "Day %d of %d: %s" % [day, schedule.size(), where]
+		ph = "Day %d of %d: %s%s" % [day, schedule.size(), where, weather.status(self)]
 	elif phase == PH_DISEMBARK:
 		ph = "Disembarking"
 	elif phase == PH_REPORT:
@@ -3661,6 +3691,7 @@ func start_day(first: bool = false) -> void:
 	var d: Dictionary = schedule[day - 1]
 	if d["type"] != "port":
 		announce("sail" if first else "day")
+		weather.day_begins(self)
 		# Port tomorrow: people start thinking about excursions today.
 		var tomorrow: Dictionary = tour_target()
 		if not tomorrow.is_empty():
@@ -3671,6 +3702,7 @@ func start_day(first: bool = false) -> void:
 				announce_text("%s tomorrow. Excursions are on sale at the Tour Desk." % str(Ports.get_port(str(tomorrow["port"]))["name"]))
 		return
 	port_today = Ports.get_port(d["port"])
+	weather.day_begins(self)
 	var fee: float = float(port_today["fee"]) * refit.value("port_fee_mult")
 	money -= fee
 	v_fees += fee
@@ -4033,7 +4065,7 @@ func service_load(n: int, short_staffed: bool = true) -> Dictionary:
 			var d: Dictionary = DEFS[r.type]
 			if str(d["need"]) == need and float(d["time"]) > 0.0:
 				supply += float(d["cap"]) * float(d["gain"]) / float(d["time"]) * (manned if short_staffed and STAFFED.has(r.type) else 1.0) * (Engineering.lasting(r, menders) if wear_on else 1.0)
-		out[need] = 9.0 if supply <= 0.0 else minf(9.0, n * float(DECAY[need]) / supply)
+		out[need] = 9.0 if supply <= 0.0 else minf(9.0, n * float(DECAY[need]) / supply * (weather.loo_load(self) if need == "loo" else 1.0))
 	return out
 
 
@@ -4111,7 +4143,7 @@ func forecast() -> Dictionary:
 	var yard: float = Engineering.yard_guess(rooms, count_crew("engineer")) if wear_on else 0.0
 	var lurgy: float = Sickbay.refund_guess(n, quote_ticket(), days, count_crew("cleaner"), count_rooms("sickbay") > 0) if sick_on else 0.0
 	# Wages run through boarding and going ashore as well (about 0.9 of a day); running costs are billed once a day.
-	var costs: float = wages * (days + 0.9) + upkeep * days + Ports.itinerary_fees(stops) * refit.value("port_fee_mult") + n * days * 9.0
+	var costs: float = wages * (days + 0.9) + upkeep * days + Ports.itinerary_fees(stops) * refit.value("port_fee_mult") + n * days * 9.0 + weather.cost_ahead(self)
 	# Beds needed to cover the costs that do not depend on passengers.
 	var per_bed: float = fill() * (quote_ticket() + days * 19.0) - fuel_per_bed() * days
 	var fixed: float = costs - n * days * 9.0 - fuel_per_bed() * total_beds() * days
@@ -4119,7 +4151,7 @@ func forecast() -> Dictionary:
 	# to turn a forecast profit into a loss, so the net now sets money aside for both.
 	return {"pax": n, "suite_pax": swells, "income": income, "costs": costs, "plain_net": income - costs,
 		"refunds": refunds, "events": surprises, "furious": float(fury["share"]) * n, "why": str(fury["why"]),
-		"yard": yard, "lurgy": lurgy,
+		"yard": yard, "lurgy": lurgy, "weather": weather.cost_ahead(self),
 		"net": income - costs - refunds - surprises - yard - lurgy,
 		"beds_needed": int(ceil(fixed / maxf(1.0, per_bed)))}
 
@@ -4155,7 +4187,7 @@ func forecast_line(rounded: bool = true) -> String:
 
 # ================================================================ ship development
 func fuel_per_bed() -> float:
-	return FUEL_PER_BED * refit.value("fuel_mult")
+	return FUEL_PER_BED * refit.value("fuel_mult") * (Engineering.fuel_mult(count_crew("engineer")) if wear_on else 1.0)      # an engineer aboard keeps the engines in tune
 
 
 func fill() -> float:
@@ -4439,11 +4471,11 @@ func save_data() -> Dictionary:
 		"ticket_price": ticket_price, "rating": rating, "unlocked": unlocked, "stops": stops, "rooms": rs,
 		"walls": SaveGame.cells_to(walls.keys()), "carpets": SaveGame.cells_to(carpets.keys()),
 		"stewards": count_crew("steward"), "cleaners": count_crew("cleaner"), "engineers": count_crew("engineer"), "officers": count_crew("officer"), "last_rowdy": last_rowdy,
-		"crew": who, "applicants": applicants, "newcomer_serial": newcomer_serial,
+		"crew": who, "applicants": applicants, "newcomer_serial": newcomer_serial, "pay": 2,
 		"upper_deck": upper_deck, "stairs": SaveGame.cells_to(stair_feet()), "lifts": SaveGame.cells_to(lifts.keys()),
 		"signed_acts": signed_acts, "learned_rate": learned_rate, "v_prov": v_prov,
 		"exc": exc.save_state(), "prices": prices.save_state(), "refit": refit.save_state(),
-		"prov": prov.save_state(), "ent": ent.save_state(), "career": career.save_state()}
+		"prov": prov.save_state(), "ent": ent.save_state(), "career": career.save_state(), "weather": weather.save_state()}
 
 
 func stair_feet() -> Array:
@@ -4514,6 +4546,7 @@ func load_game(slot: int) -> bool:
 	prov.load_state(save_dict(d, "prov"))
 	ent.load_state(save_dict(d, "ent"))
 	career.load_state(save_dict(d, "career"))
+	weather.load_state(save_dict(d, "weather"))
 	unlocked = []
 	for u in Ports.free_ports():
 		unlocked.append(str(u))
@@ -4574,7 +4607,7 @@ func load_game(slot: int) -> bool:
 	var saved_crew: Array = save_arr(d, "crew")
 	if not saved_crew.is_empty():
 		for it in saved_crew:
-			var cl: Dictionary = Roster.clean(it, WAGE)
+			var cl: Dictionary = Roster.clean(it, WAGE, d.has("pay"))      # no "pay": a save from before the specialists' wages were eased
 			if cl.is_empty() or crew.size() >= 120:
 				continue
 			hire(str(cl["job"]))

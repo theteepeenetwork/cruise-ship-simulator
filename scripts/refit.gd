@@ -86,11 +86,11 @@ const UPGRADES := [
 	},
 	{
 		"id": "stabilisers", "name": "Stabilisers", "key": "arrival_mood", "base": 0.0,
-		"blurb": "Fins that stop the soup changing bowls. Everyone sets off in better spirits.",
+		"blurb": "Fins that stop the soup changing bowls. Fewer green faces in rough seas.",
 		"base_text": "Passengers start as they come",
 		"levels": [
-			{"cost": 2000.0, "value": 4.0, "text": "Starting mood +4"},
-			{"cost": 4500.0, "value": 8.0, "text": "Starting mood +8"},
+			{"cost": 2000.0, "value": 4.0, "text": "Starting mood +4, 40% fewer queasy"},
+			{"cost": 4500.0, "value": 8.0, "text": "Starting mood +8, 70% fewer queasy"},
 		],
 	},
 	{

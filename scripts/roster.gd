@@ -190,8 +190,24 @@ static func newcomer(serial: int, job: String) -> Dictionary:
 	return {"name": nm, "job": job, "quip": NEW_QUIPS[serial % NEW_QUIPS.size()], "pace": pace_of(nm), "face": "", "trait": trait_of(nm, job)}
 
 
-static func clean(it, wages: Dictionary) -> Dictionary:
+const OLD_WAGE := {"engineer": 70.0, "officer": 65.0}      # what these two were paid a day before their wages were eased
+
+
+static func rebase(job: String, wage: float, ask: float, wages: Dictionary) -> Dictionary:
+	# Somebody from a save made when engineers and Masters-at-Arms cost more. They come back on
+	# today's basic wage, plus today's rise for every rise they had been paid, and anything they
+	# were asking for is asked again at today's rate. Nobody else is touched.
+	if not OLD_WAGE.has(job) or not wages.has(job):
+		return {"wage": wage, "ask": ask}
+	var was: float = float(OLD_WAGE[job])
+	var now: float = float(wages[job])
+	var paid: int = clampi(roundi((wage - was) / raise_for(was)), 0, MAX_STRIPES)
+	return {"wage": now + paid * raise_for(now), "ask": raise_for(now) if ask > 0.0 else 0.0}
+
+
+static func clean(it, wages: Dictionary, eased: bool = true) -> Dictionary:
 	# One applicant or crew member read back from a save file, or {} if it is not one.
+	# eased is false for a save from before the specialists' wages came down: see rebase().
 	if not (it is Dictionary):
 		return {}
 	var job := str(it.get("job", ""))
@@ -207,8 +223,11 @@ static func clean(it, wages: Dictionary) -> Dictionary:
 	var num := func(key: String, fallback: float, lo: float, hi: float) -> float:
 		var v = it.get(key)
 		return clampf(float(v), lo, hi) if (v is float or v is int) else fallback
-	return {"trait": tr, "trips": int(num.call("trips", 0.0, 0.0, 9999.0)), "wage": num.call("wage", base, base, base * 3.0),
-		"ask": num.call("ask", 0.0, 0.0, base), "waited": int(num.call("waited", 0.0, 0.0, 99.0)),
+	var pay := {"wage": num.call("wage", base, base, base * 3.0), "ask": num.call("ask", 0.0, 0.0, base)}
+	if not eased:
+		pay = rebase(job, float(pay["wage"]), float(pay["ask"]), wages)
+	return {"trait": tr, "trips": int(num.call("trips", 0.0, 0.0, 9999.0)), "wage": pay["wage"],
+		"ask": pay["ask"], "waited": int(num.call("waited", 0.0, 0.0, 99.0)),
 		"name": nm, "job": job, "quip": str(it.get("quip", "")).left(200),
 		"pace": clampi(int(p) if (p is float or p is int) else 3, 1, 5), "face": str(it.get("face", "")).left(60)}
 

@@ -47,3 +47,5 @@ var rowdy_pulse := 0.0   # seconds until the next verse
 var rowdy_by := {}       # the rowdy passengers this one has already complained about
 var escort = null        # the Master-at-Arms coming for them, or walking them to bed
 var hung_day := -1       # the day they woke with a headache: no spending until it is over
+
+var queasy := false      # the sea is not agreeing with them today (scripts/weather.gd)

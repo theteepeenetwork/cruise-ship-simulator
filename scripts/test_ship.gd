@@ -47,6 +47,8 @@ func build() -> void:
 			blocks = int(a.get_slice("=", 1))
 		elif a == "--refit=max":
 			g.refit.max_all()
+		elif a.begins_with("--stabilisers="):      # for the weather: 0, 1 or 2
+			g.refit.set_level("stabilisers", clampi(int(a.get_slice("=", 1)), 0, g.refit.max_level("stabilisers")))
 		elif a.begins_with("--price="):
 			for cat in Prices.CATS:
 				if cat != "fare":

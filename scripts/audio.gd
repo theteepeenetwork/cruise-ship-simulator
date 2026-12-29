@@ -25,25 +25,32 @@ const SECTION := "audio"
 
 # The effects play() knows about.
 const SOUNDS: Array[String] = ["chime", "build", "paint", "bulldoze", "error", "click", "money", "spend",
-	"complaint", "happy", "gong", "horn", "lift", "fanfare", "sad", "splash"]
+	"complaint", "happy", "gong", "horn", "lift", "fanfare", "sad", "splash",
+	"clunk", "ratchet", "sneeze", "cure", "sing", "whistle", "ting", "thunder"]
 
 # Shortest time, in seconds, between two plays of the same effect.
 const MIN_GAP := {"chime": 1.5, "complaint": 1.2, "build": 0.06, "paint": 0.04, "click": 0.03, "bulldoze": 0.1,
 	"error": 0.25, "money": 0.12, "spend": 0.1, "happy": 0.4, "gong": 2.0, "horn": 2.0, "lift": 0.3,
-	"fanfare": 1.5, "sad": 1.5, "splash": 0.3, "gull": 0.5, "clank": 0.5}
+	"fanfare": 1.5, "sad": 1.5, "splash": 0.3, "gull": 0.5, "clank": 0.5,
+	# The newer systems speak up rarely: a bad cruise must not be a racket.
+	"clunk": 4.0, "ratchet": 4.0, "sneeze": 20.0, "cure": 6.0, "sing": 12.0, "whistle": 8.0, "ting": 3.0, "thunder": 25.0}
 
 # How loud each effect plays against the others (the streams themselves are all near full scale).
 const LEVEL := {"chime": 0.8, "build": 0.7, "paint": 0.3, "bulldoze": 0.65, "error": 0.42, "click": 0.22,
 	"money": 0.6, "spend": 0.45, "complaint": 0.6, "happy": 0.55, "gong": 1.0, "horn": 1.0, "lift": 0.45,
-	"fanfare": 0.75, "sad": 0.5, "splash": 0.6, "gull": 0.5, "clank": 0.5}
+	"fanfare": 0.75, "sad": 0.5, "splash": 0.6, "gull": 0.5, "clank": 0.5,
+	"clunk": 0.7, "ratchet": 0.5, "sneeze": 0.55, "cure": 0.45, "sing": 0.5, "whistle": 0.36, "ting": 0.42, "thunder": 0.7}
 
 # How far the pitch may wander each time, so repeats do not sound stamped out.
 const WANDER := {"complaint": 0.1, "build": 0.04, "paint": 0.06, "money": 0.03, "spend": 0.04, "bulldoze": 0.06,
-	"splash": 0.08, "gull": 0.1, "clank": 0.08}
+	"splash": 0.08, "gull": 0.1, "clank": 0.08, "clunk": 0.06, "ratchet": 0.04, "sneeze": 0.08, "sing": 0.07, "whistle": 0.03,
+	"ting": 0.02, "thunder": 0.05}
 
 const MADE_AT_ONCE: Array[String] = ["click", "paint", "build", "error", "spend", "lift", "money", "chime"]
 const MADE_LATER: Array[String] = ["happy", "complaint1", "complaint2", "complaint3", "bulldoze", "splash", "fanfare",
-	"sad", "gong", "horn", "gull1", "gull2", "gull3", "clank", "amb_port", "music_port", "amb_sea", "music_sea"]
+	"sad", "gong", "horn", "gull1", "gull2", "gull3", "clank",
+	"clunk", "ratchet", "sneeze", "cure", "sing1", "sing2", "whistle", "ting", "thunder",
+	"amb_port", "music_port", "amb_sea", "music_sea"]
 
 const CROSSFADE := 1.5
 const POOL := 10
@@ -569,6 +576,11 @@ class Synth:
 	# Bass note, then the three notes of the strum.
 	const CHORDS := {"C": [48, 64, 67, 72], "F": [41, 65, 69, 72], "G": [43, 62, 67, 71], "Am": [45, 64, 69, 72], "Dm": [50, 62, 65, 69]}
 
+	# The effects added after the first set each start from a number of their own, so making
+	# them changes nothing about the sounds that were already there.
+	const OWN_SEED := {"clunk": 1101, "ratchet": 1202, "sneeze": 1303, "cure": 1404, "sing1": 1505, "sing2": 1606,
+		"whistle": 1707, "ting": 1808, "thunder": 1909}
+
 	var s := 1
 	var abort := false
 	var cache := {}
@@ -580,6 +592,9 @@ class Synth:
 		var data := PackedByteArray()
 		var stereo := false
 		var loop := false
+		var kept := s
+		if OWN_SEED.has(job):
+			s = int(OWN_SEED[job])
 		match job:
 			"click": data = click()
 			"paint": data = paint()
@@ -603,6 +618,15 @@ class Synth:
 			"gull2": data = gull(2)
 			"gull3": data = gull(3)
 			"clank": data = clank()
+			"clunk": data = clunk()
+			"ratchet": data = ratchet()
+			"sneeze": data = sneeze()
+			"cure": data = cure()
+			"sing1": data = sing(1)
+			"sing2": data = sing(2)
+			"whistle": data = whistle()
+			"ting": data = ting()
+			"thunder": data = thunder()
 			"amb_port":
 				data = amb_port()
 				stereo = true
@@ -617,6 +641,8 @@ class Synth:
 			"music_sea":
 				data = music(true)
 				loop = true
+		if OWN_SEED.has(job):
+			s = kept
 		return {"data": data, "stereo": stereo, "loop": loop}
 
 	# -------------------------------------------------------------- building blocks
@@ -1103,6 +1129,130 @@ class Synth:
 		comb(b, 0.11, 0.2)
 		lowpass(b, 1300.0)
 		return finish(b, 0.45, 0.002, 0.2)
+
+	# -------------------------------------------------------------- breakdowns, the lurgy, the singing and the Suites
+
+	# A room giving up: something heavy lets go, a motor runs down, a washer rolls away.
+	func clunk() -> PackedByteArray:
+		var b := buf(1.0)
+		thump(b, 0.0, 190.0, 60.0, 0.05, 1.0, 0.11)
+		burst(b, 0.0, 0.05, 0.9, 200.0, 2500.0, 0.001, 0.012)
+		ping(b, 0.0, 311.0, 0.45, 0.09, 0.001)
+		ping(b, 0.0, 787.0, 0.2, 0.05, 0.001)
+		glide(b, 0.09, 0.5, 230.0, 52.0, 0.32, 0.02, 0.25, 0.4, 0.2)
+		var at := 0.5
+		for i in 6:
+			ping(b, at, 2300.0 + 260.0 * unit(), 0.2 * (1.0 - 0.14 * i), 0.016, 0.0005)
+			at += 0.075 - 0.008 * i
+		lowpass(b, 3400.0)
+		return finish(b, 0.8, 0.001, 0.08)
+
+	# A mend finished: six turns of the ratchet, quickening, and the bell on the counter.
+	func ratchet() -> PackedByteArray:
+		var b := buf(1.15)
+		var at := 0.0
+		for i in 6:
+			burst(b, at, 0.012, 0.5 + 0.06 * i, 1800.0, 7000.0, 0.0005, 0.003)
+			ping(b, at, 1450.0 + 70.0 * i, 0.3, 0.007, 0.0005)
+			at += 0.085 - 0.009 * i
+		ping(b, 0.48, 1568.0, 1.0, 0.22, 0.002)
+		ping(b, 0.48, 1571.5, 0.3, 0.24, 0.002)
+		ping(b, 0.48, 3136.0, 0.25, 0.12, 0.001)
+		ping(b, 0.48, 4310.0, 0.08, 0.05, 0.001)
+		comb(b, 0.083, 0.16)
+		return finish(b, 0.7, 0.001, 0.12)
+
+	# Ah. Ah. CHOO: the first case of the lurgy, heard once.
+	func sneeze() -> PackedByteArray:
+		var b := buf(1.0)
+		voice(b, 0.0, 0.11, 205.0, 245.0, 720.0, 1150.0, 0.45, 0.0, 0.0, 0.0)
+		voice(b, 0.19, 0.13, 225.0, 290.0, 720.0, 1150.0, 0.6, 0.0, 0.0, 0.0)
+		burst(b, 0.41, 0.2, 1.3, 1500.0, 7500.0, 0.006, 0.045)
+		voice(b, 0.45, 0.32, 330.0, 150.0, 380.0, 820.0, 1.0, 0.0, 0.0, 0.02)
+		lowpass(b, 5200.0)
+		return finish(b, 0.75, 0.003, 0.05)
+
+	# The nurse's bell: three small notes going up, and the patient with them.
+	func cure() -> PackedByteArray:
+		var b := buf(1.0)
+		var notes := [987.77, 1318.5, 1975.5]
+		for i in notes.size():
+			var f: float = notes[i]
+			var at := 0.11 * i
+			ping(b, at, f, 0.8, 0.2 if i == 2 else 0.12, 0.004)
+			ping(b, at, f * 1.003, 0.25, 0.2, 0.004)
+			ping(b, at, f * 2.0, 0.12, 0.07, 0.002)
+		comb(b, 0.09, 0.2)
+		return finish(b, 0.6, 0.001, 0.12)
+
+	# A passenger who knows all the words and none of the tune. No two notes belong to the same key.
+	func sing(which: int) -> PackedByteArray:
+		var b := buf(1.75)
+		# start, length, from Hz, to Hz, first formant, second formant
+		var line := [[0.0, 0.2, 196.0, 201.0, 700.0, 1150.0], [0.22, 0.17, 236.0, 249.0, 460.0, 880.0],
+			[0.41, 0.17, 271.0, 262.0, 310.0, 2100.0], [0.6, 0.3, 228.0, 187.0, 700.0, 1150.0],
+			[0.94, 0.16, 252.0, 258.0, 460.0, 880.0], [1.12, 0.5, 317.0, 268.0, 520.0, 950.0]]
+		if which == 2:
+			line = [[0.0, 0.28, 262.0, 243.0, 520.0, 950.0], [0.31, 0.14, 206.0, 212.0, 700.0, 1150.0],
+				[0.47, 0.14, 229.0, 236.0, 310.0, 2100.0], [0.63, 0.24, 283.0, 301.0, 700.0, 1150.0],
+				[0.9, 0.62, 251.0, 172.0, 460.0, 880.0]]
+		for nt in line:
+			var at: float = nt[0]
+			var dur: float = nt[1]
+			voice(b, at, dur, nt[2], nt[3], nt[4], nt[5], 1.0, 0.0, 0.0, 0.045 + 0.02 * unit())
+			voice(b, at, dur, float(nt[2]) * 2.0, float(nt[3]) * 2.0, nt[4], nt[5], 0.22, 0.0, 0.0, 0.05)
+		comb(b, 0.097, 0.2)      # the corridor joins in
+		lowpass(b, 3600.0)
+		return finish(b, 0.72, 0.003, 0.06)
+
+	# One note of a pea whistle: the pea is the flutter.
+	func pea(b: PackedFloat32Array, at: float, dur: float, f: float, amp: float) -> void:
+		var i0 := int(at * SR)
+		var n := mini(int(dur * SR), b.size() - i0)
+		if n <= 0:
+			return
+		var an := maxi(1, int(0.008 * SR))
+		var rn := maxi(1, int(0.03 * SR))
+		var ph := 0.0
+		for i in n:
+			var x := float(i) / SR
+			ph += TAU * f * (1.0 + 0.012 * sin(TAU * 31.0 * x)) / SR
+			var g := amp * (0.62 + 0.38 * sin(TAU * 31.0 * x))
+			if i < an:
+				g *= float(i) / an
+			if i >= n - rn:
+				g *= float(n - i) / rn
+			b[i0 + i] += g * (sin(ph) + 0.22 * sin(2.0 * ph) + 0.05 * noise())
+
+	# The Master-at-Arms has somebody by the elbow: a short blast and a longer one.
+	func whistle() -> PackedByteArray:
+		var b := buf(0.85)
+		pea(b, 0.0, 0.11, 2150.0, 0.8)
+		pea(b, 0.17, 0.42, 2230.0, 1.0)
+		comb(b, 0.061, 0.14)
+		lowpass(b, 6500.0)
+		return finish(b, 0.6, 0.002, 0.08)
+
+	# A Suite guest comes aboard: a fingernail on the good crystal.
+	func ting() -> PackedByteArray:
+		var b := buf(1.4)
+		ping(b, 0.0, 2637.0, 1.0, 0.34, 0.001)
+		ping(b, 0.0, 2641.5, 0.35, 0.36, 0.001)
+		ping(b, 0.0, 2637.0 * 2.32, 0.22, 0.12, 0.0005)
+		ping(b, 0.0, 2637.0 * 4.25, 0.08, 0.05, 0.0005)
+		comb(b, 0.12, 0.12)
+		return finish(b, 0.6, 0.0008, 0.2)
+
+	# A storm, some way off and not coming any closer: a crack, then the furniture being moved upstairs.
+	func thunder() -> PackedByteArray:
+		var b := buf(3.2)
+		burst(b, 0.0, 0.12, 0.7, 150.0, 2400.0, 0.002, 0.03)
+		burst(b, 0.03, 3.0, 1.6, 25.0, 170.0, 0.03, 0.8)
+		for i in 5:
+			var at := 0.25 + 0.45 * i + 0.2 * unit()
+			burst(b, at, 0.9, 0.9 * (1.0 - 0.15 * i), 30.0, 120.0 + 80.0 * unit(), 0.06, 0.25)
+		lowpass(b, 700.0)
+		return finish(b, 0.85, 0.004, 0.5)
 
 	# -------------------------------------------------------------- background loops
 

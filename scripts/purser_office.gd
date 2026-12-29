@@ -380,7 +380,7 @@ func draw_hire() -> void:
 		var havee: int = g.count_crew("engineer")
 		var bust: int = Engineering.count_broken(g.rooms)
 		var worn: int = Engineering.count_worn(g.rooms)
-		var smalle: String = "One keeps up with about %d beds. Without one, what breaks stays broken." % Engineering.BEDS_EACH
+		var smalle: String = "One keeps up with about %d beds and cuts fuel per bed by %d%%. No engineer, no repairs at sea." % [Engineering.BEDS_EACH, roundi((1.0 - Engineering.TUNED) * 100.0)]
 		if bust > 0:
 			smalle = "%d out of order right now.%s" % [bust, "" if havee > 0 else " The shipyard charges $%d each." % int(Engineering.YARD_FEE)]
 		elif worn > 0 and havee == 0:
@@ -392,7 +392,7 @@ func draw_hire() -> void:
 		var bars: int = Order.count_bars(g.rooms)
 		var haveo: int = g.count_crew("officer")
 		var loud: int = g.rowdy_aboard()
-		var smallo: String = "One copes with about %d beds and a Bar. Without one, the rowdy sing until the headache." % Order.BEDS_EACH
+		var smallo: String = "One copes with about %d beds and a Bar. A singer led away is half forgiven. Without one, they sing on." % Order.BEDS_EACH
 		if bars == 0:
 			smallo = "Nowhere aboard serves drink, so there is nobody to keep in order."
 		elif loud > 0:

@@ -40,6 +40,9 @@ const NOTICE := 5.0           # seconds of singing before one notices
 const CATCH := 1.2            # tiles: near enough to take somebody by the elbow
 const MARCH := 0.85           # walking pace with a passenger in tow, against their own
 const BEDS_EACH := 40         # one copes with a ship of about this many beds and one Bar
+const RELIEF := 0.5           # the share of the mood a singer has cost each neighbour that comes back the moment a Master-at-Arms takes them in hand
+const RELIEF_REACH := 4.0     # tiles: near enough to see it happen, and say so
+const ABOUT_TIME := "And about time too"
 const COMPLAINT := "Rowdy passengers"
 const SONG := "Show me the way to go home!"
 const HEADACHE := "Oh, my head"
@@ -112,6 +115,25 @@ static func minds(pax_type: String) -> bool:
 
 static func avoids(need: String) -> bool:
 	return AVOID.has(need)
+
+
+static func relief(singer, pax: Array, tile: float) -> int:
+	# Order restored. Everybody this singer had been annoying gets half of what it cost them back,
+	# once, and the ones near enough to watch have something to say. Never more than was lost:
+	# a ship with a Master-at-Arms is still a little worse off than a ship with no singing.
+	# Returns how many were cheered.
+	var id: int = singer.get_instance_id()
+	var n := 0
+	for q in pax:
+		var lost: float = float(q.rowdy_by.get(id, 0.0))
+		if q != singer and lost > 0.0:
+			q.rowdy_by[id] = 0.0      # still on their list of singers met, but thanked for only once
+			q.happy = clampf(q.happy + RELIEF * lost, 0.0, 100.0)
+			n += 1
+			if q.pos.distance_to(singer.pos) <= RELIEF_REACH * tile and q.thought_t <= 0.5:
+				q.thought = ABOUT_TIME
+				q.thought_t = 2.0
+	return n
 
 
 static func notice_time(mult: float = 1.0) -> float:

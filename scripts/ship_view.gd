@@ -6,6 +6,7 @@ extends Node2D
 # Nothing here touches the game's random numbers: effects use their own generator.
 
 const RoomArt = preload("res://scripts/room_art.gd")
+const WeatherArt = preload("res://scripts/weather_art.gd")
 
 signal coin(amount: float)      # a room just took some money (for the till sound)
 
@@ -36,6 +37,8 @@ class Layer extends Node2D:
 var g                          # the game
 var deck_layer: Layer
 var live_layer: Layer
+var sky_layer: Layer           # rain and lightning, over everything on deck (scripts/weather_art.gd)
+var sky_was := 0
 var t := 0.0                   # seconds since the window opened: the sea never stops
 var at := 0.0                  # animation clock: stands still while the game is paused
 var rng := RandomNumberGenerator.new()
@@ -69,6 +72,9 @@ func setup(game) -> void:
 	live_layer = Layer.new()
 	live_layer.fn = draw_live
 	add_child(live_layer)
+	sky_layer = Layer.new()
+	sky_layer.fn = func(ci: CanvasItem): WeatherArt.sky(ci, t, sea_state())
+	add_child(sky_layer)
 	bake()
 
 
@@ -89,6 +95,14 @@ func _process(delta: float) -> void:
 		sea_t = 0.0
 		queue_redraw()
 	live_layer.queue_redraw()
+	if sea_state() > 0 or sky_was > 0:      # a calm sky is an empty one, and is left alone
+		sky_was = sea_state()
+		sky_layer.queue_redraw()
+
+
+func sea_state() -> int:
+	# 0 calm, 1 choppy, 2 a storm: only ever rough out at sea.
+	return g.weather.today if g.phase == g.PH_SEA else 0
 
 
 func at_quay() -> bool:
@@ -111,7 +125,8 @@ func vid(o) -> int:
 # ================================================================ sea
 func _draw() -> void:
 	var port: bool = at_quay()
-	draw_rect(Rect2(0, 0, 1280, 764), SEA_PORT if port else SEA_DEEP)
+	draw_rect(Rect2(0, 0, 1280, 764), SEA_PORT if port else WeatherArt.sea_colour(SEA_DEEP, sea_state()))
+	WeatherArt.sea(self, t, sea_state())
 	var crest := Color(1, 1, 1, 0.3)
 	for w in waves:
 		var x: float = float(w[0])
@@ -339,6 +354,8 @@ func draw_live(ci: CanvasItem) -> void:
 		person(ci, p.pos, p.type, p.happy, vid(p), pose2, false)
 		if p.ill:
 			lurgy(ci, p.pos, pose2, vid(p))
+		elif p.queasy:
+			WeatherArt.queasy(ci, p.pos, vid(p), at, PS)
 		if not p.checked_in:
 			RoomArt.box(ci, Rect2(p.pos + Vector2(5, 1), Vector2(6, 7)), Color(0.6, 0.33, 0.16), 1, INK, 1)
 			ci.draw_rect(Rect2(p.pos + Vector2(7, -1), Vector2(2, 2)), INK)
@@ -389,6 +406,7 @@ func room_live(ci: CanvasItem, r, px: Rect2, sailing: bool) -> void:
 			for i in 3:
 				var ph2: float = fmod(at * 0.35 + i * 0.33, 1.0)
 				ci.draw_arc(o + Vector2(34 + i * 26, 70 - i * 14), 3.0 + ph2 * 9.0, 0.0, TAU, 14, Color(1, 1, 1, 0.5 * (1.0 - ph2)), 1.0)
+			WeatherArt.slosh(ci, o, px.size, t, sea_state())
 		"casino":
 			if open:
 				var a: float = at * 5.0

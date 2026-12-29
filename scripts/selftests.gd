@@ -17,6 +17,7 @@ const SaveGame = preload("res://scripts/savegame.gd")
 const Sickbay = preload("res://scripts/sickbay.gd")
 const Suites = preload("res://scripts/suites.gd")
 const Tannoy = preload("res://scripts/tannoy.gd")
+const Weather = preload("res://scripts/weather.gd")
 
 var g
 
@@ -150,6 +151,8 @@ func save_self_test() -> void:
 	sick_self_test()
 	order_self_test()
 	suite_self_test()
+	specialist_self_test()
+	weather_self_test()
 
 
 func callout_self_test() -> void:
@@ -360,7 +363,7 @@ func breakdown_self_test() -> void:
 			break
 	var mend_ok: bool = first_job == "pool/mend" and g.room_open(pool) and pool.wear == 0.0 and bar.wear == 0.0 and pool.engineer == null and bar.engineer == null \
 		and absf(t_mend - (100.0 * Engineering.SECS_PER_POINT * 11.0 / 6.0 + Engineering.MEND_EXTRA) * e.fix_mult) < 0.2 and absf(t_service - 55.0 * Engineering.SECS_PER_POINT * e.fix_mult) < 0.2 \
-		and is_equal_approx(Engineering.size_mult(bar), 1.0) and Engineering.size_mult(first_room("toilet")) < 1.0 and t_mend > 3.0 * t_service and g.v_mends >= 2 and e.wage == 70.0
+		and is_equal_approx(Engineering.size_mult(bar), 1.0) and Engineering.size_mult(first_room("toilet")) < 1.0 and t_mend > 3.0 * t_service and g.v_mends >= 2 and e.wage == float(g.WAGE["engineer"])
 	# A room in fine fettle is left alone.
 	bar.wear = Engineering.WORN - 1.0
 	e.energy = 100.0      # rested: a long mend leaves them wanting the mess, which is not the point here
@@ -385,7 +388,7 @@ func breakdown_self_test() -> void:
 	bar = first_room("bar")
 	pool = first_room("pool")
 	var save_ok: bool = ok and bar.wear == 62.0 and pool.wear == Engineering.BROKEN and not g.room_open(pool) and g.count_crew("engineer") == 1 \
-		and g.crew.any(func(c): return c.role == "engineer" and c.name == who and c.wage == 70.0)
+		and g.crew.any(func(c): return c.role == "engineer" and c.name == who and c.wage == float(g.WAGE["engineer"]))
 	# Home port: the yard mends the broken one, bills for it, and leaves the worn one alone.
 	var purse: float = g.money
 	var yard_said: String = g.yard_repairs()
@@ -1905,3 +1908,355 @@ func suite_self_test() -> void:
 		"  no suite ", none_ok, ", bookings ", book_ok, " (", sold[20], " at 20%, ", sold[60], " at 60%, ", sold[80], " at 80%), lifeboats ", boats_ok, " (", seats, " seats), forecast ", fc_ok, ", fare ", fare_ok, " (x", Suites.mult_text(),
 		"), boards first into own suite ", own_ok, ", double spend ", spend_ok, " ($", snappedf(paid_r, 0.01), " and $", snappedf(paid_s, 0.01), ", trip ", trip_ok, "), fussier ", fuss_ok, ", singing ", sing_ok, " (mood -", snappedf(lost_r, 0.1), " and -", snappedf(lost_s, 0.1),
 		"), reputation ", rep_ok, " (", "%+.1f" % up, " and ", "%+.1f" % down, ", capped ", "%+.1f" % capped, "), rests in own suite ", rest_ok, ", bulldozed ", bull_ok, ", saved ", save_ok, ", old save ", old_ok, ", words ", words_ok, ", edges ", edges_ok, " ", edge)
+
+
+func specialist_self_test() -> void:
+	# What the two specialists are paid, what each brings besides, and what becomes of
+	# an engineer and a Master-at-Arms hired when they cost more.
+	var was_wear: bool = g.wear_on
+	for c in g.crew.duplicate():
+		if c.role == "engineer" or c.role == "officer":
+			g.dismiss(c)
+	g.phase = g.PH_PORT
+	# ---- the engines in tune
+	g.wear_on = true
+	var plain: float = g.FUEL_PER_BED * g.refit.value("fuel_mult")
+	var fc_none: Dictionary = g.forecast()
+	var none_ok: bool = is_equal_approx(g.fuel_per_bed(), plain)
+	g.hire("engineer")
+	var e = g.crew[-1]
+	var fc_one: Dictionary = g.forecast()
+	var one: float = g.fuel_per_bed()
+	g.hire("engineer")
+	var two: float = g.fuel_per_bed()
+	g.dismiss(g.crew[-1])
+	g.wear_on = false
+	var off: float = g.fuel_per_bed()
+	g.wear_on = true
+	var days: float = Ports.plan_days(g.stops).size()
+	var fuel_ok: bool = none_ok and is_equal_approx(one, plain * Engineering.TUNED) and is_equal_approx(two, one) and is_equal_approx(off, plain) and Engineering.TUNED == 0.80 \
+		and Engineering.fuel_mult(0) == 1.0 and Engineering.fuel_mult(3) == Engineering.TUNED \
+		and absf((float(fc_none["costs"]) - float(fc_one["costs"])) - (plain * (1.0 - Engineering.TUNED) * g.total_beds() * days - e.wage * (days + 0.9))) < 0.5
+	# ---- what they are paid
+	g.hire("officer")
+	var o = g.crew[-1]
+	var pay_ok: bool = e.wage == 60.0 and o.wage == 55.0 and float(g.WAGE["engineer"]) == 60.0 and float(g.WAGE["officer"]) == 55.0 and Roster.raise_for(60.0) == 6.0 and Roster.raise_for(55.0) == 6.0 \
+		and float(g.WAGE["steward"]) == 60.0 and float(g.WAGE["cleaner"]) == 45.0
+	# ---- order restored: everybody the singer had annoyed cheers up, once
+	g.pax.clear()
+	var z = test_pax()
+	z.rowdy = true
+	var near = test_pax(g.GANGWAY + Vector2i(2, 0))
+	var far = test_pax(g.GANGWAY + Vector2i(12, 0))
+	var deaf = test_pax(g.GANGWAY + Vector2i(2, 0))
+	var topped = test_pax(g.GANGWAY + Vector2i(2, 0))
+	for q in [z, near, far, deaf, topped]:
+		q.happy = 50.0
+		q.thought_t = 0.0
+		g.pax.append(q)
+	topped.happy = 98.0
+	for q in [near, far, topped]:
+		q.rowdy_by[z.get_instance_id()] = 9.0      # two verses' worth
+	var cheered: int = Order.relief(z, g.pax, g.TILE)
+	var again: int = Order.relief(z, g.pax, g.TILE)
+	var relief_ok: bool = cheered == 3 and again == 0 and near.happy == 54.5 and far.happy == 54.5 and deaf.happy == 50.0 and z.happy == 50.0 and topped.happy == 100.0 \
+		and near.thought == Order.ABOUT_TIME and far.thought != Order.ABOUT_TIME and deaf.thought != Order.ABOUT_TIME and near.rowdy_by.size() == 1 and Order.RELIEF == 0.5
+	# And through the game: one verse costs a neighbour the going rate, and the arrest hands half of it back.
+	g.pax.clear()
+	var was_rowdy: bool = g.rowdy_on
+	g.rowdy_on = true
+	z.pos = g.centre(g.GANGWAY + Vector2i(3, 0))
+	near.pos = g.centre(g.GANGWAY + Vector2i(4, 0))
+	near.happy = 70.0
+	near.rowdy_by.clear()
+	g.pax.append(z)
+	g.pax.append(near)
+	g.rowdy_verse(z)
+	var cost: float = 70.0 - near.happy
+	g.take_in_hand(o, z)
+	relief_ok = relief_ok and cost >= Order.HIT and is_equal_approx(near.happy, 70.0 - cost * (1.0 - Order.RELIEF)) and near.happy < 70.0
+	z.escort = null
+	g.crew_release(o)
+	g.rowdy_on = was_rowdy
+	g.pax.clear()
+	# ---- a save from when they cost $70 and $65: back on today's wage, keeping every rise they had been paid
+	e.trips = 7
+	e.wage = 77.0      # one rise paid at the old rate
+	e.ask = 7.0        # and another asked for
+	o.wage = 65.0
+	var names := [e.name, o.name]
+	var stew = null
+	for c in g.crew:
+		if c.role == "steward" and stew == null:
+			stew = c
+	var stew_was: float = stew.wage
+	var new_save: Dictionary = g.save_data()
+	var old_save: Dictionary = g.save_data()
+	old_save.erase("pay")
+	var ok: bool = new_save.get("pay") == 2 and SaveGame.write(96, old_save) and g.load_game(96)
+	var back := {}
+	for c in g.crew:
+		back[c.name] = c
+	var old_ok: bool = ok and back.has(names[0]) and back.has(names[1]) and back[names[0]].wage == 66.0 and back[names[0]].ask == 6.0 and back[names[0]].trips == 7 and back[names[1]].wage == 55.0 and back[names[1]].ask == 0.0 \
+		and back[stew.name].wage == stew_was
+	ok = SaveGame.write(96, new_save) and g.load_game(96)
+	back = {}
+	for c in g.crew:
+		back[c.name] = c
+	var new_ok: bool = ok and back[names[0]].wage == 77.0 and back[names[0]].ask == 7.0 and back[names[1]].wage == 65.0      # saved since the change: left exactly as it was
+	SaveGame.remove(96)
+	var sums_ok: bool = Roster.rebase("engineer", 70.0, 0.0, g.WAGE) == {"wage": 60.0, "ask": 0.0} and Roster.rebase("engineer", 91.0, 7.0, g.WAGE) == {"wage": 78.0, "ask": 6.0} \
+		and Roster.rebase("officer", 71.5, 6.5, g.WAGE) == {"wage": 61.0, "ask": 6.0} and Roster.rebase("steward", 66.0, 6.0, g.WAGE) == {"wage": 66.0, "ask": 6.0} and Roster.rebase("engineer", 500.0, 0.0, g.WAGE)["wage"] == 78.0
+	for c in g.crew.duplicate():
+		if c.role == "engineer" or c.role == "officer":
+			g.dismiss(c)
+	g.wear_on = was_wear
+	print("SPECIALIST TEST: ", "PASS" if fuel_ok and pay_ok and relief_ok and old_ok and new_ok and sums_ok else "FAIL", "  tuned engines ", fuel_ok, " ($", snappedf(plain, 0.01), " a bed, $", snappedf(one, 0.01), " with an engineer), wages ", pay_ok,
+		", relief ", relief_ok, " (", cheered, " cheered, a verse costs ", snappedf(cost, 0.1), " and ", snappedf(cost * Order.RELIEF, 0.1), " comes back), old save ", old_ok, " (engineer $77 asking $7 -> $66 asking $6, officer $65 -> $55), new save ", new_ok, ", sums ", sums_ok)
+
+
+func weather_self_test() -> void:
+	# The weather from end to end: nothing at all when it is off, the forecast, the long
+	# way round and its bill, a storm day (queasy passengers, the Pool shut, the rooms
+	# shaken), what helps, the words, and through a save old and new.
+	var w = g.weather
+	var was := [w.on, w.force, w.captain, g.wear_on, g.voyage, g.refit.level("stabilisers"), g.autotest]
+	var bis: float = Weather.BISCUITS if g.count_rooms("sickbay") > 0 else 1.0
+	g.pax.clear()
+	g.complaints.clear()
+	g.closed_until.erase("pool")
+	g.phase = g.PH_PORT
+	g.voyage = 3
+	g.refit.set_level("stabilisers", 0)
+	w.force = -1
+	w.captain = ""
+	w.roll = 0.99
+	w.prev = Weather.CALM
+	w.go_round = false
+	# ---- switched off: no forecast, no bill, no green faces
+	w.on = false
+	var fc_off: Dictionary = g.forecast()
+	for i in 40:
+		g.pax.append(test_pax())
+	w.sail(g)
+	g.phase = g.PH_SEA
+	g.port_today = {}
+	w.day_begins(g)
+	var off_ok: bool = w.outlook(g) == Weather.CALM and w.cost_ahead(g) == 0.0 and w.loo_load(g) == 1.0 and not w.posted(g) and w.today == Weather.CALM and w.v_rough == 0 \
+		and not g.pax.any(func(p): return p.queasy) and w.joy("pool") == 1.0 and w.report_line() == "" and w.status(g) == "" and float(fc_off["weather"]) == 0.0 and g.room_open(first_room("pool"))
+	var a = Weather.new()
+	var b = Weather.new()
+	var c = Weather.new()
+	a.setup(PackedStringArray(["--weather", "--seed=7"]), true)
+	b.setup(PackedStringArray(["--seed=7", "--weather=round"]), true)
+	c.setup(PackedStringArray(["--seed=7"]), true)
+	off_ok = off_ok and a.on and b.on and not c.on and a.roll == b.roll and a.captain == "" and b.captain == "round" and Weather.new().on
+	g.phase = g.PH_PORT
+	g.pax.clear()
+	# ---- the forecast: half the weeks calm, about a third choppy, the rest a storm; never two storms running; kinder waters; a calm maiden voyage
+	w.on = true
+	var tally := [0, 0, 0]
+	for i in 1000:
+		tally[Weather.state_for(i / 1000.0, Weather.CALM)] += 1
+	var fore_ok: bool = tally == [500, 320, 180] and Weather.state_for(0.99, Weather.STORM) == Weather.CHOPPY and Weather.state_for(0.6, Weather.STORM) == Weather.CHOPPY \
+		and Weather.roughness(["flipflop_cay"]) == 0.0 and Weather.roughness(["flipflop_cay", "crumblios"]) == 0.05 and Weather.roughness(["nippy_haven", "flipflop_cay"]) == 0.14 and Weather.roughness([]) == 0.0 \
+		and w.outlook(g) == Weather.STORM and w.posted(g) and w.forecast_text(g).begins_with("Storm: the Pool shut, %d%% queasy" % roundi(35.0 * bis))
+	w.prev = Weather.STORM
+	fore_ok = fore_ok and w.outlook(g) == Weather.CHOPPY
+	w.prev = Weather.CALM
+	g.voyage = 0
+	fore_ok = fore_ok and w.outlook(g) == Weather.CALM and not w.posted(g)
+	g.voyage = 3
+	for i in 60:      # home from a storm sixty times: the next forecast is never another
+		w.outlook_was = Weather.STORM
+		w.go_round = true
+		w.home(g)
+		fore_ok = fore_ok and w.outlook(g) < Weather.STORM and w.prev == Weather.STORM and not w.go_round and w.roll >= 0.0 and w.roll < 1.0
+	w.roll = 0.99
+	w.prev = Weather.CALM
+	# ---- the long way round: one step calmer, for fuel by the sea day and the bed, and the forecast owns up to both
+	var sea: int = Weather.sea_days(g.stops)
+	var days: float = Ports.plan_days(g.stops).size()
+	var bill: float = sea * (Weather.ROUND_DAY + Weather.ROUND_BED * g.total_beds())
+	var fc_storm: Dictionary = g.forecast()
+	var load_storm: float = w.loo_load(g)
+	var text_storm: String = w.button_text(g)
+	w.toggle(g)
+	var fc_round: Dictionary = g.forecast()
+	var round_ok: bool = sea >= 1 and w.go_round and w.ahead(g) == Weather.CHOPPY and is_equal_approx(w.round_cost(g), bill) and is_equal_approx(float(fc_round["weather"]), bill) and float(fc_storm["weather"]) == 0.0 \
+		and is_equal_approx(float(fc_round["costs"]) - float(fc_storm["costs"]), bill) and text_storm == "Go round it: $%d of fuel" % int(bill) and w.button_text(g) == "Sail straight through after all" \
+		and is_equal_approx(load_storm, 1.0 + 0.35 * bis * (Weather.LOO - 1.0) * sea / days) and is_equal_approx(w.loo_load(g), 1.0 + 0.12 * bis * (Weather.LOO - 1.0) * sea / days) \
+		and float(fc_storm["refunds"]) >= float(fc_off["refunds"]) and float(fc_storm["net"]) <= float(fc_off["net"]) and w.forecast_text(g).begins_with("Going round the storm: a chop instead") and w.advice(g) != ""
+	w.toggle(g)
+	round_ok = round_ok and not w.go_round and w.ahead(g) == Weather.STORM
+	# The weather glass in the top bar says what is coming, and a click on it opens the forecast like the forecast's own button.
+	var glass = g.hud["glass"]
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	g.menu.show_forecast = false
+	glass._gui_input(press)
+	var glass_ok: bool = g.menu.show_forecast and w.glass_tip(g).contains("storm") and w.glass_tip(g).ends_with("Click for the forecast.")
+	glass._gui_input(press)
+	round_ok = round_ok and glass_ok and not g.menu.show_forecast
+	# The forecast panel has a Weather row and one button: the long way round, and back again.
+	g.tool = ""
+	g.selected = null
+	g.sel_pax = null
+	g.sel_crew = null
+	g.menu.show_forecast = true
+	g.details.refresh()
+	var row_storm: Array = g.details.items.filter(func(it): return it.get("k") == "row" and it.get("l") == "Weather")
+	var panel_ok: bool = g.details.mode == "forecast" and g.details.act == "course" and g.details.btn_act.title == text_storm and row_storm.size() == 1 and str(row_storm[0]["v"]).begins_with("Storm: the Pool shut") \
+		and not g.details.items.any(func(it): return it.get("l") == "Going round")
+	g.details.do_act()
+	g.details.refresh()
+	panel_ok = panel_ok and w.go_round and g.details.btn_act.title == "Sail straight through after all" and g.details.items.any(func(it): return it.get("l") == "Going round" and str(it.get("v")).begins_with("$%d of fuel" % int(bill))) \
+		and g.details.items.any(func(it): return it.get("l") == "Weather" and str(it.get("v")).begins_with("Going round the storm"))
+	g.details.do_act()
+	g.details.refresh()
+	panel_ok = panel_ok and not w.go_round and g.details.btn_act.title == text_storm
+	g.menu.show_forecast = false
+	g.details.refresh()
+	round_ok = round_ok and panel_ok
+	g.autotest = false      # the warning at the gangway is for a captain, not a test run
+	var word: String = w.board_word(g)
+	var word2: String = w.board_word(g, true)
+	round_ok = round_ok and word.contains("$%d" % int(bill)) and word2 == word and w.board_word(g) == ""
+	g.autotest = true
+	w.captain = "round"      # the test captain who goes round storms
+	var purse: float = g.money
+	w.sail(g)
+	round_ok = round_ok and g.money == purse - bill and w.v_cost == bill and w.sailing == Weather.CHOPPY and w.outlook_was == Weather.STORM and w.go_round
+	g.money = purse
+	w.captain = ""           # and the one who sails through everything
+	w.sail(g)
+	round_ok = round_ok and g.money == purse and w.v_cost == 0.0 and w.sailing == Weather.STORM and not w.go_round
+	# ---- a storm day at sea
+	g.wear_on = true
+	g.phase = g.PH_SEA
+	g.port_today = {}
+	var pool = first_room("pool")
+	var bar = first_room("bar")
+	pool.wear = Engineering.BROKEN - 3.0
+	bar.wear = 10.0
+	for i in 200:
+		g.pax.append(test_pax())
+	var swimmer = g.pax[0]
+	swimmer.room = pool
+	swimmer.need = "fun"
+	swimmer.state = g.ST_QUEUE
+	pool.queue.append(swimmer)
+	var towel = g.pax[1]      # on the way to the Pool
+	towel.room = pool
+	towel.need = "fun"
+	towel.state = g.ST_WALK
+	var drinker = g.pax[2]    # and one on the way to the Bar, who carries on
+	drinker.room = bar
+	drinker.need = "fun"
+	drinker.state = g.ST_WALK
+	g.autotest = false      # (keeps the ROUGH: line out of the test output)
+	w.day_begins(g)
+	var turned_ok: bool = towel.state == g.ST_IDLE and towel.room == null and drinker.state == g.ST_WALK and drinker.room == bar
+	drinker.state = g.ST_IDLE
+	drinker.room = null
+	var green: int = g.pax.filter(func(p): return p.queasy).size()
+	var want: float = 200.0 * 0.35 * bis
+	var storm_ok: bool = w.today == Weather.STORM and green == w.v_queasy and absf(green - want) <= 35.0 and w.v_rough == 1 and w.v_shut == 1 and not g.room_open(pool) and is_equal_approx(float(g.closed_until["pool"]), g.DAY_LEN) \
+		and pool.queue.is_empty() and swimmer.state == g.ST_IDLE and pool.wear == Engineering.BROKEN - 1.0 and not Engineering.broken(pool) and bar.wear == 10.0 + 6.0 and w.joy("pool") == 0.0 and w.joy("bar") == 1.0 \
+		and g.lbl_tannoy.text.contains("Pool") and w.status(g) == ", storm" and g.pax.any(func(p): return p.thought == Weather.THOUGHT) and turned_ok
+	# A queasy passenger: the Toilets twice as often, less appetite, and the mood goes with it. The rowdy and the ill have troubles of their own.
+	var q = test_pax()
+	var r = test_pax()
+	for p in [q, r]:
+		p.queasy = true
+		p.needs["loo"] = 100.0
+		p.needs["food"] = 50.0
+	r.rowdy = true
+	w.pax_tick(g, q, 10.0)
+	w.pax_tick(g, r, 10.0)
+	var dec: Dictionary = q.T["decay"]
+	var tick_ok: bool = absf((100.0 - float(q.needs["loo"])) - float(g.DECAY["loo"]) * float(dec["loo"]) * 1.0 * 10.0) < 0.001 and absf((float(q.needs["food"]) - 50.0) - float(g.DECAY["food"]) * float(dec["food"]) * 0.6 * 10.0) < 0.001 \
+		and absf(q.happy - (70.0 - 0.04 * 10.0)) < 0.001 and float(r.needs["loo"]) == 100.0 and r.happy == 70.0
+	var q2 = test_pax()
+	var s2 = test_pax()
+	q2.queasy = true
+	g.step_pax(q2, 0.05)      # and through the game's own step
+	g.step_pax(s2, 0.05)
+	tick_ok = tick_ok and float(q2.needs["loo"]) < float(s2.needs["loo"]) and q2.happy < s2.happy
+	# A chop: one in five, the Pool open and half the fun, a gentler shake.
+	g.closed_until.erase("pool")
+	w.sailing = Weather.CHOPPY
+	bar.wear = 10.0
+	w.day_begins(g)
+	var green2: int = g.pax.filter(func(p): return p.queasy).size()
+	var chop_ok: bool = w.today == Weather.CHOPPY and absf(green2 - 200.0 * 0.12 * bis) <= 20.0 and g.room_open(pool) and w.joy("pool") == 0.5 and bar.wear == 12.0 and w.v_shut == 1 and w.v_rough == 2
+	# A day in port: the ship is tied up and nobody is queasy.
+	g.port_today = Ports.get_port("flipflop_cay")
+	w.day_begins(g)
+	chop_ok = chop_ok and w.today == Weather.CALM and not g.pax.any(func(p): return p.queasy) and w.joy("pool") == 1.0 and w.v_rough == 2
+	g.port_today = {}
+	# ---- what helps: stabilisers, and a Sick Bay's ginger biscuits
+	var shares := []
+	for lv in 3:
+		g.refit.set_level("stabilisers", lv)
+		shares.append(w.queasy_share(g, Weather.STORM))
+	g.refit.set_level("stabilisers", 0)
+	var help_ok: bool = is_equal_approx(shares[0], 0.35 * bis) and is_equal_approx(shares[1], 0.21 * bis) and is_equal_approx(shares[2], 0.105 * bis) and is_equal_approx(w.queasy_share(g, Weather.CHOPPY), 0.12 * bis) and Weather.LOO == 2.0 \
+		and w.queasy_share(g, Weather.CALM) == 0.0 and Weather.BISCUITS == 0.8 and Weather.refit_note().contains("40%") and Weather.refit_note().contains("70%")
+	# ---- the words
+	w.outlook_was = Weather.STORM
+	w.sailing = Weather.STORM
+	w.v_cost = 0.0
+	w.v_rough = 2
+	w.v_queasy = 19
+	var line_through: String = w.report_line()
+	w.v_cost = 220.0
+	w.sailing = Weather.CHOPPY
+	var line_round: String = w.report_line()
+	w.outlook_was = Weather.CHOPPY
+	w.sailing = Weather.CALM
+	w.v_rough = 0
+	var line_calm: String = w.report_line()
+	var words_ok: bool = line_through == "Weather: sailed through a storm. 2 rough days, 19 queasy." and line_round == "Weather: went round a storm for $220 of fuel and met a chop instead. 2 rough days, 19 queasy." \
+		and line_calm == "Weather: went round a chop for $220 of fuel." and Weather.MORNING[1].size() >= 3 and Weather.MORNING[2].size() >= 3 and Weather.POSTED.size() == 3 and Weather.tip() != "" \
+		and w.summary().begins_with("WEATHER: forecast choppy, went round, met calm")
+	w.outlook_was = Weather.CALM
+	w.v_cost = 0.0
+	words_ok = words_ok and w.report_line() == ""
+	# ---- through a save, then the same ship as a save from before there was weather, then one with nonsense in it
+	g.pax.clear()
+	g.closed_until.erase("pool")
+	pool.wear = 0.0
+	bar.wear = 0.0
+	g.phase = g.PH_PORT
+	w.roll = 0.9
+	w.prev = Weather.CHOPPY
+	w.go_round = true
+	var ok: bool = SaveGame.write(96, g.save_data())
+	var old_save: Dictionary = g.save_data()
+	old_save.erase("weather")
+	var silly: Dictionary = g.save_data()
+	silly["weather"] = {"roll": "lots", "prev": 99, "round": 7}
+	w.roll = 0.1
+	w.prev = Weather.CALM
+	w.go_round = false
+	ok = ok and g.load_game(96)
+	var save_ok: bool = ok and is_equal_approx(w.roll, 0.9) and w.prev == Weather.CHOPPY and w.go_round and w.today == Weather.CALM
+	ok = SaveGame.write(96, old_save) and g.load_game(96)
+	var old_ok: bool = ok and w.prev == Weather.CALM and not w.go_round and w.roll >= 0.0 and w.roll < 1.0 and w.today == Weather.CALM and w.v_cost == 0.0
+	ok = SaveGame.write(96, silly) and g.load_game(96)
+	old_ok = old_ok and ok and w.prev == Weather.STORM and not w.go_round and w.roll >= 0.0 and w.roll < 1.0
+	SaveGame.remove(96)
+	w.on = was[0]
+	w.force = was[1]
+	w.captain = was[2]
+	g.wear_on = was[3]
+	g.voyage = was[4]
+	g.refit.set_level("stabilisers", was[5])
+	g.autotest = was[6]
+	w.prev = Weather.CALM
+	w.go_round = false
+	print("WEATHER TEST: ", "PASS" if off_ok and fore_ok and round_ok and storm_ok and tick_ok and chop_ok and help_ok and words_ok and save_ok and old_ok else "FAIL", "  off-switch ", off_ok, ", forecast ", fore_ok, " (", tally[0] / 10, "/", tally[1] / 10, "/", tally[2] / 10,
+		"% calm/choppy/storm), goes round ", round_ok, " ($", int(bill), " for ", sea, " sea days and ", g.total_beds(), " beds), storm day ", storm_ok, " (", green, " of 200 queasy, Pool shut), queasy ", tick_ok, ", chop ", chop_ok, " (", green2,
+		" of 200), stabilisers ", help_ok, " (", roundi(shares[0] * 100.0), "/", roundi(shares[1] * 100.0), "/", roundi(shares[2] * 100.0), "%), words ", words_ok, ", saved ", save_ok, ", old save ", old_ok)

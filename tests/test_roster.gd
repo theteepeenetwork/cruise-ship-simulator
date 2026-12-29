@@ -105,6 +105,16 @@ func _init() -> void:
 	var wrong: Dictionary = Roster.clean({"name": "A B", "job": "engineer", "trait": "scrubber", "wage": 10}, ewages)
 	check(wrong["trait"] == Roster.trait_of("A B", "engineer") and wrong["wage"] == 70.0, "a cleaner's trait on an engineer and a wage below the basic are put right")
 	check(Roster.raise_for(70.0) == 7.0, "an engineer's rise is $7")
+	# Engineers and Masters-at-Arms were $70 and $65 a day and are now $60 and $55. A save from before comes back on the new wage.
+	var eased := {"steward": 60.0, "cleaner": 45.0, "engineer": 60.0, "officer": 55.0}
+	check(Roster.OLD_WAGE == {"engineer": 70.0, "officer": 65.0} and Roster.raise_for(60.0) == 6.0 and Roster.raise_for(55.0) == 6.0, "the old wages are remembered, and a rise on the new ones is $6")
+	check(Roster.rebase("engineer", 70.0, 0.0, eased) == {"wage": 60.0, "ask": 0.0} and Roster.rebase("officer", 65.0, 0.0, eased) == {"wage": 55.0, "ask": 0.0}, "an old engineer on $70 comes back on $60, an old Master-at-Arms on $65 on $55")
+	check(Roster.rebase("engineer", 84.0, 7.0, eased) == {"wage": 72.0, "ask": 6.0} and Roster.rebase("officer", 78.0, 0.0, eased) == {"wage": 67.0, "ask": 0.0}, "rises already paid are kept at the new rate, and a rise asked for is asked again at it")
+	check(Roster.rebase("steward", 72.0, 6.0, eased) == {"wage": 72.0, "ask": 6.0} and Roster.rebase("cleaner", 45.0, 0.0, eased) == {"wage": 45.0, "ask": 0.0}, "stewards and cleaners are left exactly as they were")
+	check(Roster.rebase("engineer", 9999.0, 0.0, eased)["wage"] == 78.0 and Roster.rebase("engineer", 10.0, 0.0, eased)["wage"] == 60.0, "a silly old wage comes back as no more than three rises, and no less than the basic")
+	var from_old: Dictionary = Roster.clean({"name": "Mavis Sprocket", "job": "engineer", "trait": "thumper", "trips": 7, "wage": 77.0, "ask": 7.0, "waited": 1}, eased, false)
+	var from_new: Dictionary = Roster.clean({"name": "Mavis Sprocket", "job": "engineer", "trait": "thumper", "trips": 7, "wage": 77.0, "ask": 7.0, "waited": 1}, eased)
+	check(from_old["wage"] == 66.0 and from_old["ask"] == 6.0 and from_old["trips"] == 7 and from_old["waited"] == 1 and from_new["wage"] == 77.0 and from_new["ask"] == 7.0, "clean() rebases only a save from before the change")
 	var turn_up := {"steward": 0, "cleaner": 0, "engineer": 0, "officer": 0}
 	for i in 42:
 		turn_up[Roster.newcomer_job(i)] += 1
