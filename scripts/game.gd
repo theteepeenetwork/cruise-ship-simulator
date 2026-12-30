@@ -1510,6 +1510,7 @@ func sim_step(dt: float) -> void:
 
 
 func begin_disembark() -> void:
+	charters.docked(self)      # before the Masters-at-Arms let go: who they had by the elbow
 	phase = PH_DISEMBARK
 	announce("home")
 	for c in crew:
@@ -1652,6 +1653,8 @@ func finish_voyage() -> void:
 			print("   " + weather.summary())
 		if lux.aboard(self):
 			print("   " + lux.summary())
+		if OS.get_cmdline_user_args().has("--goals"):
+			print(career.test_line(goals_done))
 		if ledger_on:
 			var lk: Array = ledger.keys()
 			lk.sort_custom(func(a, b): return float(ledger[a]) < float(ledger[b]))

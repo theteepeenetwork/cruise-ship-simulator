@@ -308,6 +308,14 @@ func report_text(new_goals: Array) -> String:
 	return "\n".join(lines)
 
 
+func test_line(new_goals: Array) -> String:
+	# --autotest --goals: what the cruise just ended ticked off, and where that leaves the captain.
+	var names: PackedStringArray = PackedStringArray()
+	for g in new_goals:
+		names.append("%s (%d)" % [str(g["title"]), int(g["anchors"])])
+	return "   GOALS: cruise %d met %d: %s. Anchors %d, %s; %d of %d goals" % [cruises, new_goals.size(), "nothing" if names.is_empty() else ", ".join(names), anchors(), rank_name(), done_count(), goal_count()]
+
+
 func reset() -> void:
 	done = {}
 	cruises = 0

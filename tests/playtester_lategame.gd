@@ -5,14 +5,18 @@ extends "res://tests/playtester_weather.gd"
 #   godot --path . -- --playtest=lategame --silent
 #
 # It starts where a long game ends up: the big two-deck test ship (the careless one, which
-# has deck to spare), Lifeboats at their largest, and $60,000. With real mouse events, the
+# has deck to spare), Lifeboats at their largest, and $90,000. With real mouse events, the
 # way tests/playtester_voyage.gd plays the rest, it builds Cabin Blocks past the lifeboat
-# seats and reads the build card and the tannoy; reads what the Cruise button has to say
-# when there are no bigger boats to buy; buys Tenders in Dry Dock; opens the chart, finds a
-# port still too small and one reached by tender, and plans a route through it; sails it;
+# seats and reads the build card and the tannoy; tries the padlocked Spa and Captain's Table
+# tiles below their rank, then builds both from the shelf and hires their stewards; reads
+# what the Cruise button has to say when there are no bigger boats to buy, and the
+# forecast's "The ship wants" row; buys Tenders in Dry Dock; opens the chart, finds a
+# port still too small and one reached by tender, and plans a route through it; sails it,
+# opening the Spa's panel and the Captain's Table's before and after the evening sitting;
 # comes home to a commission that opens by itself, accepts it with a click, sails again and
-# reads its conditions at sea and its line in the report; reads the tally in the Goals
-# footer; then saves, starts a New game and loads the save back.
+# reads its conditions at sea and its line in the report; turns the Goals panel to its
+# Earlier and Later pages and reads the tally in its footer; then saves, starts a New game
+# and loads the save back.
 # All along it checks that nothing lies over anything else, that every announcement fits
 # the banner and that every panel is inside 1280x764.
 # What it SETS UP rather than waits for is printed as LATEGAME SETUP lines.
@@ -21,22 +25,27 @@ extends "res://tests/playtester_weather.gd"
 
 const Charters = preload("res://scripts/charters.gd")
 const Seats = preload("res://scripts/seats.gd")
+const Luxury = preload("res://scripts/luxury.gd")
+const Forecast = preload("res://scripts/forecast.gd")
 
 const LATE_STEPS := {
 	1: "Cabin Blocks past the lifeboat seats: the build card, the tannoy",
-	2: "The Cruise button when there are no bigger boats to buy",
-	3: "Dry Dock: the bigger Hold, and two sets of Tenders",
-	4: "The chart: a port too small, a port by tender, a route",
-	5: "The provisions for 200, and a cruise that anchors off",
-	6: "A commission opens by itself, and is accepted with a click",
-	7: "The chartered cruise: conditions at sea, the report's line",
-	8: "The Goals footer, then save, New game and load",
+	2: "The Spa and the Captain's Table: padlocked, then built",
+	3: "The Cruise button, and what the ship wants",
+	4: "Dry Dock: the bigger Hold, and two sets of Tenders",
+	5: "The chart: a port too small, a port by tender, a route",
+	6: "A cruise that anchors off; the Spa and the Table at sea",
+	7: "A commission opens by itself, and is accepted with a click",
+	8: "The chartered cruise: conditions at sea, the report's line",
+	9: "Goals and its Later page, then save, New game and load",
 }
+const PURSE := 90000.0
 const LETTER := "inspectors"
 const LIMIT := 1500.0      # two cruises with most of 200 aboard take longer than the voyage pilot's quarter of an hour
 
 var fee := 0.0
 var kept := false
+var built := {}            # "spa" and "table" -> the room, once it stands
 
 
 func _ready() -> void:
@@ -89,7 +98,7 @@ func fits_box(l: Label, what: String) -> void:
 func free_spot(type: String) -> Vector2i:
 	# Somewhere on the main deck the room in hand would fit, clear of the panels, as a player would find by eye.
 	for y in range(3, 16):
-		for x in range(8, 31):
+		for x in range(5, 31):
 			var c := Vector2i(x, y)
 			var px: Vector2 = tile_px(c)
 			if px.x > 880.0 or px.y < 150.0 or px.y > 600.0:
@@ -137,8 +146,8 @@ func run() -> void:
 			"started in port on the big two-deck test ship (--bigship=careless): %d beds, %d lifeboat seats, hull and Lifeboats at their largest" % [g.total_beds(), g.pax_limit()]):
 		finish()
 		return
-	g.money = 60000.0
-	faked("the purse holds $60,000 (g.money)")
+	g.money = PURSE
+	faked("the purse holds $90,000 (g.money)")
 	for goal in g.career.GOALS:      # far enough up the ladder for the post to bring commissions
 		if g.career.rank() < Charters.FROM_RANK - 1:
 			g.career.done[goal["id"]] = true
@@ -151,6 +160,7 @@ func run() -> void:
 	say("Ship: %d rooms, %d beds, %d seats, %d crew, $%d. Top bar: %s" % [g.rooms.size(), g.total_beds(), g.pax_limit(), g.crew.size(), int(g.money), g.lbl_status.text])
 	await shot("start")
 	await step_build()
+	await step_luxury()
 	await step_cruise_button()
 	await step_dock()
 	await step_chart()
@@ -229,7 +239,7 @@ func step_build() -> void:
 
 
 func step_cruise_button() -> void:
-	begin(2)
+	begin(3)
 	var cb = g.menu.btn["cruise"]
 	var want: String = Seats.quiet_note(g)
 	await move(centre_of(cb))
@@ -257,12 +267,21 @@ func step_cruise_button() -> void:
 		if str(line).contains("lifeboat"):
 			tip = str(line)
 	check(tip == g.boats_tip() and tip.ends_with("there are no bigger lifeboats to buy."), "and under it: \"%s\"" % tip)
+	# What the ship wants: the rooms people queue for against the headcount about to sail. This is the careless ship, so it has a list.
+	var pax: int = int(g.forecast()["pax"])
+	var wants: Dictionary = Forecast.wants(g, pax)
+	var row: String = str(fr.get("The ship wants", ""))
+	check(row == str(wants["text"]) and row != "", "the forecast's The ship wants row reads \"%s\"" % (row if row != "" else "(missing)"))
+	check(not bool(wants["ok"]) and row.ends_with(", for %d aboard" % pax) and row.contains(" of "), "it names what a ship of %d is short of, each against what she wants (%d kinds of room)" % [pax, (wants["short"] as Array).size()])
+	for it in g.details.items:
+		if str(it["k"]) == "row" and str(it["l"]) == "The ship wants":
+			check(g.details.global_position.y + float(it["y"]) + float(it["h"]) <= g.details.global_position.y + g.details.size.y, "and the whole row is inside the panel (%d lines of it)" % roundi((float(it["h"]) - 13.0) / 20.0))
 	await shot("forecast_past_the_seats")
 	await close_details()
 
 
 func step_dock() -> void:
-	begin(3)
+	begin(4)
 	await open_shelf()
 	await click_ctrl(g.menu.cruise["dock"], "Dry Dock on the shelf")
 	await sleep(0.5)
@@ -308,7 +327,7 @@ func hover_port(id: String) -> void:
 
 
 func step_chart() -> void:
-	begin(4)
+	begin(5)
 	await open_shelf()
 	await click_ctrl(g.menu.cruise["voyage"], "Plan Voyage on the shelf")
 	await sleep(0.6)
@@ -356,7 +375,7 @@ func step_chart() -> void:
 
 
 func step_first_cruise() -> void:
-	begin(5)
+	begin(6)
 	await open_shelf()
 	await click_ctrl(g.menu.cruise["provisions"], "Provisions on the shelf")
 	await sleep(0.5)
@@ -378,6 +397,7 @@ func step_first_cruise() -> void:
 		return
 	check(g.exc.tender.has("sangria_sands"), "Sangria Sands is down as a tender port for this cruise")
 	await set_speed(4)
+	await rooms_at_sea()
 	var ok: bool = await wait_for(func(): return g.phase == g.PH_SEA and not g.port_today.is_empty(), 400.0, "the port day")
 	if check(ok and str(g.port_today.get("id", "")) == "sangria_sands", "the ship reaches Sangria Sands"):
 		await set_speed(1)
@@ -390,11 +410,172 @@ func step_first_cruise() -> void:
 		return
 	var rep: String = await report_fits("the cruise by tender")
 	check(not rep.contains("Charter"), "no commission was under way, and the report has no line about one")
+	var lux_line: String = g.lux.report_line(g).strip_edges()
+	check(lux_line.begins_with("Spa: ") and lux_line.contains("Captain's Table: ") and rep.contains(lux_line) and g.report_panel.body.get_parsed_text().contains(lux_line), "the report has the two rooms' line: \"%s\"" % lux_line)
 	await shot("report_by_tender")
 
 
+func rooms_at_sea() -> void:
+	# The first morning: each room's own panel. Then the evening, when the Captain's cards have gone out.
+	var spa = built.get("spa")
+	var table = built.get("table")
+	if not check(spa != null and table != null, "both rooms were built, to be looked into at sea"):
+		return
+	var ok: bool = await wait_for(func(): return g.phase == g.PH_SEA and g.day == 1 and g.day_t > 8.0, 420.0, "the first morning at sea")
+	if not check(ok and g.day_t < Luxury.CALL_AT * g.DAY_LEN, "at sea on the first morning (%s)" % g.lbl_status.text):
+		return
+	await set_speed(1)
+	await click_room(spa, "the Spa")
+	var r: Dictionary = rows()
+	say("   the Spa's panel: %s" % str(r))
+	check(g.details.title == "Spa" and str(r.get("Calmed", "")) == "%d this cruise, of %d treatments" % [g.lux.v_calmed, g.lux.v_spa] and r.has("Could use it"), "the Spa's panel has its two rows: Calmed \"%s\", Could use it \"%s\"" % [r.get("Calmed", "(missing)"), r.get("Could use it", "(missing)")])
+	details_fit("the Spa's panel")
+	await shot("spa_panel")
+	await click_room(table, "the Captain's Table")
+	r = rows()
+	say("   the Captain's Table's panel: %s" % str(r))
+	check(g.details.title == "Captain's Table" and str(r.get("This evening", "")) == "Invitations go out this evening", "the Captain's Table's panel says of this evening: \"%s\"" % r.get("This evening", "(missing)"))
+	details_fit("the Captain's Table's panel, in the morning")
+	await shot("table_panel_morning")
+	await close_details()
+	await set_speed(4)
+	ok = await wait_for(func(): return g.phase == g.PH_SEA and (int(g.lux.asked.get(table, -1)) == g.day or g.day_t > Luxury.LAST_ORDERS * g.DAY_LEN or g.day > 1), 200.0, "the evening's invitations")
+	await set_speed(1)
+	if check(ok and int(g.lux.asked.get(table, -1)) == g.day, "the invitations went out (the table had its steward: %s)" % str(g.room_open(table))):
+		check(tannoy_said("The Captain requests the pleasure of"), "the tannoy announced dinner: \"%s\"" % (g.tannoy.text if g.tannoy.text.begins_with("The Captain") else "The Captain requests the pleasure of... (in the log)"))
+		if g.tannoy.text.begins_with("The Captain"):
+			banner_whole("the dinner announcement")
+		await sleep(2.0)
+		await click_room(table, "the Captain's Table, in the evening")
+		r = rows()
+		var word: String = str(r.get("This evening", ""))
+		check(word.begins_with("Sitting now: ") or word == "Dinner is over", "its panel now says: \"%s\"" % word)
+		details_fit("the Captain's Table's panel, in the evening")
+		await shot("table_panel_evening")
+		await close_details()
+	await set_speed(4)
+
+
+func tip_whole(b, what: String) -> void:
+	# The bottom bar's own tooltip, as scripts/menu_bar.gd draws it for the button under the pointer: is all of it on screen, and clear of its button?
+	var font: Font = ThemeDB.fallback_font
+	var ts: Vector2 = font.get_multiline_string_size(b.tip, HORIZONTAL_ALIGNMENT_LEFT, 190, 13)
+	var w: float = minf(210.0, ts.x + 20.0)
+	var h: float = ts.y + 14.0
+	var at := Vector2(clampf(b.global_position.x + (b.size.x - w) / 2.0, 4.0, 1276.0 - w), b.global_position.y - 9.0 - h)
+	var box := Rect2(at, Vector2(w, h))
+	check(g.menu.tip_key != "" and SCREEN.encloses(box) and not box.intersects(Rect2(b.global_position, b.size)), "%s: its tooltip is up, inside 1280x764 and clear of the tile (%s)" % [what, str(box)])
+	if g.details.visible:
+		check(not box.intersects(Rect2(g.details.global_position, g.details.size)), "%s: and clear of the info box" % what)
+
+
+func step_luxury() -> void:
+	begin(2)
+	await click_ctrl(g.menu.btn["build"], "Build on the bottom bar")
+	await sleep(0.3)
+	check(g.menu.open == "build", "the Build shelf is open")
+	check(g.career.rank() < int(Luxury.RANK["spa"]) and not g.lux.open_all, "the captain is a %s: not yet of a rank for either room" % g.career.rank_name())
+	var money: float = g.money
+	for type in Luxury.TYPES:
+		var tile = g.menu.tiles[type]
+		var room_name: String = str(g.DEFS[type]["name"])
+		check(tile.is_visible_in_tree() and SCREEN.encloses(Rect2(tile.global_position, tile.size)), "the %s tile is on the shelf, inside 1280x764" % room_name)
+		await move(centre_of(tile))
+		await sleep(0.6)
+		var want: String = "For a %s. Head office does not sign for a %s until then: see Goals." % [g.career.rank_name_at(int(Luxury.RANK[type])), room_name]
+		check(tile.locked and g.menu.hovered == tile and tile.tip == want, "it is padlocked, and its tooltip says why: \"%s\"" % tile.tip)
+		tip_whole(tile, "the padlocked %s tile" % room_name)
+		say("click (%d, %d)  the padlocked %s tile" % [int(centre_of(tile).x), int(centre_of(tile).y), room_name])
+		await press(centre_of(tile))
+		await sleep(0.4)
+		check(g.tool == "" and is_equal_approx(g.money, money) and g.count_rooms(type) == 0, "a click on it picks nothing up and costs nothing")
+		await shot("%s_padlocked" % type)
+	for goal in g.career.GOALS:
+		if g.career.rank() < int(Luxury.RANK["table"]):
+			g.career.done[goal["id"]] = true
+	faked("more goals are ticked off, for the rank of %s (career.done): head office now signs for both rooms" % g.career.rank_name())
+	await sleep(0.4)
+	for type in [Luxury.TABLE, Luxury.SPA]:      # the bigger first: the careless deck has one gap that takes it
+		var tile = g.menu.tiles[type]
+		var room_name: String = str(g.DEFS[type]["name"])
+		var cost: float = float(g.DEFS[type]["cost"])
+		check(not tile.locked and not tile.dear, "the %s tile is no longer padlocked, and the purse runs to it" % room_name)
+		await click_ctrl(tile, "the %s tile on the shelf" % room_name)
+		await sleep(0.4)
+		if not check(g.tool == type and g.details.visible and g.details.mode == "build", "a %s is in hand and the info box describes it" % room_name):
+			continue
+		var r: Dictionary = rows()
+		say("   the card: %s" % str(r))
+		check(str(r.get("Guests pay", "")).begins_with("$%d" % int(g.DEFS[type]["price"])) and not r.has("Rank"), "the card's Guests pay row reads \"%s\", and it has no Rank row now" % r.get("Guests pay", "(missing)"))
+		check((r["text"] as Array).has(Luxury.card_text(type)), "and it says what the room is for")
+		details_fit("%s in hand" % room_name)
+		check(g.details.global_position.y + g.details.size.y <= g.menu.shelves["build"].global_position.y, "the info box ends above the Build shelf (%d of %d)" % [int(g.details.global_position.y + g.details.size.y), int(g.menu.shelves["build"].global_position.y)])
+		await shot("card_%s" % type)
+		var spot: Vector2i = free_spot(type)
+		if not check(spot.x >= 0, "there is room on the main deck for a %s" % room_name):
+			continue
+		await point_at(tile_px(spot))
+		await move(tile_px(spot) + Vector2(2, 0))
+		await move(tile_px(spot))
+		check(g.hover == spot and g.can_place(type, spot, g.door), "the pointer is over %s and the ghost fits there" % str(spot))
+		check(get_viewport().gui_get_hovered_control() == null, "nothing lies over the deck there (found %s)" % under_pointer())
+		money = g.money
+		await click_at(tile_px(spot), "the deck at %s, to place the %s" % [str(spot), room_name])
+		await sleep(0.5)
+		if check(g.count_rooms(type) == 1 and is_equal_approx(g.money, money - cost), "a %s stands there: $%d paid, $%d left" % [room_name, int(cost), int(g.money)]):
+			for room in g.rooms:
+				if room.type == type:
+					built[type] = room
+	var out: Vector2 = tile_px(Vector2i(20, 9))
+	await move(out)
+	await press(out, MOUSE_BUTTON_RIGHT)
+	check(g.tool == "", "a right-click puts the tool down")
+	await shut_shelf()
+	check(g.lux.aboard(g) and g.lux.spas == 1 and g.lux.tables == 1, "the ship has a Spa and a Captain's Table")
+	await shot("both_built")
+	# Each wants a steward of its own, from the Purser's Office.
+	for i in built.size():
+		if g.office.waiting("steward").is_empty():
+			g.hire("steward")
+			faked("nobody is on the quay for Steward, so one is hired without the office (g.hire)")
+		else:
+			await hire("steward")
+	await close_office()
+	var staffed := 0
+	for room in g.rooms:
+		staffed += 1 if g.STAFFED.has(room.type) else 0
+	check(g.count_crew("steward") >= staffed, "there is a steward for every room that wants one (%d for %d)" % [g.count_crew("steward"), staffed])
+
+
+func goals_page(gp, what: String) -> void:
+	# One page of the Goals panel: three tiers of rows, none on another, every word inside its box.
+	var things: Array = [["the page button", gp.btn_page], ["Done", gp.btn_done], ["the footer", gp.lbl_summary], ["the hint", gp.lbl_hint]]
+	var shown := 0
+	var tight := ""
+	for h in gp.heads:
+		if h.visible:
+			things.append(["the heading %s" % h.text, h])
+	for id in gp.rows:
+		var row: Dictionary = gp.rows[id]
+		if not row["panel"].visible:
+			continue
+		shown += 1
+		things.append(["the row %s" % id, row["panel"]])
+		for k in ["title", "reward", "desc", "progress"]:
+			var l: Label = row[k]
+			var words: Rect2 = ink_of(l)
+			if words.size.x > l.size.x + 2.0 or words.size.y > l.size.y + 2.0:
+				tight += "%s %s (%d by %d px in %d by %d); " % [id, k, int(words.size.x), int(words.size.y), int(l.size.x), int(l.size.y)]
+		if ink_of(row["title"]).end.x > row["reward"].global_position.x + row["reward"].size.x - ink_of(row["reward"]).size.x:
+			tight += "%s title runs into its reward; " % id
+	no_overlap(things, what)
+	check(tight == "", "%s: every title, reward, description and progress line fits its box (%d goals)%s" % [what, shown, "" if tight == "" else ": " + tight])
+	for cell in gp.ladder:
+		fits_box(cell["name"], "%s: the rank \"%s\"" % [what, cell["name"].text])
+
+
 func step_letter() -> void:
-	begin(6)
+	begin(7)
 	var cp = g.charter_panel
 	check(not cp.visible, "no letter yet: the ship is not home")
 	var mark: String = newest()
@@ -460,7 +641,7 @@ func step_letter() -> void:
 
 
 func step_chartered() -> void:
-	begin(7)
+	begin(8)
 	await stock_hold()
 	var money: float = g.money
 	if not await board("the chartered cruise"):
@@ -500,7 +681,7 @@ func step_chartered() -> void:
 
 
 func step_goals_and_save() -> void:
-	begin(8)
+	begin(9)
 	var cp = g.charter_panel
 	await click_ctrl(g.btn_next, "Back to port")
 	await sleep(1.2)
@@ -518,6 +699,34 @@ func step_goals_and_save() -> void:
 		fits_box(gp.lbl_summary, "the footer's line")
 		no_overlap([["summary", gp.lbl_summary], ["hint", gp.lbl_hint], ["Done", gp.btn_done]], "the Goals footer")
 		await shot("goals_tally")
+		# Four tiers, three columns: the panel opens on the later three for a captain past the first tier, and a button turns the page.
+		var last: int = g.career.TIERS.size() - 3
+		check(gp.btn_page.visible and gp.page == last and gp.btn_page.text == "<  Earlier goals", "with the first tier done it opens on the later page, and its button reads \"%s\"" % gp.btn_page.text)
+		await click_ctrl(gp.btn_page, "Earlier goals")
+		await sleep(0.4)
+		check(gp.page == 0 and gp.btn_page.text == "Later goals  >", "the first three tiers, and the button now reads \"%s\"" % gp.btn_page.text)
+		var shown: Array = []
+		for h in gp.heads:
+			if h.visible:
+				shown.append(h.text)
+		check(shown == ["Finding Your Sea Legs", "Going Concern", "Floating Empire"], "its columns are headed %s" % str(shown))
+		goals_page(gp, "Goals, the earlier page")
+		await shot("goals_earlier")
+		await click_ctrl(gp.btn_page, "Later goals")
+		await sleep(0.4)
+		shown = []
+		for h in gp.heads:
+			if h.visible:
+				shown.append(h.text)
+		check(gp.page == last and shown == ["Going Concern", "Floating Empire", "Ruling the Waves"], "Later goals turns to %s" % str(shown))
+		var admiral := 0
+		for goal in g.career.GOALS:
+			if str(goal["tier"]) == "admiral" and gp.rows[goal["id"]]["panel"].visible:
+				admiral += 1
+		check(admiral == 6, "all six of the Admiral's goals are on it (%d)" % admiral)
+		check(gp.rows["cucumber_shortage"]["progress"].text != "" and gp.rows["top_table"]["progress"].text != "", "the Spa's and the Captain's Table's goals count what the first cruise did: \"%s\" and \"%s\"" % [gp.rows["cucumber_shortage"]["progress"].text, gp.rows["top_table"]["progress"].text])
+		goals_page(gp, "Goals, the later page")
+		await shot("goals_later")
 		await click_ctrl(gp.btn_done, "Done")
 		await sleep(0.4)
 	# ---- save, New game, load
@@ -529,6 +738,8 @@ func step_goals_and_save() -> void:
 	var lost: int = g.charters.lost
 	var earned: float = g.charters.earned
 	var size: int = g.charters.size
+	var spa_n: int = g.career.t_spa
+	var covers: int = g.career.t_covers
 	await click_ctrl(g.hud["menu"], "Menu on the top bar")
 	await sleep(0.4)
 	check(g.menu_bg.visible, "the menu opens")
@@ -568,6 +779,7 @@ func step_goals_and_save() -> void:
 	await sleep(1.0)
 	check(not g.menu_bg.visible and g.phase == g.PH_PORT and g.voyage == voyage, "the save loads: in port, after cruise %d" % voyage)
 	check(is_equal_approx(g.money, money) and g.rooms.size() == rooms and g.total_beds() == 208 and g.upper_deck, "the money and the ship are the same ($%d, %d rooms, %d beds on two decks)" % [int(g.money), g.rooms.size(), g.total_beds()])
+	check(g.lux.aboard(g) and g.lux.spas == 1 and g.lux.tables == 1 and g.career.t_spa == spa_n and g.career.t_covers == covers, "the Spa and the Captain's Table are back, and so are their tallies (%d treatments, %d dinners)" % [g.career.t_spa, g.career.t_covers])
 	check(crew_sheet() == crew, "every crew member is back (%d of them)" % g.crew.size())
 	check(g.refit.is_maxed("tenders") and g.refit.is_maxed("hold") and g.refit.is_maxed("lifeboats") and g.prov.capacity == 2000 and g.pax_limit() == 200, "the Tenders, the Hold of %d and the Lifeboats are still fitted" % g.prov.capacity)
 	check(g.stops == ["sangria_sands"], "the route by tender is still planned: %s" % str(g.stops))

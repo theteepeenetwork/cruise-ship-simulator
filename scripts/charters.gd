@@ -23,6 +23,7 @@ extends RefCounted
 
 const Ports = preload("res://scripts/ports.gd")
 const Suites = preload("res://scripts/suites.gd")
+const Order = preload("res://scripts/order.gd")
 
 const FROM_RANK := 3          # the third rank of the career ladder, counting the Pedalo Operator as the first
 const FEE_PER_SEAT := 160.0   # a commission "worth" 1.0 pays this for every seat the ship carries past FEE_FREE_SEATS
@@ -91,6 +92,7 @@ var quiet := false          # no letter opens by itself: tests and screenshots d
 var offer := ""             # the commission on the desk, or under way
 var taken := false          # accepted
 var settled := false        # judged: the report has said how it went
+var in_hand := 0            # singers a Master-at-Arms had by the elbow, or had not had time to hear, when the ship docked: not "left singing"
 var last := ""              # the one offered before, so the post does not repeat itself
 var fare := 2               # the ticket price level when the ship sailed
 var size := 0               # the seats the letter was written for: the fee and the conditions that scale follow it
@@ -242,6 +244,7 @@ func home(g) -> void:
 	taken = false
 	settled = false
 	size = 0
+	larder(g)
 	var next: String = pick(g)
 	if not open_for(g):
 		return
@@ -255,11 +258,18 @@ func home(g) -> void:
 		g.charter_panel.show_offer()
 
 
+func larder(g) -> void:
+	# A commission that padlocks the Bar wants no drink bought: the Provisions list is told so, from the letter being
+	# accepted (or, for the test captain who prepares, read) until the ship is home again.
+	g.prov.dry = on and offer != "" and (taken or (auto and prepare)) and not settled and (current().get("shut", []) as Array).has("bar")
+
+
 func accept(g) -> void:
 	var c: Dictionary = current()
 	if c.is_empty() or taken or g.phase != g.PH_PORT:
 		return
 	taken = true
+	larder(g)
 	g.announce_text(str(c["accept"]))
 
 
@@ -272,6 +282,7 @@ func decline(g) -> void:
 
 func sail(g) -> void:
 	# The ship is leaving. A commission is taken or it is gone.
+	in_hand = 0
 	if not on:
 		return
 	if auto:
@@ -287,6 +298,7 @@ func sail(g) -> void:
 		size = mini(size, g.ship_size())      # the fee is for the ship that sails: one cut down since the letter came is paid as the smaller ship she now is
 	fare = int(g.prices.level("fare"))
 	lock_up(g)
+	larder(g)
 
 
 func first_post(g) -> void:
@@ -345,6 +357,18 @@ func pax_cap(g) -> int:
 	return maxi(1, int(floor(g.ship_size() * float(current()["cap"]))))
 
 
+func docked(g) -> void:
+	# The gangway is down, and the Masters-at-Arms let go of whoever they had. A singer who was being walked to bed, or
+	# had one on the way, or had only just started, was seen to as far as anybody could: the Duchess lost her birthday
+	# to those seven cruises in eleven, with three Masters-at-Arms aboard and every one of them busy.
+	in_hand = 0
+	if not on:
+		return
+	for p in g.pax:
+		if p.rowdy and p.state != g.ST_GONE and not g.asleep_it_off(p) and (p.escort != null or p.rowdy_t < Order.NOTICE):
+			in_hand += 1
+
+
 func stats(g) -> Dictionary:
 	# What the conditions are judged on that the career goals never asked about. Nothing at all with charters off.
 	if not on:
@@ -353,7 +377,7 @@ func stats(g) -> Dictionary:
 	for d in g.schedule:
 		if str(d["type"]) == "port" and not ruins.has(str(d["port"])) and str(Ports.get_port(str(d["port"])).get("region", "")) == "ruins":
 			ruins.append(str(d["port"]))
-	return {"rowdy": g.v_rowdy, "sang_on": maxi(0, g.v_rowdy - g.v_escorted), "ill": g.v_ill, "breakdowns": g.v_breaks, "fare_level": fare, "ruins_ports": ruins.size(),
+	return {"rowdy": g.v_rowdy, "sang_on": maxi(0, g.v_rowdy - g.v_escorted - in_hand), "ill": g.v_ill, "breakdowns": g.v_breaks, "fare_level": fare, "ruins_ports": ruins.size(),
 		"storm_through": 1 if (g.weather.sailing == g.weather.STORM and g.weather.v_rough >= 1) else 0,
 		"charters_won": won, "charters_lost": lost, "charters_fees": earned}
 

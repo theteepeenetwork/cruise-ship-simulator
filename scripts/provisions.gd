@@ -117,6 +117,12 @@ var stock: Dictionary = {}       # stock[line][tier] -> int units
 var stats: Dictionary = {}       # running totals since reset_stats(); see reset_stats()
 
 
+# A commission has the Bar padlocked from gangway to gangway (scripts/charters.gd sets it): the shopping list leaves the
+# drink ashore. Bought all the same, it sat in the Hold of the ship of 200 all week, 770 units of her 2,000, and was
+# still there for the next cruise, which sailed with half its food and 165 to 358 customers at an empty Buffet.
+var dry := false
+
+
 func _init(p_capacity: int = DEFAULT_CAPACITY) -> void:
 	capacity = maxi(0, p_capacity)
 	for line in LINES:
@@ -343,6 +349,8 @@ func shortfall(pax: int, days: int, food_tier: String = "decent") -> Dictionary:
 	for line in LINES:
 		var want: int = int(rec[line])
 		var n := maxi(0, want - units(line))
+		if dry and line == "drink":
+			n = 0      # nobody is to be served one, so none is wanted: what is aboard already stays where it is
 		out[line] = n
 		total += n
 	out["total"] = total

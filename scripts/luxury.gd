@@ -40,7 +40,7 @@ const SPA_REST := 30.0          # lying down
 const QUEUE_SEEN := 1           # nobody sets off for a Spa with more than this many to a couch waiting or already on their way
 const SPA_AGAIN := 25.0         # seconds before somebody who found it shut or full looks again
 const PRESSING := 40.0          # a need this low comes first
-const URGENT := 20.0            # and somebody this tired lies down before they dine
+const URGENT := 28.0            # and somebody this tired lies down before they dine: it was 20, and they nodded off in the soup
 # ---- the Captain's Table
 const CALL_AT := 0.40           # share of the day gone when the table starts looking for its steward
 const EVENING := 0.48           # when the invitations go out, just ahead of the dinner gong
@@ -50,6 +50,10 @@ const MIN_SPEND := 0.9          # the Captain does not ask those who would send 
 const DINE := 8.0               # mood for an evening at the table
 const DINE_SUITE := 12.0        # and this much more for a Suite guest, who was expecting to be asked
 const NO_DINNER := 6.0          # what an empty larder does to a guest of the Captain
+const FRESHEN := 60.0           # a guest whose need of the Toilets is below this calls there on the way: dinner is a long sit
+const TABLE_FUN := 45.0         # the Captain's anecdotes pass an evening
+const TABLE_REST := 25.0        # and it is a sit down
+const DRESSING := 40.0          # nobody on their way to the Captain's Table is bored: getting ready is half of it
 # ---- the forecast: fitted to what the two rooms took on the test ships of 40, 72 and 200 (README, "What the Spa and the Captain's Table are worth")
 const SPA_USE := 0.75           # share of a Spa's couches kept busy through the day when there are people who want it
 const SPA_SHARE := 0.10         # treatments a day for each passenger aboard who is not well-off: the cross and the queasy
@@ -194,6 +198,8 @@ func invite(g, table) -> void:
 
 func wants(g, p) -> bool:
 	# From the game's decide(): true if this passenger has just set off for the Captain's Table or the Spa.
+	if p.need == "dine" or p.need == SPA:
+		p.need = ""      # left over from a room that was pulled down round them
 	if g.phase != g.PH_SEA or not aboard(g):
 		return false
 	if p.dine != null:
@@ -202,8 +208,11 @@ func wants(g, p) -> bool:
 			p.dine = null      # too late, or the table has gone
 		elif float(p.needs["loo"]) < PRESSING or float(p.needs["rest"]) < URGENT:
 			return false      # not just yet: the card is still good when they come out
+		elif float(p.needs["loo"]) < FRESHEN and freshen(g, p):
+			return true      # by way of the Toilets: nobody sits through four courses and the Captain's stories on a full bladder
 		elif g.start_walk(p, t.entry, "room", t):
 			p.need = "dine"
+			p.needs["fun"] = maxf(float(p.needs["fun"]), DRESSING)
 			return true
 		else:
 			p.dine = null
@@ -215,8 +224,14 @@ func wants(g, p) -> bool:
 	for k in ["food", "loo", "rest"]:
 		if float(p.needs[k]) < PRESSING:
 			return false      # first things first
+	var full: int = (1 + QUEUE_SEEN) * int(g.DEFS[SPA]["cap"])
 	var r = g.pick_room(p, "spa")
-	if r == null or expected(g, r) >= (1 + QUEUE_SEEN) * int(g.DEFS[SPA]["cap"]):
+	if r != null and spas > 1 and expected(g, r) >= full:
+		# The nearest is booked up, and there is another: whichever open one has the fewest bound for it.
+		for other in g.rooms:
+			if other.type == SPA and g.room_open(other) and expected(g, other) < expected(g, r) and g.walk_dist(g.tile_of(p.pos), other.entry) < INF:
+				r = other
+	if r == null or expected(g, r) >= full:
 		p.cooldown["spa"] = SPA_AGAIN      # shut, or booked up: a whole deck of cross people does not descend on three couches at once
 		if r == null:
 			for other in g.rooms:
@@ -229,6 +244,15 @@ func wants(g, p) -> bool:
 		return true
 	p.cooldown["spa"] = SPA_AGAIN
 	return false
+
+
+func freshen(g, p) -> bool:
+	# A dinner guest sets off for the Toilets first. False if there are none to be had, and then they go straight in to dinner.
+	var loo = g.pick_room(p, "loo")
+	if loo == null or not g.start_walk(p, loo.entry, "room", loo):
+		return false
+	p.need = "loo"
+	return true
 
 
 func expected(g, spa_room) -> int:
@@ -270,6 +294,8 @@ func leave(g, p, r) -> void:
 			joy = DINE + (DINE_SUITE if Suites.is_guest(p.type) else 0.0) + float(res["happy"])
 			price *= float(res["price_mult"])
 			p.needs["food"] = 100.0
+			p.needs["fun"] = minf(100.0, float(p.needs["fun"]) + TABLE_FUN)
+			p.needs["rest"] = minf(100.0, float(p.needs["rest"]) + TABLE_REST)
 		else:
 			price = 0.0
 			p.needs["food"] = minf(100.0, float(p.needs["food"]) + 30.0)

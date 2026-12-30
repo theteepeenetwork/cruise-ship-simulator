@@ -3013,13 +3013,17 @@ func charter_self_test() -> void:
 	cruise_ok = cruise_ok and g.bookings() == sold and bar != null and not ch.shuts("pool")
 	ch.sail(g)
 	cruise_ok = cruise_ok and ch.shuts("bar") and ch.shuts("casino") and not g.room_open(bar) and float(g.closed_until.get("casino", 0.0)) > g.DAY_LEN
+	# Nobody is to be served a drink, so the shopping list wants none, whatever else it wants.
+	var thirst: Dictionary = g.prov.shortfall(40, 3)
+	cruise_ok = cruise_ok and g.prov.dry and int(thirst["drink"]) == 0 and int(thirst["total"]) == int(thirst["food"]) + int(thirst["gifts"])
 	g.closed_until["bar"] = 1.0
 	ch.day_begins(g)      # and every morning after
 	cruise_ok = cruise_ok and float(g.closed_until["bar"]) > g.DAY_LEN
 	g.closed_until.clear()
 	ch.taken = false
 	ch.lock_up(g)
-	cruise_ok = cruise_ok and g.closed_until.is_empty() and g.room_open(bar) == open_was
+	ch.larder(g)
+	cruise_ok = cruise_ok and g.closed_until.is_empty() and g.room_open(bar) == open_was and not g.prov.dry
 	# The forecast knows what a padlock costs: about half of what the shut rooms take, and nothing for any other commission or one not yet accepted.
 	ch.offer = "temperance"
 	ch.taken = false
@@ -3054,6 +3058,30 @@ func charter_self_test() -> void:
 		and Charters.judge(Charters.find("cartographers"), {"days": 7, "furious": 0}) == "" and Charters.judge(Charters.find("cartographers"), {"days": 6, "furious": 0}) == "6 days" \
 		and Charters.judge(Charters.find("inspectors"), {"ill": 0, "breakdowns": 1, "rating": 80.0}) == "1 breakdowns" and Charters.judge(Charters.find("antiquarians"), {"ruins_ports": 2, "tours_sold": 23}) == "23 excursion tickets" \
 		and Charters.judge(Charters.find("temperance"), {"rating": 70.0}) == "" and Charters.judge(Charters.find("recluse"), {"rating": 80.0}) == "rating 80%"
+	# Docking: a singer a Master-at-Arms has by the elbow, or is on the way to, or who started that second, is not "left singing". One nobody came for is.
+	var was_pax: Array = g.pax
+	var was_rowdy: Array = [g.v_rowdy, g.v_escorted]
+	g.pax = []
+	for i in 4:
+		var singer = test_pax()
+		singer.rowdy = true
+		singer.rowdy_t = [30.0, 30.0, Order.NOTICE - 1.0, 30.0][i]
+		g.pax.append(singer)
+	g.pax[0].escort = RefCounted.new()      # being walked to bed
+	g.pax[3].state = g.ST_GONE       # went ashore singing at some earlier port, as it were
+	g.v_rowdy = 6
+	g.v_escorted = 2
+	ch.in_hand = 0
+	judge_ok = judge_ok and ch.on and int(ch.stats(g)["sang_on"]) == 4
+	ch.docked(g)
+	judge_ok = judge_ok and ch.in_hand == 2 and int(ch.stats(g)["sang_on"]) == 2
+	g.pax[1].escort = RefCounted.new()
+	ch.docked(g)
+	judge_ok = judge_ok and ch.in_hand == 3 and int(ch.stats(g)["sang_on"]) == 1
+	ch.in_hand = 0
+	g.pax = was_pax
+	g.v_rowdy = was_rowdy[0]
+	g.v_escorted = was_rowdy[1]
 	# ---- the reckoning: the fee, or the forfeit and the ship's name, and a line for the report either way
 	g.rating = 80.0
 	g.reputation = 70.0
@@ -3397,18 +3425,155 @@ func luxury_self_test() -> void:
 	old_ok = old_ok and odd.t_spa == 0 and odd.t_covers == 0
 	SaveGame.remove(96)
 
+	# ---- the awkward cases: two of each, a guest who calls at the Toilets first, an empty larder, no steward, the bulldozer in the middle of dinner, and no saving at sea
+	g.phase = g.PH_SEA
+	g.day = 3
+	g.day_t = 0.5 * g.DAY_LEN
+	g.lux.open_all = true
+	g.lux.sail(g)
+	var spa_a = g.place_room("spa", Vector2i(33, 4), 0, true)
+	var spa_b = g.place_room("spa", Vector2i(11, 13), 2, true)
+	var tab_a = g.place_room("table", Vector2i(32, 13), 2, true)
+	var tab_b = g.place_room("table", Vector2i(3, 14), 2, true)
+	var edge_ok: bool = spa_a != null and spa_b != null and tab_a != null and tab_b != null and g.lux.aboard(g) and g.lux.spas == 2 and g.lux.tables == 2
+	var edge_why := ""
+	if edge_ok:
+		while g.count_crew("steward") < 4:
+			g.hire("steward")
+		var four: Array = g.crew.filter(func(c): return c.role == "steward")
+		spa_a.worker = four[0]
+		spa_b.worker = four[1]
+		tab_a.worker = four[2]
+		tab_b.worker = four[3]
+		# Two Captain's Tables: eight cards from each, to sixteen different people.
+		var diners: Array = []
+		for i in 20:
+			var p = test_pax()
+			p.state = g.ST_IDLE
+			p.timer = 5.0
+			p.happy = 50.0 + i
+			diners.append(p)
+			g.pax.append(p)
+		g.lux.tick(g)
+		var at_a: Array = diners.filter(func(p): return p.dine == tab_a)
+		var at_b: Array = diners.filter(func(p): return p.dine == tab_b)
+		if not (at_a.size() == 8 and at_b.size() == 8 and g.lux.said_dinner):
+			edge_why += " two tables (%d and %d asked)" % [at_a.size(), at_b.size()]
+		# A guest who could do with the Toilets calls there on the way, card in hand; then goes in, and is not bored on the way or after.
+		var first = at_a[0]
+		first.needs["loo"] = Luxury.FRESHEN - 10.0
+		if not (g.lux.wants(g, first) and first.need == "loo" and first.room != null and first.room.type == "toilet" and first.dine == tab_a):
+			edge_why += " the Toilets first"
+		first.state = g.ST_IDLE
+		first.room = null
+		first.need = ""
+		first.needs["loo"] = 100.0
+		first.needs["fun"] = 10.0
+		first.needs["rest"] = 50.0
+		if not (g.lux.wants(g, first) and first.need == "dine" and first.room == tab_a and is_equal_approx(first.needs["fun"], Luxury.DRESSING)):
+			edge_why += " then dinner"
+		test_visit(first, tab_a, "dine")
+		if not (is_equal_approx(first.needs["fun"], Luxury.DRESSING + Luxury.TABLE_FUN) and is_equal_approx(first.needs["rest"], 50.0 + Luxury.TABLE_REST) and first.needs["food"] == 100.0):
+			edge_why += " an evening out"
+		# An empty larder: an apology, no bill, and the guest thinks less of the ship. It still counts as a dinner sat through.
+		for tier in (g.prov.stock.get("food", {}) as Dictionary).keys():
+			g.prov.stock["food"][tier] = 0
+		var second = at_a[1]
+		var mood0: float = second.happy
+		var covers0: int = g.lux.v_covers
+		cash = g.money
+		test_visit(second, tab_a, "dine")
+		if not (g.prov.units("food") == 0 and is_equal_approx(g.money, cash) and second.happy < mood0 and g.lux.v_covers == covers0 + 1 and second.dined_day == g.day and int(g.complaints.get("The Captain's Table served an apology", 0)) >= 1):
+			edge_why += " empty larder"
+		# The bulldozer in the middle of dinner: whoever is at the table, or on the way to it, is turned out and thinks again; half the price comes back.
+		var seated = at_b[0]
+		var coming = at_b[1]
+		seated.room = tab_b
+		seated.need = "dine"
+		seated.state = g.ST_INSIDE
+		tab_b.inside.append(seated)
+		var set_off: bool = g.lux.wants(g, coming) and coming.state == g.ST_WALK and coming.room == tab_b
+		cash = g.money
+		g.demolish(tab_b)
+		g.step_walk(coming, 0.1)
+		var turned_out: bool = tab_b.dead and g.lux.aboard(g) and g.lux.tables == 1 and seated.state == g.ST_IDLE and coming.state == g.ST_IDLE and is_equal_approx(g.money, cash + 6000.0)
+		for p in [seated, coming]:
+			p.timer = 0.0
+			g.decide(p)
+			turned_out = turned_out and p.dine == null and p.need != "dine" and not (p.state == g.ST_WALK and p.room == tab_b)
+		g.lux.tick(g)
+		if not (set_off and turned_out and at_b.all(func(p): return p.dine == null or p == seated or p == coming or not g.lux.wants(g, p))):
+			edge_why += " table pulled down"
+		# No steward by last orders: no dinner, and the tannoy owns up, once.
+		g.lux.asked.clear()
+		tab_a.worker = null
+		g.day_t = (Luxury.LAST_ORDERS - 0.01) * g.DAY_LEN
+		g.lux.tick(g)
+		if not (g.lux.said_shut and tab_a.wanted > 0.0 and not g.lux.asked.has(tab_a)):
+			edge_why += " no steward"
+		g.day_t = 0.3 * g.DAY_LEN
+		# Two Spas: a deck of cross people fills both, six bound for each, and nobody queues at one while the other stands empty.
+		g.pax.clear()
+		g.lux.bound_at = -1.0
+		var off := 0
+		var grumps: Array = []
+		for i in 20:
+			var grump = test_pax()
+			grump.happy = 10.0
+			g.pax.append(grump)
+			grumps.append(grump)
+			if g.lux.wants(g, grump):
+				off += 1
+		if not (off == 12 and g.lux.expected(g, spa_a) == 6 and g.lux.expected(g, spa_b) == 6):
+			edge_why += " two spas (%d set off, %d and %d)" % [off, g.lux.expected(g, spa_a), g.lux.expected(g, spa_b)]
+		# And the bulldozer in the middle of a treatment.
+		var couch = grumps.filter(func(p): return p.room == spa_a)[0]
+		var walker = grumps.filter(func(p): return p.room == spa_a)[1]
+		couch.state = g.ST_INSIDE
+		spa_a.inside.append(couch)
+		g.demolish(spa_a)
+		g.step_walk(walker, 0.1)
+		var spa_gone: bool = spa_a.dead and g.lux.aboard(g) and g.lux.spas == 1 and couch.state == g.ST_IDLE and walker.state == g.ST_IDLE and couch.spa_day != g.day
+		g.day_t += 1.0
+		for p in [couch, walker]:
+			p.timer = 0.0
+			p.cooldown.clear()
+			g.decide(p)
+			spa_gone = spa_gone and p.need != "spa" and not (p.state == g.ST_WALK and p.room == spa_a)
+		if not (spa_gone and g.lux.expected(g, spa_b) <= 6):
+			edge_why += " spa pulled down"
+		# The purser does the books in port: there is no save in the middle of a sitting to come back to.
+		if g.save_game(96) or SaveGame.exists(96):
+			edge_why += " saved at sea"
+		g.pax.clear()
+		for r in [spa_b, tab_a]:
+			r.inside.clear()
+			r.queue.clear()
+			g.demolish(r)
+		edge_ok = edge_why == "" and not g.lux.aboard(g)
+	g.phase = g.PH_PORT
+
 	# ---- "The ship wants": what a headcount wants of the rooms people queue for, and what is short
 	var w40: Dictionary = Forecast.wants_for(40, true)
 	var w200: Dictionary = Forecast.wants_for(200, true)
-	var wants_ok: bool = w40 == {"buffet": 2, "toilet": 3, "fun": 12, "desk": 1, "shop": 1} and w200 == {"buffet": 8, "toilet": 13, "fun": 60, "desk": 3, "shop": 5} \
+	var wants_ok: bool = w40 == {"buffet": 2, "toilet": 3, "fun": 40, "desk": 1, "shop": 1} and w200 == {"buffet": 8, "toilet": 14, "fun": 200, "desk": 3, "shop": 3} \
 		and int(Forecast.wants_for(200, false)["desk"]) == 0 and int(Forecast.wants_for(0, true)["buffet"]) == 0
 	var have: Dictionary = Forecast.ship_has(g)
 	wants_ok = wants_ok and int(have["buffet"]) == g.count_rooms("buffet") and int(have["toilet"]) == g.count_rooms("toilet") and int(have["shop"]) == g.count_rooms("shop") + g.count_rooms("boutique") \
-		and int(have["fun"]) == 3 * g.count_rooms("bar") + 6 * g.count_rooms("pool") + 14 * g.count_rooms("theatre") + 8 * g.count_rooms("casino")
+		and int(have["fun"]) == int(floor(11.8125 * g.count_rooms("bar") + 18.5625 * g.count_rooms("pool") + 74.375 * g.count_rooms("theatre") + 20.0 * g.count_rooms("casino"))) \
+		and is_equal_approx(Forecast.amuses(g, "theatre"), 74.375) and Forecast.amuses(g, "buffet") == 0.0 and Forecast.amuses(g, "spa") == 0.0
 	var few: Dictionary = Forecast.wants(g, 1)
 	var many: Dictionary = Forecast.wants(g, 400)
 	wants_ok = wants_ok and bool(few["ok"]) and str(few["text"]) == "Nothing more for 1 aboard" and not bool(many["ok"]) and str(many["text"]).begins_with("Buffets %d of 16, " % g.count_rooms("buffet")) \
-		and str(many["text"]).ends_with(", for 400 aboard") and str(many["text"]).contains("shops %d of 10" % int(have["shop"])) and (many["short"] as Array).size() == 5
+		and str(many["text"]).ends_with(", for 400 aboard") and str(many["text"]).contains("things to do for %d of 400" % int(have["fun"])) and str(many["text"]).contains("shops %d of 5" % int(have["shop"])) == (int(have["shop"]) > 0) \
+		and (many["short"] as Array).size() == 3 + (1 if int(have["desk"]) > 0 else 0) + (1 if int(have["shop"]) > 0 else 0) and str(many["text"]).contains("Tour Desks") == (int(have["desk"]) > 0)
+	# A ship with no Tour Desk and no shop has no queue at either: the row leaves them be. One of each for 400 is another matter.
+	var queued: Array = g.rooms.filter(func(r): return r.type == "desk" or r.type == "shop" or r.type == "boutique")
+	for r in queued:
+		g.rooms.erase(r)
+	wants_ok = wants_ok and not str(Forecast.wants(g, 400)["text"]).contains("Tour Desk") and not str(Forecast.wants(g, 400)["text"]).contains("shop") and (Forecast.wants(g, 400)["short"] as Array).size() == 3
+	for r in queued:
+		g.rooms.append(r)
 
 	# ---- excursion seats: what the brochure lists for a ship of forty or fewer, and more in proportion past that
 	var seats_ok: bool = Excursions.seats_for(12, 1) == 12 and Excursions.seats_for(12, 40) == 12 and Excursions.seats_for(12, 41) == 13 and Excursions.seats_for(12, 80) == 24 and Excursions.seats_for(12, 200) == 60 and Excursions.seats_for(10, 72) == 18
@@ -3444,6 +3609,6 @@ func luxury_self_test() -> void:
 	for r in g.rooms:
 		r.wear = 0.0
 	g.lux.sail(g)
-	print("LUXURY TEST: ", "PASS" if none_ok and rank_ok and spa_ok and table_ok and words_ok and fc_ok and career_ok and save_ok and old_ok and wants_ok and seats_ok else "FAIL",
+	print("LUXURY TEST: ", "PASS" if none_ok and rank_ok and spa_ok and table_ok and words_ok and fc_ok and career_ok and save_ok and old_ok and edge_ok and wants_ok and seats_ok else "FAIL",
 		"  neither aboard ", none_ok, ", rank ", rank_ok, ", spa ", spa_ok, ", captain's table ", table_ok, " (", asked.size(), " asked, a Suite guest's bill $", snappedf(bill, 0.01), "), words ", words_ok, ", forecast ", fc_ok,
-		" ($", int(guess["spa"]), " and $", int(guess["table"]), " for 80 over 5 days), career totals ", career_ok, ", saved ", save_ok, ", old save ", old_ok, ", the ship wants ", wants_ok, ", excursion seats ", seats_ok, " (", small, " -> ", big, " -> ", boats, ")")
+		" ($", int(guess["spa"]), " and $", int(guess["table"]), " for 80 over 5 days), career totals ", career_ok, ", saved ", save_ok, ", old save ", old_ok, ", awkward cases ", edge_ok, edge_why, ", the ship wants ", wants_ok, ", excursion seats ", seats_ok, " (", small, " -> ", big, " -> ", boats, ")")

@@ -151,6 +151,10 @@ func build() -> void:
 	for a in args:      # --spa=N and --table=N: the two late-game rooms (scripts/luxury.gd), each with a steward of its own
 		if a.begins_with("--spa=") or a.begins_with("--table="):
 			stewards += luxury_rooms(plan, a.begins_with("--spa="), clampi(int(a.get_slice("=", 1)), 0, 2), big, careless)
+	if big and args.has("--nodutyfree"):      # the big ship without her Duty Free, which is what a Captain's Table stands in place of: for telling the two apart
+		for item in plan.duplicate():
+			if item[0] == "boutique":
+				plan.erase(item)
 	var roomy: bool = args.has("--roomy")      # a ship provisioned for its headcount: a second Buffet and two more Toilets, and another of each upstairs
 	if roomy and not starter and not big:
 		plan.append(["buffet", Vector2i(9, 4), 0])
@@ -208,6 +212,14 @@ func build() -> void:
 					plan.erase(item)
 				elif item[0] == "pool" and a == "--pool=upper" and g.upper_deck:
 					item[1] = Vector2i(item[1].x, g.DECK_OFF + item[1].y)
+	for a in args:      # --less=buffet:1,toilet:2 takes rooms out of the plan, the last of each kind first: for seeing what a ship short of something is like
+		if a.begins_with("--less="):
+			for bit in a.get_slice("=", 1).split(","):
+				for i in maxi(1, int(bit.get_slice(":", 1))):
+					for j in range(plan.size() - 1, -1, -1):
+						if plan[j][0] == bit.get_slice(":", 0):
+							plan.remove_at(j)
+							break
 	for item in plan:
 		if g.place_room(item[0], item[1], item[2], not starter) == null:
 			print("DEMO: could not place ", item)
@@ -236,6 +248,12 @@ func build() -> void:
 			g.paint(Vector2i(x, 6))
 			g.paint(Vector2i(x, 13))
 		g.tool = ""
+	for a in args:      # --more=buffet:1,toilet:2 finds deck for more rooms, with a steward for each that wants one
+		if a.begins_with("--more="):
+			for bit in a.get_slice("=", 1).split(","):
+				for i in maxi(1, int(bit.get_slice(":", 1))):
+					if add_room(bit.get_slice(":", 0)) and g.STAFFED.has(bit.get_slice(":", 0)):
+						stewards += 1
 	for i in stewards:
 		g.hire("steward")
 	for i in cleaners:
@@ -268,11 +286,35 @@ func build() -> void:
 			print("SHIP: %d Spa, %d Captain's Table" % [g.lux.spas, g.lux.tables])
 		if g.rowdy_on or officers > 0:
 			print("SHIP: rowdiness %s, %d %s" % ["on" if g.rowdy_on else "off", officers, "Master-at-Arms" if officers == 1 else "Masters-at-Arms"])
-		if not starter and not big:      # the input test clicks on the default ship's empty deck: on this one there is a Buffet there
+		if not starter and not big and g.lux.spas < 2:      # the input test clicks on the default ship's empty deck: on the big one there is a Buffet there, and --spa=2 puts the second Spa on it (the test bulldozed it)
 			var tests = SelfTests.new()
 			tests.setup(g)
 			tests.input_self_test()
 
+
+
+func add_room(type: String) -> bool:
+	# --more: the first stretch of open deck that takes the room with a clear tile all round it, so that it walls nothing in.
+	if not g.DEFS.has(type):
+		print("Unknown room in --more: ", type)
+		return false
+	var size: Vector2i = g.DEFS[type]["size"]
+	for deck in ([0, g.DECK_OFF] if g.upper_deck else [0]):
+		for d in [0, 2]:
+			for x in range(3, 40):
+				for y in range(3, 17 - size.y):
+					var c := Vector2i(x, deck + y)
+					if not g.can_place(type, c, d):
+						continue
+					var clear := true
+					for yy in range(c.y - 1, c.y + size.y + 1):
+						for xx in range(c.x - 1, c.x + size.x + 1):
+							var t := Vector2i(xx, yy)
+							clear = clear and g.walkable(t) and not g.reserved(t) and not g.carpets.has(t) and not g.walls.has(t)
+					if clear and g.place_room(type, c, d, true) != null:
+						return true
+	print("DEMO: no deck left for a ", type)
+	return false
 
 
 func luxury_rooms(plan: Array, spa: bool, n: int, big: bool, careless: bool) -> int:
@@ -337,9 +379,12 @@ func charter_prep() -> void:
 		g.weather.captain = str(ch.undo["captain"])
 	ch.undo = {}
 	ch.first_post(g)
+	ch.larder(g)
 	var did: Array = []
 	var beds: int = g.total_beds()
 	match str(ch.offer):
+		"temperance":
+			did.append("no drink ordered")
 		"thrift":
 			ch.undo["fare"] = g.prices.level("fare")
 			g.prices.set_level("fare", 1)

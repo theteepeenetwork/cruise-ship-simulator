@@ -69,9 +69,9 @@ func _init() -> void:
 		"High Rollers and Suite guests go to the Spa for pleasure; nobody else does")
 
 	# ---------------------------------------------------------------- "The ship wants"
-	check(Forecast.wants_for(40, true) == {"buffet": 2, "toilet": 3, "fun": 12, "desk": 1, "shop": 1}, "40 aboard want 2 Buffets, 3 Toilets, 12 fun seats, a Tour Desk and a shop")
-	check(Forecast.wants_for(72, true) == {"buffet": 3, "toilet": 5, "fun": 22, "desk": 1, "shop": 2}, "72 want 3, 5, 22, 1 and 2")
-	check(Forecast.wants_for(200, true) == {"buffet": 8, "toilet": 13, "fun": 60, "desk": 3, "shop": 5}, "200 want 8, 13, 60, 3 and 5")
+	check(Forecast.wants_for(40, true) == {"buffet": 2, "toilet": 3, "fun": 40, "desk": 1, "shop": 1}, "40 aboard want 2 Buffets, 3 Toilets, things to do for 40, a Tour Desk and a shop")
+	check(Forecast.wants_for(72, true) == {"buffet": 3, "toilet": 5, "fun": 72, "desk": 1, "shop": 1}, "72 want 3, 5, 72, 1 and 1")
+	check(Forecast.wants_for(200, true) == {"buffet": 8, "toilet": 14, "fun": 200, "desk": 3, "shop": 3}, "200 want 8, 14, 200, 3 and 3")
 	check(int(Forecast.wants_for(200, false)["desk"]) == 0 and Forecast.wants_for(0, true) == {"buffet": 0, "toilet": 0, "fun": 0, "desk": 0, "shop": 0}, "no port, no Tour Desk; nobody aboard, nothing wanted")
 	var grows := true
 	for n in range(1, 400):

@@ -31,6 +31,31 @@ static func service_load(g, n: int, short_staffed: bool = true) -> Dictionary:
 	return out
 
 
+# ---- the furious on a big ship: nothing at all at 80 aboard or fewer (README, "The forecast on a big ship")
+const BIG_FROM := 80.0          # past this many aboard the walk between one need and the next starts to tell
+const BIG_SPAN := 120.0
+const BIG_FURY := 0.08          # the well-built ship of 200 sends one in ten home furious where the sums said three in a hundred
+const DESK_COPES := 110.0       # one Tour Desk sees to this many before the queue for it costs anybody their lunch
+const DESK_SPAN := 90.0
+const DESK_FURY := 0.22         # and one desk for 200 made 34 in 100 furious, against 12 with five or three
+
+
+static func calls_anywhere(g) -> bool:
+	for day in (g.schedule if g.phase != g.PH_PORT else Ports.plan_days(g.stops)):
+		if str(day["type"]) == "port":
+			return true
+	return false
+
+
+static func big_ship_fury(g, n: int) -> Dictionary:
+	# What a crowd adds to the furious besides stretched rooms: {walk, desk}. Both nothing on a small ship.
+	var out := {"walk": BIG_FURY * clampf((n - BIG_FROM) / BIG_SPAN, 0.0, 1.0), "desk": 0.0}
+	var desks: int = g.count_rooms("desk")
+	if desks > 0 and n > DESK_COPES and calls_anywhere(g):
+		out["desk"] = DESK_FURY * clampf((float(n) / desks - DESK_COPES) / DESK_SPAN, 0.0, 1.0)
+	return out
+
+
 static func fury_guess(g, n: int) -> Dictionary:
 	# What share of n passengers will go home furious and claim half their fare back.
 	# Fitted to some 250 test cruises: it climbs with how hard the busiest service is worked
@@ -55,7 +80,10 @@ static func fury_guess(g, n: int) -> Dictionary:
 		why = {"food": "The buffets will be stretched", "loo": "The toilets will be stretched", "fun": "There is too little to do"}[worst]
 		if g.wear_on and g.count_crew("engineer") == 0 and Engineering.count_shaky(g.rooms) > 0:
 			why = "Rooms on their last legs will not see out the cruise"
-	return {"share": clampf(crowd + closed, 0.0, 0.9), "why": why}
+	var big: Dictionary = big_ship_fury(g, n)
+	if float(big["desk"]) > 0.08 and float(big["desk"]) >= crowd and float(big["desk"]) >= closed:
+		why = "The queue for the Tour Desk will go round the funnel"
+	return {"share": clampf(crowd + closed + float(big["walk"]) + float(big["desk"]), 0.0, 0.9), "why": why}
 
 
 static func event_allowance(g, n: int) -> float:
@@ -83,6 +111,35 @@ static func event_allowance(g, n: int) -> float:
 	return Events.expected_count(plan.size()) * (at_sea * (1.0 - port_share) + in_port * port_share)
 
 
+# ---- what a big ship does that a small one does not: measured on the 200-bed test ships (README, "The forecast on a big ship")
+const GANGWAY_SMALL := 40       # up to this many aboard, boarding and going ashore add about 0.9 of a day to the wage bill
+const GANGWAY_EACH := 1.45      # seconds each passenger past that adds at the gangway
+const EARLY_SPEND := 0.66       # and the share of that wait the average passenger is already aboard and spending: 200 aboard spent 1.9 days' worth before she sailed
+const CASINO_TAKE := 900.0      # what a Casino takes in a day, when there are people enough to fill it
+const CASINO_A_HEAD := 9.0      # and what a head loses there a day when there are not
+const DUTY_FREE_TAKE := 280.0   # a Duty Free: little and seldom, but it is new money
+const DUTY_FREE_A_HEAD := 1.4
+
+
+static func gangway_days(g, n: int) -> float:
+	# The extra days a big ship spends getting everybody aboard, over and above the 0.9 the wage sum already allows.
+	return GANGWAY_EACH * maxf(0.0, n - GANGWAY_SMALL) / g.DAY_LEN
+
+
+static func spend_days(g, n: int, days: int) -> float:
+	# Days of onboard spending in a cruise: the first aboard are at the Bar while the last are still on the quay.
+	return days + EARLY_SPEND * gangway_days(g, n)
+
+
+static func big_rooms(g, n: int) -> float:
+	# What the Casinos and the Duty Free add a day to the usual onboard spend: nothing on a ship with neither.
+	var casinos: int = 0 if g.charters.shuts("casino") else g.count_rooms("casino")      # the Temperance Society has the key
+	var duty: int = 0 if g.charters.shuts("boutique") else g.count_rooms("boutique")
+	if n <= 0 or casinos + duty == 0:
+		return 0.0
+	return (minf(casinos * CASINO_TAKE, n * CASINO_A_HEAD) + minf(duty * DUTY_FREE_TAKE, n * DUTY_FREE_A_HEAD)) * float(service_load(g, n)["manned"])
+
+
 static func sums(g) -> Dictionary:
 	# A rough guess at the coming cruise, so nobody sails into a loss by surprise.
 	var days: int = Ports.plan_days(g.stops).size()
@@ -94,7 +151,9 @@ static func sums(g) -> Dictionary:
 	for r in g.rooms:
 		upkeep += float(g.DEFS[r.type]["upkeep"])
 	var spend: float = 28.0 * g.charters.spend_share(g)      # typical onboard spend a head a day, less what a commission has padlocked
-	var income: float = n * g.quote_ticket() + n * days * spend      # fares plus typical onboard spend
+	var aboard: float = spend_days(g, n, days)
+	var onboard: float = n * aboard * spend + big_rooms(g, n) * aboard      # typical onboard spend, and what a Casino and a Duty Free add to it
+	var income: float = n * g.quote_ticket() + onboard      # fares plus onboard spend
 	var fury: Dictionary = fury_guess(g, n)
 	var refunds: float = float(fury["share"]) * n * g.quote_ticket() * 0.5
 	var swells: int = mini(g.suite_bookings(), n) if g.phase == g.PH_PORT else g.v_suite_n
@@ -112,11 +171,11 @@ static func sums(g) -> Dictionary:
 	var lurgy: float = Sickbay.refund_guess(n, g.quote_ticket(), days, g.count_crew("cleaner"), g.count_rooms("sickbay") > 0) if g.sick_on else 0.0
 	# And rough seas: what a chop or a storm costs besides the fuel for going round it (which is a running cost, below).
 	# It comes in two parts: refunds on the cruise itself, set aside here, and the bookings after it, which are shown but not taken off this cruise.
-	var fares: float = income - n * days * spend - float(lux["total"])
+	var fares: float = income - onboard - float(lux["total"])
 	var toll: Dictionary = g.weather.toll_ahead(g, fares, refunds)
 	var rough: float = float(toll["now"])
-	# Wages run through boarding and going ashore as well (about 0.9 of a day); running costs are billed once a day.
-	var costs: float = wages * (days + 0.9) + upkeep * days + Ports.itinerary_fees(g.stops, g.ship_size(), Seats.reach(g)) * g.refit.value("port_fee_mult") + n * days * 9.0 + g.weather.cost_ahead(g)
+	# Wages run through boarding and going ashore as well (about 0.9 of a day, and longer with a crowd at the gangway); running costs are billed once a day.
+	var costs: float = wages * (days + 0.9 + gangway_days(g, n)) + upkeep * days + Ports.itinerary_fees(g.stops, g.ship_size(), Seats.reach(g)) * g.refit.value("port_fee_mult") + n * days * 9.0 + g.weather.cost_ahead(g)
 	# Beds needed to cover the costs that do not depend on passengers.
 	var per_bed: float = g.fill() * (g.quote_ticket() + days * 19.0) - g.fuel_per_bed() * days
 	var fixed: float = costs - n * days * 9.0 - g.fuel_per_bed() * g.total_beds() * days
@@ -158,47 +217,59 @@ static func line(g, rounded: bool = true) -> String:
 
 # ---------------------------------------------------------------- "The ship wants"
 # What a headcount wants of the rooms that people queue for, so that nobody stands in one queue while another need goes
-# critical: that, more than anything, is what makes a big ship miserable. One of each for every so many aboard, from the
-# test ships that cope (README, "The ship wants"): a Buffet for 25, Toilets for 16, a fun seat for every three and a bit
-# (a Bar seats 3, a Pool 6, a Casino 8, a Theatre 14), a shop for 40, and a Tour Desk for 80 when the route calls anywhere.
-const WANT_PER := {"buffet": 25.0, "toilet": 16.0, "shop": 40.0, "desk": 80.0}
-const FUN_SEATS := 0.3
+# critical: that, more than anything, is what makes a big ship miserable. Each line was set where the rating was measured
+# to suffer on test ships of 16, 40, 72 and 200 with a room taken away or added (README, "The ship wants"): a Buffet for
+# every 25 and Toilets for every 15; things to do for everybody, where a room amuses as many as use up 45% of the fun it can
+# hand out (a Bar 11, a Pool 18, a Casino 20, a Theatre 74: without the Theatre a ship of 40 lost twelve points); and a Tour
+# Desk (on a route that calls anywhere) and a shop for every 80, once she has one at all. One desk for 200 is a queue that
+# cost twenty points, and two shops for 200 one that cost no points but made seven more in 100 furious and $18,000 a cruise,
+# while a ship with no desk or no shop lost nothing but the trade: nobody queues for what is not there.
+const WANT_PER := {"buffet": 25.0, "toilet": 15.0, "desk": 80.0, "shop": 80.0}
+const FUN_LOAD := 0.45
 const WANT_ORDER := ["buffet", "toilet", "fun", "desk", "shop"]
-const WANT_NAMES := {"buffet": ["Buffet", "Buffets"], "toilet": ["Toilets", "Toilets"], "fun": ["fun seat", "fun seats"], "desk": ["Tour Desk", "Tour Desks"], "shop": ["shop", "shops"]}
+const ONLY_IF_ANY := ["desk", "shop"]
+const WANT_NAMES := {"buffet": ["Buffet", "Buffets"], "toilet": ["Toilets", "Toilets"], "fun": ["things to do for", "things to do for"], "desk": ["Tour Desk", "Tour Desks"], "shop": ["shop", "shops"]}
 
 
 static func wants_for(n: int, has_port: bool) -> Dictionary:
-	# How many of each a ship carrying n wants.
+	# How many of each a ship carrying n wants; `fun` is how many people want amusing, which is all of them.
 	if n <= 0:
 		return {"buffet": 0, "toilet": 0, "fun": 0, "desk": 0, "shop": 0}
-	return {"buffet": ceili(n / float(WANT_PER["buffet"])), "toilet": ceili(n / float(WANT_PER["toilet"])), "fun": ceili(n * FUN_SEATS),
+	return {"buffet": ceili(n / float(WANT_PER["buffet"])), "toilet": ceili(n / float(WANT_PER["toilet"])), "fun": n,
 		"desk": ceili(n / float(WANT_PER["desk"])) if has_port else 0, "shop": ceili(n / float(WANT_PER["shop"]))}
 
 
+static func amuses(g, type: String) -> float:
+	# How many passengers one room of this kind keeps from boredom: what it hands out a second against what they use up.
+	var d: Dictionary = g.DEFS[type]
+	if str(d["need"]) != "fun" or float(d["time"]) <= 0.0:
+		return 0.0
+	return float(d["cap"]) * float(d["gain"]) / float(d["time"]) * FUN_LOAD / float(g.DECAY["fun"])
+
+
 static func ship_has(g) -> Dictionary:
+	# What she has of each; `fun` is how many people her Bars, Pools, Casinos and Theatres amuse between them.
 	var have := {"buffet": 0, "toilet": 0, "fun": 0, "desk": 0, "shop": 0}
+	var amused := 0.0
 	for r in g.rooms:
-		var d: Dictionary = g.DEFS[r.type]
 		if r.type == "buffet" or r.type == "toilet" or r.type == "desk":
 			have[r.type] += 1
-		elif str(d["need"]) == "shop":
+		elif str(g.DEFS[r.type]["need"]) == "shop":
 			have["shop"] += 1
-		elif str(d["need"]) == "fun":
-			have["fun"] += int(d["cap"])
+		else:
+			amused += amuses(g, r.type)
+	have["fun"] = int(floor(amused))
 	return have
 
 
 static func wants(g, n: int) -> Dictionary:
 	# For the forecast: {n, short: [[key, have, want], ...], text, ok}. `text` names what is short, each against what the headcount wants.
-	var has_port := false
-	for day in (g.schedule if g.phase != g.PH_PORT else Ports.plan_days(g.stops)):
-		has_port = has_port or str(day["type"]) == "port"
-	var want: Dictionary = wants_for(n, has_port)
+	var want: Dictionary = wants_for(n, calls_anywhere(g))
 	var have: Dictionary = ship_has(g)
 	var short: Array = []
 	var bits: Array = []
 	for k in WANT_ORDER:
-		if int(have[k]) < int(want[k]):
+		if int(have[k]) < int(want[k]) and not (ONLY_IF_ANY.has(k) and int(have[k]) == 0):      # no Tour Desk, or no shop, is no queue: trade lost, and nobody the crosser
 			short.append([k, int(have[k]), int(want[k])])
 			var word: String = str(WANT_NAMES[k][1])
 			bits.append("%s %d of %d" % [word.substr(0, 1).to_upper() + word.substr(1) if bits.is_empty() else word, int(have[k]), int(want[k])])
