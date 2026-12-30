@@ -26,6 +26,9 @@ const SHOW_SECS := 9.0          # how long the display lasts on screen, in real 
 const TAPS_DIRT := 0.75         # Toilets with gold taps get dirty this much as fast
 const ORCHESTRA_DAY := 150.0    # the orchestra's wages, a day
 const ORCHESTRA_MORE := 1.2     # a Theatre with an orchestra keeps this many times as many amused: the seats turn over quicker
+const ORCHESTRA_PULL := 2.0     # and people set off for a show this much sooner than boredom would send them,
+const ORCHESTRA_NEAR := 2.0     # and will walk this many tiles further for it than for a Bar. The three together sell a fifth more tickets, at 72 and at 200
+const TAPS_JOY := 2.0           # points of mood a visit to a gold tap is worth, to anybody
 const HELI_CALLOUT := 150.0     # the shipyard's call-out, when the fitter can fly
 const STORM_LINE := "Fireworks off the starboard bow, and shortly afterwards off the port one. It is blowing a bit. Passengers still upright are asked to say 'ooh'."
 
@@ -36,13 +39,13 @@ const LIST := [
 		"does": "Lit, everybody aboard is 6 points happier on the last evening. $1,200 each cruise it is lit: the switch is on the Cruise shelf."},
 	{"id": TAPS, "name": "Gold Taps", "cost": 30000.0, "stars": 0,
 		"blurb": "Nobody likes to make a mess of a room that plainly cost more than they did.",
-		"does": "Toilets get dirty 25% slower."},
+		"does": "Toilets get dirty 25% slower, and every visit is worth 2 points of mood to whoever turned the tap."},
 	{"id": HELIPAD, "name": "Helipad", "cost": 40000.0, "stars": 4,
 		"blurb": "For guests who find a gangway a little too much like walking.",
 		"does": "Suite guests skip the gangway, both ways. The shipyard's call-out costs $150, not $350: the fitter flies."},
 	{"id": ORCHESTRA, "name": "Ship's Orchestra", "cost": 25000.0, "stars": 0,
 		"blurb": "Fourteen players, eleven of them sober, and a conductor who counts in guineas.",
-		"does": "Each Theatre keeps a fifth more amused: the overture hurries people along. $150 a day in wages."},
+		"does": "Theatres sell a fifth more seats: the overture brings people in, and hurries them along. $150 a day in wages."},
 	{"id": FUNNEL, "name": "Solid Gold Funnel", "cost": 100000.0, "stars": 5,
 		"blurb": "It does nothing. It is gold.",
 		"does": "Nothing whatsoever."},
@@ -157,6 +160,19 @@ func dirt(type: String) -> float:
 
 func theatre_time() -> float:
 	return 1.0 / ORCHESTRA_MORE if owned.has(ORCHESTRA) else 1.0
+
+
+func theatre_pull() -> float:
+	return ORCHESTRA_PULL if owned.has(ORCHESTRA) else 0.0
+
+
+func theatre_near() -> float:
+	return ORCHESTRA_NEAR if owned.has(ORCHESTRA) else 0.0
+
+
+func joy(type: String) -> float:
+	# Mood from the fittings themselves: a gold tap is a gold tap, however clean the ship is.
+	return TAPS_JOY if type == "toilet" and owned.has(TAPS) else 0.0
 
 
 func amuse(type: String) -> float:

@@ -16,7 +16,9 @@ extends RefCounted
 # below), so a charter is worth about a cruise of profit to a ship of 40 on a three-day
 # hop and to a ship of 200 on a week's voyage. The forfeit is a quarter of it.
 # A few conditions grow with the ship as well ("scale"): a crowd of 200 is allowed more
-# furious than 40 are, and is asked for more excursion tickets.
+# furious than 40 are, and is asked for more excursion tickets. Past BIG seats most of them
+# also want a few more points of rating ("big"): a careful ship of 200 has a Spa and staff
+# to spare, and kept nearly every letter at the bar that made a ship of 72 work for it.
 # The game (game.gd) owns the ship and the money. This module rolls the offer on dice of
 # its own, so the main seed never notices, and holds the offer, the answer and the tally.
 # Off under --autotest unless --charters is given, so old test runs still match.
@@ -27,6 +29,7 @@ const Order = preload("res://scripts/order.gd")
 
 const FROM_RANK := 3          # the third rank of the career ladder, counting the Pedalo Operator as the first
 const FEE_PER_SEAT := 160.0   # a commission "worth" 1.0 pays this for every seat the ship carries past FEE_FREE_SEATS
+const BIG := 100              # a ship with more seats than this is asked for "big" more points of rating
 const FEE_FREE_SEATS := 15    # a small ship earns little per seat once her fixed costs are paid, and the fee follows the profit
 const FEE_LEAST_SEATS := 12   # nobody writes to a ship for less than this many seats' worth
 const FEE_DAYS := 3           # the cruise the rate is for: a longer one pays more (fee_for())
@@ -37,13 +40,13 @@ const NO_CAP := 1 << 30
 const CHARTERS := [
 	{"id": "duchess", "title": "The Duchess's Birthday", "from": "The Dowager Duchess of Dunmoaning",
 		"letter": "Her Grace is eighty, again, and will mark it at sea with five friends. They require Suites, a ship one is not embarrassed to mention, and quiet after dinner: anybody who starts to sing is to be seen to bed by a Master-at-Arms. Her Grace has heard singing in a corridor once before. The corridor was sold.",
-		"worth": 1.6, "rep": 5.0, "needs": {"suite_beds": 6},
+		"worth": 1.6, "rep": 5.0, "big": 5.0, "needs": {"suite_beds": 6},
 		"conds": [["suite_happy", ">=", 6, "Suite guests home happy", "6 or more", "%d Suite guests happy"], ["rating", ">=", 75, "Rating", "75% or better", "rating %d%%"],
 			["sang_on", "<=", 0, "Singers left singing", "none: each seen to bed", "%d left singing"]],
 		"accept": "The Duchess's party is booked. Somebody hide the karaoke machine, and warn the Master-at-Arms."},
 	{"id": "temperance", "title": "The Temperance Outing", "from": "The Greater Portside Temperance Society",
 		"letter": "Our members wish to see the ocean with a clear head. The Bar and the Casino are to be padlocked from gangway to gangway, and we shall count the bottles on the way off. We are told people can enjoy themselves regardless. We should like it proved.",
-		"worth": 1.0, "rep": 3.0, "needs": {"rooms": ["bar", "casino"]}, "shut": ["bar", "casino"],
+		"worth": 1.0, "rep": 3.0, "big": 5.0, "needs": {"rooms": ["bar", "casino"]}, "shut": ["bar", "casino"],
 		"terms": "The Bar and the Casino stay padlocked all cruise.",
 		"conds": [["rating", ">=", 70, "Rating, sober", "70% or better", "rating %d%%"]],
 		"accept": "The Temperance Society is aboard. The Bar and the Casino are padlocked, and the barman has taken up knitting."},
@@ -55,13 +58,13 @@ const CHARTERS := [
 	{"id": "storm", "title": "The Storm Chasers", "from": "The Tempest Appreciation Circle",
 		"letter": "We understand a storm is forecast, and that sensible captains go round such things. Do not be sensible. Sail straight through, and bring back a ship whose passengers would still recommend her. We shall be on deck, in the good waterproofs.",
 		"worth": 0.9, "rep": 3.0, "needs": {"storm": true},
-		"conds": [["storm_through", ">=", 1, "The storm", "sailed straight through", "went round the storm"], ["rating", ">=", 65, "Rating", "65% or better", "rating %d%%"]],
+		"conds": [["storm_through", ">=", 1, "The storm", "sailed straight through", "went round the storm"], ["rating", ">=", 70, "Rating", "70% or better", "rating %d%%"]],
 		"accept": "The Storm Chasers are aboard and facing the wrong way on purpose. Straight through it, Captain."},
 	{"id": "recluse", "title": "The Exclusive Sailing", "from": "Mr Auberon Pemberton-Hush",
 		"letter": "I enjoy travel and dislike people. You will sell no more than six tickets in every ten, mine among them, and those aboard will be so well looked after that none of them feels the need to talk about it. I shall be in my cabin.",
-		"worth": 2.0, "rep": 6.0, "cap": 0.6,
+		"worth": 2.0, "rep": 6.0, "big": 10.0, "cap": 0.6,
 		"terms": "No more than six in ten of the ship's places are sold.",
-		"conds": [["rating", ">=", 85, "Rating", "85% or better", "rating %d%%"]],
+		"conds": [["rating", ">=", 80, "Rating", "80% or better", "rating %d%%"]],
 		"accept": "Mr Pemberton-Hush has taken the ship, or most of it. Four tickets in ten stay in the drawer."},
 	{"id": "inspectors", "title": "The Spotless Voyage", "from": "The Port Health Authority (Social Committee)",
 		"letter": "It is our annual outing and we should like, for once, not to be at work. Nobody is to be taken ill and nothing is to break down. We shall have our clipboards with us, but only from habit.",
@@ -70,14 +73,14 @@ const CHARTERS := [
 		"accept": "The health inspectors are aboard, off duty. Nobody is to cough and nothing is to break."},
 	{"id": "thrift", "title": "The Coupon Club", "from": "The Amalgamated Coupon Clippers",
 		"letter": "Our members have never paid full price for anything and do not mean to begin at sea. Tickets at Cheap or lower, if you please, and a cruise good enough that nobody feels they got what they paid for.",
-		"worth": 1.2, "rep": 3.0,
+		"worth": 1.2, "rep": 3.0, "big": 5.0,
 		"conds": [["fare_level", "<=", 1, "Ticket price", "Cheap or lower", "fares were not Cheap"], ["rating", ">=", 70, "Rating", "70% or better", "rating %d%%"]],
 		"accept": "The Coupon Club is coming, with its own sandwiches. Set the tickets to Cheap before you sail."},
 	{"id": "antiquarians", "title": "The Antiquarians' Outing", "from": "The Society for Looking at Old Stones",
 		"letter": "We wish to call at two ports of the Crumbling Coast and to be taken round them properly: a proper number of excursion tickets sold across the cruise, set out below. Members will ask the guide questions. The guide should be warned. We should also like to come home in a tolerable temper.",
 		"worth": 1.0, "rep": 4.0, "needs": {"ruins": 2}, "scale": {"tours_sold": 0.3},
 		"conds": [["ruins_ports", ">=", 2, "Crumbling Coast ports", "2 or more", "%d Crumbling Coast ports"], ["tours_sold", ">=", 24, "Excursion tickets", "24 or more", "%d excursion tickets"],
-			["rating", ">=", 60, "Rating", "60% or better", "rating %d%%"]],      # a ship that sold the tickets and starved the members kept the fee at 2%
+			["rating", ">=", 65, "Rating", "65% or better", "rating %d%%"]],      # a ship that sold the tickets and starved the members kept the fee at 2%
 		"accept": "The Antiquarians are aboard. Two ports of old stones, and they want to be shown every one."},
 ]
 
@@ -148,6 +151,8 @@ static func need_of(c: Dictionary, cond: Array, seats: int) -> float:
 	# The number a condition asks of a ship this size. Most ask the same of everybody; a few grow with the ship:
 	# a limit ("<=") is eased by so much a seat, and a target (">=") is raised to so much a seat if that is more.
 	var base: float = float(cond[2])
+	if str(cond[0]) == "rating" and seats > BIG:
+		base += float(c.get("big", 0.0))
 	var k: float = float((c.get("scale", {}) as Dictionary).get(str(cond[0]), 0.0))
 	if k <= 0.0 or seats <= 0:
 		return base
@@ -156,6 +161,8 @@ static func need_of(c: Dictionary, cond: Array, seats: int) -> float:
 
 static func want_text(c: Dictionary, cond: Array, seats: int) -> String:
 	# What is wanted, in words: the letter's own, or the number when it follows the ship.
+	if str(cond[0]) == "rating":
+		return "%d%% or better" % int(need_of(c, cond, seats))
 	if not (c.get("scale", {}) as Dictionary).has(str(cond[0])):
 		return str(cond[4])
 	var n: int = int(need_of(c, cond, seats))

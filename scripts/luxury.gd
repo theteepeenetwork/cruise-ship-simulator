@@ -6,7 +6,8 @@ extends RefCounted
 # better temper (however furious they went in, they come out merely unimpressed); the better-off (High Rollers and Suite guests) go for the pleasure of
 # it and pay accordingly. Nobody needs it, so it is a desire and not a need: a ship
 # without one hears no complaints about that.
-# The Captain's Table has one sitting, each evening just before the dinner gong. The
+# The Captain's Table has one sitting, each evening just before the dinner gong, and on a
+# ship with more than a hundred aboard a second one after it, with cards of its own. The
 # Captain asks as many as it seats: Suite guests first, then the best spenders, the
 # crossest first among equals. They are fed, charmed and charged for it, and Suite
 # guests are charmed the most, which is what a Duchess notices.
@@ -46,6 +47,9 @@ const CALL_AT := 0.40           # share of the day gone when the table starts lo
 const EVENING := 0.48           # when the invitations go out, just ahead of the dinner gong
 const LAST_ORDERS := 0.85       # an invitation not taken up by now lapses, and a table not open by now does not sit
 const WILL_KEEP := ["food", "fun", "shop"]      # errands a guest drops when the card arrives
+const CROWD := 100              # with more than this many aboard the table sits twice an evening; with this many or fewer nothing here changes
+const SECOND_GAP := 0.16        # share of a day after the first cards that the second go out: the first eight are on the coffee
+const SECOND_ORDERS := 0.92     # and until when a card for the second sitting is good
 const MIN_SPEND := 0.9          # the Captain does not ask those who would send the bill back
 const DINE := 8.0               # mood for an evening at the table
 const DINE_SUITE := 12.0        # and this much more for a Suite guest, who was expecting to be asked
@@ -60,15 +64,19 @@ const SPA_SHARE := 0.10         # treatments a day for each passenger aboard who
 const SPA_RICH := 0.9           # and for each who is
 const TABLE_FILL := 0.95        # share of the seats filled on an evening
 const KEPT := 0.9               # of what the two rooms take, the share that is new money: the rest would have been spent at the Buffet and the Bar
+const SECOND_KEPT := 0.5        # and of the second sitting's: on a full ship half of it would have gone over the Bar (30 seeds at 200, with and without)
 
 var open_all := false           # no rank needed: tests, and --luxury
 var rev := -1                   # the deck layout the two counts below were made for
 var spas := 0
 var tables := 0
 var asked := {}                 # table -> the day its invitations last went out
+var again := {}                 # table -> the day the cards for its second sitting last went out
+var asked_t := {}               # table -> the time of day its first cards went out
 var bound := {}                 # Spa -> how many are in it, queueing for it or walking to it, as last counted
 var bound_at := -1.0            # and when that was
 var said_dinner := false        # the tannoy has announced the Captain's Table this cruise
+var said_second := false        # and that there is a second sitting
 var said_shut := false          # or that it has nobody to wait at it
 var v_spa := 0                  # treatments this cruise
 var v_calmed := 0               # of those, the cross and the queasy
@@ -117,9 +125,12 @@ func refusal(g, type: String) -> String:
 # ---------------------------------------------------------------- the cruise
 func sail(_g) -> void:
 	asked.clear()
+	again.clear()
+	asked_t.clear()
 	bound.clear()
 	bound_at = -1.0
 	said_dinner = false
+	said_second = false
 	said_shut = false
 	v_spa = 0
 	v_calmed = 0
@@ -129,8 +140,23 @@ func sail(_g) -> void:
 	v_table_take = 0.0
 
 
+static func sittings_for(n: int) -> int:
+	# Sittings an evening with n aboard: two for a crowd.
+	return 2 if n > CROWD else 1
+
+
+func sittings(g) -> int:
+	# How many this ship has this cruise; in port, how many the coming one is booked for.
+	return sittings_for(g.expected_pax() if g.phase == g.PH_PORT else g.v_n)
+
+
+func orders(g, table) -> float:
+	# The share of the day by which a card for this table must be taken up.
+	return SECOND_ORDERS if int(again.get(table, -1)) == g.day else LAST_ORDERS
+
+
 func tick(g) -> void:
-	# Once a step at sea: the evening sitting at each Captain's Table.
+	# Once a step at sea: the evening sitting at each Captain's Table, or the two of them.
 	count(g)
 	if tables == 0:
 		return
@@ -138,8 +164,17 @@ func tick(g) -> void:
 	if f < CALL_AT or f >= LAST_ORDERS:
 		return
 	var shut := 0
+	var two: bool = sittings(g) > 1
 	for r in g.rooms:
-		if r.type != TABLE or int(asked.get(r, -1)) == g.day:
+		if r.type != TABLE:
+			continue
+		if int(asked.get(r, -1)) == g.day:
+			if two and int(again.get(r, -1)) != g.day and f >= float(asked_t.get(r, 1.0)) + SECOND_GAP:
+				if g.room_open(r):
+					again[r] = g.day
+					invite(g, r, true)
+				else:
+					r.wanted = 12.0      # the steward has wandered off between the cheese and the second soup
 			continue
 		if not g.room_open(r):
 			r.wanted = 12.0      # tells the stewards where they are needed
@@ -147,6 +182,7 @@ func tick(g) -> void:
 			continue
 		if f >= EVENING:
 			asked[r] = g.day
+			asked_t[r] = f
 			invite(g, r)
 	if shut > 0 and f >= LAST_ORDERS - 0.02 and not said_shut and g.count_crew("steward") > 0:
 		said_shut = true
@@ -169,11 +205,11 @@ static func before(a, b) -> bool:
 	return a.happy < b.happy
 
 
-func invite(g, table) -> void:
+func invite(g, table, second: bool = false) -> void:
 	var list: Array = []
 	for p in g.pax:
-		if p.dine == table:
-			p.dine = null      # yesterday's card, never taken up
+		if p.dine == table and not second:
+			p.dine = null      # yesterday's card, never taken up (at the second sitting it is this evening's, and still good)
 		if free_to_dine(g, p):
 			list.append(p)
 	list.sort_custom(before)
@@ -190,7 +226,10 @@ func invite(g, table) -> void:
 			p.timer = 0.0
 			p.room = null
 			p.need = ""
-	if n > 0 and not said_dinner:
+	if n > 0 and second and not said_second:
+		said_second = true
+		g.announce_text("Second sitting at the Captain's Table for %s. The Captain will be telling the walrus story again." % ("one passenger" if n == 1 else "%d passengers" % n))
+	if n > 0 and not second and not said_dinner:
 		said_dinner = true
 		g.sfx("dinner", 1.0 if g.seen(table.rect.position) else 0.6)
 		g.announce_text("The Captain requests the pleasure of %s at dinner. Everybody else is requested at the Buffet." % ("one passenger" if n == 1 else "%d passengers" % n))
@@ -204,7 +243,7 @@ func wants(g, p) -> bool:
 		return false
 	if p.dine != null:
 		var t = p.dine
-		if t.dead or p.dined_day == g.day or int(asked.get(t, -1)) != g.day or g.day_t / g.DAY_LEN >= LAST_ORDERS or not g.room_open(t):
+		if t.dead or p.dined_day == g.day or int(asked.get(t, -1)) != g.day or g.day_t / g.DAY_LEN >= orders(g, t) or not g.room_open(t):
 			p.dine = null      # too late, or the table has gone
 		elif float(p.needs["loo"]) < PRESSING or float(p.needs["rest"]) < URGENT:
 			return false      # not just yet: the card is still good when they come out
@@ -288,7 +327,8 @@ func leave(g, p, r) -> void:
 			g.sfx("spa", 0.6)
 	else:
 		p.dine = null
-		p.dined_day = g.day
+		# Coffee after midnight at the second sitting is still last night's dinner.
+		p.dined_day = g.day - (1 if sittings(g) > 1 and g.day_t / g.DAY_LEN < CALL_AT else 0)
 		var res: Dictionary = g.prov.consume("food")
 		if res["ok"]:
 			joy = DINE + (DINE_SUITE if Suites.is_guest(p.type) else 0.0) + float(res["happy"])
@@ -344,11 +384,13 @@ func takings_guess(g, n: int, days: int, swells: int) -> Dictionary:
 		var per: float = float(d["price"]) * ((keen * (Suites.spend_mult() * swells + float(PaxTypes.get_type("roller")["spend"]) * cabins * rich) / maxf(1.0, swells + cabins * rich) + sore) / maxf(1.0, keen + sore))
 		out["spa"] = visits * per * days * manned * KEPT
 	if tables > 0:
-		var seats: float = tables * float(g.DEFS[TABLE]["cap"]) * TABLE_FILL
+		var sat: int = sittings_for(n)
+		var seats: float = tables * float(g.DEFS[TABLE]["cap"]) * TABLE_FILL * sat
+		var kept: float = KEPT if sat == 1 else (KEPT + SECOND_KEPT) / 2.0
 		var grand: float = minf(seats, float(swells))
 		var smart: float = minf(seats - grand, cabins * rich)
 		var plain: float = minf(seats - grand - smart, cabins * (1.0 - rich - stingy))
-		out["table"] = float(g.DEFS[TABLE]["price"]) * (grand * Suites.spend_mult() + smart * float(PaxTypes.get_type("roller")["spend"]) + plain * 1.1) * days * manned * KEPT
+		out["table"] = float(g.DEFS[TABLE]["price"]) * (grand * Suites.spend_mult() + smart * float(PaxTypes.get_type("roller")["spend"]) + plain * 1.1) * days * manned * kept
 	out["total"] = float(out["spa"]) + float(out["table"])
 	return out
 
@@ -357,13 +399,13 @@ func takings_guess(g, n: int, days: int, swells: int) -> Dictionary:
 static func tip(type: String) -> String:
 	if type == SPA:
 		return "Calms the queasy and the cross, once a day each. High Rollers and Suite guests go for pleasure, and pay for it."
-	return "One sitting an evening. Suite guests are asked first, then the best spenders. They dine well and think better of the ship."
+	return "Suite guests are asked first, then the best spenders. One sitting an evening, or two with over %d aboard." % CROWD
 
 
 static func card_text(type: String) -> String:
 	if type == SPA:
 		return "Calms the queasy and the cross, once a day each. High Rollers and Suite guests come for the pleasure of it."
-	return "One sitting an evening. Suite guests are asked first, then the best spenders. Dinner lifts the mood, a Suite guest's most."
+	return "Suite guests are asked first, then the best spenders. Dinner lifts the mood, a Suite guest's most."
 
 
 func stats(at_end: bool) -> Dictionary:
@@ -378,7 +420,7 @@ func report_line(g) -> String:
 	if spas > 0:
 		bits.append("Spa: %d treatments, %d of them to calm somebody down, $%d." % [v_spa, v_calmed, int(v_spa_take)])
 	if tables > 0:
-		bits.append("Captain's Table: %d dinners, $%d." % [v_covers, int(v_table_take)])
+		bits.append("Captain's Table: %d dinners%s, $%d." % [v_covers, " in two sittings an evening" if sittings(g) > 1 else "", int(v_table_take)])
 	return " ".join(PackedStringArray(bits)) + "\n"
 
 
@@ -393,12 +435,23 @@ func card_rows(panel, g, type: String) -> void:
 		panel.row("Guests pay", "%s, the well-off more" % panel.money(float(g.DEFS[type]["price"])))
 	else:
 		panel.row("Guests pay", "%s, Suite guests %s" % [panel.money(float(g.DEFS[type]["price"])), panel.money(float(g.DEFS[type]["price"]) * Suites.spend_mult())])
+		if may_build(g, type):      # a locked card has the rank to show instead, and no room for both
+			panel.row("Sittings", sittings_words(g))
 	if not may_build(g, type):
 		panel.row("Rank", "For a %s" % g.career.rank_name_at(int(RANK[type])), panel.LOSS, -1.0, true)
 
 
+func sittings_words(g) -> String:
+	var seats: int = int(g.DEFS[TABLE]["cap"])
+	if sittings(g) > 1:
+		return "Two an evening, %d covers" % (seats * 2)
+	return "One. Two over %d aboard" % CROWD
+
+
 func room_rows(panel, g, r) -> void:
 	# A Spa or a Captain's Table on the deck: what it has done this cruise.
+	if r.type == TABLE:
+		panel.row("Sittings", sittings_words(g))
 	if g.phase == g.PH_PORT:
 		return
 	if r.type == SPA:
@@ -416,7 +469,14 @@ func room_rows(panel, g, r) -> void:
 		var f: float = g.day_t / g.DAY_LEN
 		var word := "Invitations go out this evening"
 		if int(asked.get(r, -1)) == g.day:
-			word = "Sitting now: %d at table, %d on the way" % [r.inside.size(), maxi(0, coming - r.inside.size())] if (coming > 0 or not r.inside.is_empty()) else "Dinner is over"
+			var two: bool = sittings(g) > 1
+			var second: bool = int(again.get(r, -1)) == g.day
+			if coming > 0 or not r.inside.is_empty():
+				word = "%s: %d at table, %d on the way" % [("Second sitting" if second else "First sitting") if two else "Sitting now", r.inside.size(), maxi(0, coming - r.inside.size())]
+			elif two and not second and f < LAST_ORDERS:
+				word = "Second sitting to come"
+			else:
+				word = "Both sittings are over" if second else "Dinner is over"
 		elif f >= LAST_ORDERS:
 			word = "No dinner today: nobody to serve it"
 		panel.row("This evening", word, panel.LOSS if word.begins_with("No dinner") else panel.CREAM)

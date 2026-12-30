@@ -260,6 +260,13 @@ func _init() -> void:
 	var loss = X.new()
 	loss.record_sale(CAY, BANANA, 10.0, 25.0)
 	check(loss.total_margin() < 0.0 and loss.report_text().contains("loss"), "a loss-making programme says so")
+	# Somebody misses the coach: sold, refunded, and no money in it either way. The report's row (whole dollars, cents dropped) says the same.
+	var bk = X.new()
+	bk.record_sale(CAY, BANANA, 45.9, 20.0)
+	bk.record_sale(CAY, BANANA, 45.9, 20.0)
+	bk.record_refund(CAY, BANANA, 45.9, 20.0)
+	check(bk.total_sales() == 2 and bk.total_refunded() == 1 and near(bk.total_margin(), 25.9) and bk.report_text().contains("2 sold (1 refunded), $25 "),
+		"a refunded ticket counts as sold and earns nothing (%s)" % bk.report_text().get_slice("\n", 0))
 	st.set_level(CAY, BANANA, 2)
 	st.reset_stats()
 	check(st.report_text() == "" and st.total_sales() == 0 and st.total_late() == 0 and st.total_turned_away() == 0 and near(st.total_margin(), 0.0),

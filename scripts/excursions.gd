@@ -264,7 +264,7 @@ func forecast(port_id: String, takers: int, has_desk: bool) -> Dictionary:
 func _stat(port_id: String, ex_name: String) -> Dictionary:
 	var k: String = _key(port_id, ex_name)
 	if not stats.has(k):
-		stats[k] = {"port": port_id, "name": ex_name, "sales": 0, "income": 0.0, "cost": 0.0, "late": 0}
+		stats[k] = {"port": port_id, "name": ex_name, "sales": 0, "income": 0.0, "cost": 0.0, "late": 0, "refunded": 0}
 	var s: Dictionary = stats[k]
 	return s
 
@@ -275,6 +275,14 @@ func record_sale(port_id: String, ex_name: String, price: float, cost: float) ->
 	s["sales"] = int(s["sales"]) + 1
 	s["income"] = float(s["income"]) + price
 	s["cost"] = float(s["cost"]) + cost
+
+
+# A ticket handed back: they missed the coach. It was still sold, and still counts as sold; the money has gone back.
+func record_refund(port_id: String, ex_name: String, price: float, cost: float) -> void:
+	var s: Dictionary = _stat(port_id, ex_name)
+	s["refunded"] = int(s["refunded"]) + 1
+	s["income"] = float(s["income"]) - price
+	s["cost"] = float(s["cost"]) - cost
 
 
 # The coach broke down or came back late.
@@ -317,6 +325,14 @@ func total_margin() -> float:
 	return v
 
 
+func total_refunded() -> int:
+	var n := 0
+	for k in stats:
+		var s: Dictionary = stats[k]
+		n += int(s["refunded"])
+	return n
+
+
 func total_late() -> int:
 	var n := 0
 	for k in stats:
@@ -333,8 +349,9 @@ func total_turned_away() -> int:
 
 
 static func _dollars(v: float) -> String:
-	var n: int = int(roundf(absf(v)))
-	return ("-$%d" % n) if v < -0.5 else ("$%d" % n)
+	# Whole dollars, and the odd cents dropped, as in the report's own column: the two are read side by side.
+	var n: int = int(absf(v))
+	return ("-$%d" % n) if v <= -1.0 else ("$%d" % n)
 
 
 # One to three short lines for the end-of-cruise report, "" if nothing happened.
@@ -349,8 +366,9 @@ func report_text() -> String:
 				best = s
 		var margin: float = total_margin()
 		var verdict: String = "profit" if margin >= 0.0 else "loss (well done)"
-		lines.append("Excursions: %d sold, %s %s. Best seller: %s (%d)." % [
-			sold, _dollars(absf(margin)), verdict, str(best["name"]), int(best["sales"])])
+		var back: int = total_refunded()      # people who missed the coach and had their money returned
+		lines.append("Excursions: %d sold%s, %s %s. Best seller: %s (%d)." % [
+			sold, "" if back == 0 else " (%d refunded)" % back, _dollars(absf(margin)), verdict, str(best["name"]), int(best["sales"])])
 	var late: int = total_late()
 	if late > 0:
 		var worst: Dictionary = {}

@@ -49,6 +49,11 @@ var last_income := {}          # room -> income when last looked at
 var TILE := 30
 var atlas: ImageTexture = null
 var sea_t := 1.0
+var live_t := 1.0
+var still: SubViewport = null      # simple detail only: the deck and rooms as one picture, repainted when the layout or the window changes
+var still_layer: Layer
+var still_sprite: Sprite2D
+var still_key := ""
 var widths := {}
 const KINDS := ["regular", "pensioner", "family", "party", "roller", "culture", "pincher", "steward", "cleaner", "engineer", "officer", "swell"]      # new kinds go on the end: the rows above are looked up by number
 const CELL := Vector2(36, 40)
@@ -57,6 +62,7 @@ const MINT := Color("80d0bf")
 const CORAL := Color("d86954")
 const CELL_O := Vector2(15, 24)      # where a person's position sits inside a cell
 var font: Font
+var deck_pill := Rect2()       # where "Tab swaps" was last drawn
 
 
 func setup(game) -> void:
@@ -73,7 +79,7 @@ func setup(game) -> void:
 	live_layer.fn = draw_live
 	add_child(live_layer)
 	sky_layer = Layer.new()
-	sky_layer.fn = func(ci: CanvasItem): WeatherArt.sky(ci, t, sea_state())
+	sky_layer.fn = func(ci: CanvasItem): WeatherArt.sky(ci, t, sea_state(), g.detail.low())
 	add_child(sky_layer)
 	bake()
 
@@ -91,13 +97,63 @@ func _process(delta: float) -> void:
 		deck_layer.queue_redraw()
 	watch_income(delta)
 	sea_t += delta
-	if sea_t >= 1.0 / 30.0:      # the waves drift slowly: thirty redraws a second is plenty
+	var low: bool = g.detail.low()
+	if sea_t >= (1.0 / 15.0 if low else 1.0 / 30.0):      # the waves drift slowly: thirty redraws a second is plenty
 		sea_t = 0.0
 		queue_redraw()
+	still_deck(low)
+	if low:      # everybody aboard, thirty times a second and no more
+		live_t += delta
+		if live_t < 1.0 / 30.0:
+			return
+		live_t = fmod(live_t, 1.0 / 30.0)
 	live_layer.queue_redraw()
 	if sea_state() > 0 or sky_was > 0:      # a calm sky is an empty one, and is left alone
 		sky_was = sea_state()
 		sky_layer.queue_redraw()
+
+
+func still_deck(low: bool) -> void:
+	# The deck and the rooms are some ten thousand little shapes, the same from one frame to the next, and sending them all
+	# to the graphics card again is the dearest thing in the picture. A slow computer gets a photograph of them instead,
+	# taken at the window's own size so that it looks no different.
+	if not low:
+		if still != null:
+			still.queue_free()
+			still_sprite.queue_free()
+			still = null
+			still_key = ""
+			deck_layer.visible = true
+		return
+	if DisplayServer.get_name() == "headless":
+		return
+	var zoom: float = clampf(get_viewport().get_screen_transform().get_scale().x, 0.5, 3.0)
+	var want := "%s@%.3f" % [static_key, zoom]
+	if want == still_key:
+		return
+	if still == null:
+		still = SubViewport.new()
+		still.transparent_bg = true
+		still.disable_3d = true
+		still_layer = Layer.new()
+		still_layer.fn = draw_static
+		still.add_child(still_layer)
+		add_child(still)
+		still_sprite = Sprite2D.new()
+		still_sprite.centered = false
+		still_sprite.texture = still.get_texture()
+		var paint := CanvasItemMaterial.new()      # a see-through picture comes back with its colours already dimmed by its edges
+		paint.blend_mode = CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA
+		still_sprite.material = paint
+		add_child(still_sprite)
+		move_child(still_sprite, deck_layer.get_index())
+	still_key = want
+	still.size = Vector2i((Vector2(1280, 764) * zoom).ceil())
+	still_layer.scale = Vector2(zoom, zoom)
+	still_sprite.scale = Vector2(1.0 / zoom, 1.0 / zoom)
+	still_layer.queue_redraw()
+	still.render_target_update_mode = SubViewport.UPDATE_ONCE
+	deck_layer.visible = false
 
 
 func sea_state() -> int:
@@ -126,7 +182,7 @@ func vid(o) -> int:
 func _draw() -> void:
 	var port: bool = at_quay()
 	draw_rect(Rect2(0, 0, 1280, 764), SEA_PORT if port else WeatherArt.sea_colour(SEA_DEEP, sea_state()))
-	WeatherArt.sea(self, t, sea_state())
+	WeatherArt.sea(self, t, sea_state(), g.detail.low())
 	var crest := Color(1, 1, 1, 0.3)
 	for w in waves:
 		var x: float = float(w[0])
@@ -377,14 +433,18 @@ func draw_live(ci: CanvasItem) -> void:
 		var other_name: String = "upper" if g.view_deck == 0 else "main"
 		var txt: String = "%s DECK  ·  %d on the %s deck  ·  Tab swaps" % ["MAIN" if g.view_deck == 0 else "UPPER", elsewhere, other_name]
 		var w: float = font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-		RoomArt.box(ci, Rect2(1268 - w - 16, 678, w + 16, 18), Color(0.05, 0.13, 0.21, 0.85), 9, BRASS, 1)
-		ci.draw_string(font, Vector2(1268 - w - 8, 691), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, CREAM)
+		deck_pill = Rect2(1268 - w - 16, 678, w + 16, 18)
+		if g.menu.open == "cruise":      # that shelf reaches under it: sit on top of the shelf instead
+			deck_pill.position.y = g.menu.shelves["cruise"].position.y - 24.0
+		RoomArt.box(ci, deck_pill, Color(0.05, 0.13, 0.21, 0.85), 9, BRASS, 1)
+		ci.draw_string(font, deck_pill.position + Vector2(8, 13), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, CREAM)
 
 
 func room_live(ci: CanvasItem, r, px: Rect2, sailing: bool) -> void:
 	var o: Vector2 = px.position
 	var ty: String = r.type
 	var open: bool = sailing and g.room_open(r)
+	var trimmings: bool = not g.detail.low()      # steam, ripples and flies: nice to have
 	match ty:
 		"theatre":
 			if open and g.phase == g.PH_SEA and g.show_begun():
@@ -396,7 +456,7 @@ func room_live(ci: CanvasItem, r, px: Rect2, sailing: bool) -> void:
 				for i in 3:
 					var ph: float = fmod(at * 0.6 + i * 0.33, 1.0)
 					note(ci, o + Vector2(52 + i * 24 + sin(at * 2.0 + i) * 4.0, 30 - ph * 18.0), Color(1, 1, 1, 1.0 - ph))
-		"pool":
+		"pool" when trimmings:
 			for i in 3:
 				var ph2: float = fmod(at * 0.35 + i * 0.33, 1.0)
 				ci.draw_arc(o + Vector2(34 + i * 26, 70 - i * 14), 3.0 + ph2 * 9.0, 0.0, TAU, 14, Color(1, 1, 1, 0.5 * (1.0 - ph2)), 1.0)
@@ -408,7 +468,7 @@ func room_live(ci: CanvasItem, r, px: Rect2, sailing: bool) -> void:
 				for k in 3:
 					var on: bool = int(at * 3.0 + k) % 3 == 0
 					ci.draw_circle(o + Vector2(65.5 + k * 13, 69), 1.8, Color(1, 0.9, 0.3) if on else Color(0.4, 0.1, 0.1))
-		"buffet":
+		"buffet" when trimmings:
 			if open:
 				for i in 3:
 					var ph3: float = fmod(at * 0.5 + i * 0.37, 1.0)
@@ -444,7 +504,7 @@ func room_live(ci: CanvasItem, r, px: Rect2, sailing: bool) -> void:
 			var hh: int = h2(vid(r) + i * 7, i * 13 + 3)
 			var dpos: Vector2 = o + Vector2(8 + hh % int(px.size.x - 16), 18 + (hh / 7) % int(px.size.y - 26))
 			ci.draw_rect(Rect2(dpos, Vector2(3 + hh % 4, 3 + hh % 3)), Color(0.36, 0.26, 0.12, 0.6))
-		if r.dirt > g.FILTHY:
+		if r.dirt > g.FILTHY and trimmings:
 			for i in 3:
 				var fa: float = at * (3.0 + i) + i * 2.0
 				ci.draw_circle(o + px.size / 2.0 + Vector2(cos(fa) * (10 + i * 5), sin(fa * 1.3) * (7 + i * 3)), 1.2, INK)

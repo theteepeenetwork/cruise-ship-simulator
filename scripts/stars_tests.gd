@@ -8,6 +8,7 @@ extends RefCounted
 # One line, ending in PASS or FAIL. What needs no ship is in tests/test_stars.gd.
 
 const Engineering = preload("res://scripts/engineering.gd")
+const Follies = preload("res://scripts/follies.gd")
 const PaxScript = preload("res://scripts/passenger.gd")
 const PaxTypes = preload("res://scripts/passenger_types.gd")
 const SaveGame = preload("res://scripts/savegame.gd")
@@ -169,10 +170,12 @@ func run(game) -> void:
 	var plain_dirt: float = dirt_from_a_visit(loo)
 	var taps_ok: bool = note(fo.buy(g, "taps") and g.money == 470000.0, "taps bought")
 	var gold_dirt: float = dirt_from_a_visit(loo)
+	taps_ok = note(fo.joy("toilet") == Follies.TAPS_JOY and fo.joy("buffet") == 0.0 and Follies.new().joy("toilet") == 0.0, "the joy of gold") and taps_ok
 	taps_ok = note(plain_dirt > 0.0 and is_equal_approx(gold_dirt, plain_dirt * 0.75) and fo.dirt("buffet") == 1.0, "dirt %.3f then %.3f" % [plain_dirt, gold_dirt]) and taps_ok
 	# The orchestra: $150 a day, in the forecast too, and a Theatre's seats turn over a fifth quicker.
 	var fc_before: Dictionary = g.forecast()
 	var orch_ok: bool = note(fo.buy(g, "orchestra") and g.money == 445000.0 and fo.daily() == 150.0 and is_equal_approx(fo.theatre_time(), 1.0 / 1.2) and fo.amuse("theatre") == 1.2 and fo.amuse("pool") == 1.0, "orchestra bought")
+	orch_ok = note(fo.theatre_pull() == Follies.ORCHESTRA_PULL and fo.theatre_near() == Follies.ORCHESTRA_NEAR and Follies.new().theatre_pull() == 0.0 and Follies.new().theatre_near() == 0.0, "the overture") and orch_ok
 	var fc_after: Dictionary = g.forecast()
 	var days: int = roundi((float(fc_after["costs"]) - float(fc_before["costs"])) / 150.0)      # a day's wages for each day of the cruise planned
 	orch_ok = note(is_equal_approx(float(fc_after["costs"]) - float(fc_before["costs"]), 150.0 * days) and days >= 1 and days <= 14, "forecast costs moved by %.0f over %d days" % [float(fc_after["costs"]) - float(fc_before["costs"]), days]) and orch_ok

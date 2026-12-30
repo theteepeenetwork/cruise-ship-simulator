@@ -25,11 +25,13 @@ static func scramble(i: int, k: int) -> float:
 	return float(absi((i * 73856093) ^ (k * 19349663)) % 1000) / 1000.0
 
 
-static func sea(ci: CanvasItem, t: float, state: int) -> void:
+static func sea(ci: CanvasItem, t: float, state: int, low: bool = false) -> void:
 	# White horses: crests that lean, break and leave a line of foam, running aft faster than the ordinary waves.
 	if state <= 0:
 		return
 	var n: int = 22 if state == 1 else 44
+	if low:      # a slow computer gets the same sea with fewer horses (scripts/detail.gd)
+		n = int(n / 3.0)
 	var run: float = 70.0 + 45.0 * state
 	for i in n:
 		var x: float = fposmod(scramble(i, 3) * 1420.0 - t * run * (0.8 + 0.4 * scramble(i, 5)), 1420.0) - 70.0
@@ -53,21 +55,21 @@ static func flash(t: float) -> float:
 	return 0.6 if (ph > 0.15 and ph < 0.21) else 0.0
 
 
-static func sky(ci: CanvasItem, t: float, state: int) -> void:
+static func sky(ci: CanvasItem, t: float, state: int, low: bool = false) -> void:
 	# Over the deck: a grey afternoon and flying spray in a chop; rain, gloom and lightning in a storm.
 	if state <= 0:
 		return
 	var all := Rect2(-20, -80, 1320, 920)
 	if state == 1:
 		ci.draw_rect(all, Color(0.1, 0.16, 0.22, 0.07))
-		for i in 26:
+		for i in (8 if low else 26):
 			var sx: float = fposmod(scramble(i, 13) * 1380.0 - t * 240.0, 1380.0) - 40.0
 			var sy: float = 44.0 + scramble(i, 17) * 664.0 + sin(t * 3.0 + i) * 6.0
 			ci.draw_line(Vector2(sx, sy), Vector2(sx - 7.0, sy + 1.5), Color(1, 1, 1, 0.3), 1.0)
 		return
 	ci.draw_rect(all, Color(0.03, 0.06, 0.14, 0.24))
 	var rain := PackedVector2Array()
-	for i in 130:
+	for i in (40 if low else 130):
 		var rx: float = fposmod(scramble(i, 19) * 1400.0 - t * 330.0, 1400.0) - 50.0
 		var ry: float = fposmod(scramble(i, 23) * 760.0 + t * (640.0 + 160.0 * scramble(i, 29)), 760.0) - 30.0
 		rain.append(Vector2(rx, ry))

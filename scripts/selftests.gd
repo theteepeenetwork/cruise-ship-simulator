@@ -1864,15 +1864,16 @@ func suite_self_test() -> void:
 				break
 			sw.tour = {"day": int(target["day"]), "ashore": true, "want": true, "booked": {}}
 			var exc0: float = g.v_exc
+			var brochure0: float = g.exc.total_margin()
 			if g.book_excursion(sw):
 				var b: Dictionary = sw.tour["booked"]
 				var listed := 0.0
 				for ex in g.exc.offer(str(target["port"])):
 					if str(ex["name"]) == str(b["name"]):
 						listed = float(ex["price"])
-				trip_ok = listed > 0.0 and is_equal_approx(float(b["price"]), listed * Suites.TRIP_MULT) and is_equal_approx(g.v_exc - exc0, float(b["price"]) - float(b["cost"]))
+				trip_ok = listed > 0.0 and is_equal_approx(float(b["price"]), listed * Suites.TRIP_MULT) and is_equal_approx(g.v_exc - exc0, float(b["price"]) - float(b["cost"])) and is_equal_approx(g.exc.total_margin() - brochure0, g.v_exc - exc0)
 				g.refund_trip(sw)      # and all of it comes back if they miss the car
-				trip_ok = trip_ok and is_equal_approx(g.v_exc, exc0)
+				trip_ok = trip_ok and is_equal_approx(g.v_exc, exc0) and is_equal_approx(g.exc.total_margin(), brochure0)      # the report's row and its sentence
 				break
 	spend_ok = spend_ok and trip_ok
 
@@ -3075,11 +3076,13 @@ func charter_self_test() -> void:
 		and Charters.judge(duchess, {"suite_happy": 5, "rating": 99.0, "sang_on": 0}) == "5 Suite guests happy" and Charters.judge(duchess, {"suite_happy": 6, "rating": 74.9, "sang_on": 0}) == "rating 74%" \
 		and Charters.judge(maps, {"days": 7, "furious": 5}, 40) == "" and Charters.judge(maps, {"days": 7, "furious": 6}, 40) == "6 furious" and Charters.judge(maps, {"days": 7, "furious": 25}, 200) == "" and Charters.judge(maps, {"days": 7, "furious": 26}, 200) == "26 furious" \
 		and Charters.judge(Charters.find("inspectors"), {"ill": 2, "breakdowns": 2, "rating": 70.0}, 200) == "" and Charters.judge(Charters.find("inspectors"), {"ill": 0, "breakdowns": 3, "rating": 80.0}, 200) == "3 breakdowns" and Charters.judge(Charters.find("inspectors"), {"ill": 1, "breakdowns": 0, "rating": 80.0}, 99) == "1 taken ill" \
-		and Charters.judge(stones, {"ruins_ports": 2, "tours_sold": 59}, 200) == "59 excursion tickets" and Charters.judge(stones, {"ruins_ports": 2, "tours_sold": 60, "rating": 60.0}, 200) == "" and Charters.judge(stones, {"ruins_ports": 2, "tours_sold": 24, "rating": 60.0}, 40) == "" and Charters.judge(stones, {"ruins_ports": 2, "tours_sold": 24, "rating": 2.0}, 40) == "rating 2%" \
-		and Charters.judge(Charters.find("storm"), {"storm_through": 0, "rating": 90.0}) == "went round the storm" and Charters.judge(Charters.find("storm"), {"storm_through": 1, "rating": 65.0}) == "" \
+		and Charters.judge(stones, {"ruins_ports": 2, "tours_sold": 59}, 200) == "59 excursion tickets" and Charters.judge(stones, {"ruins_ports": 2, "tours_sold": 60, "rating": 65.0}, 200) == "" and Charters.judge(stones, {"ruins_ports": 2, "tours_sold": 24, "rating": 65.0}, 40) == "" and Charters.judge(stones, {"ruins_ports": 2, "tours_sold": 24, "rating": 2.0}, 40) == "rating 2%" \
+		and Charters.judge(Charters.find("storm"), {"storm_through": 0, "rating": 90.0}) == "went round the storm" and Charters.judge(Charters.find("storm"), {"storm_through": 1, "rating": 70.0}) == "" \
 		and Charters.judge(Charters.find("cartographers"), {"days": 7, "furious": 0}) == "" and Charters.judge(Charters.find("cartographers"), {"days": 6, "furious": 0}) == "6 days" \
 		and Charters.judge(Charters.find("inspectors"), {"ill": 0, "breakdowns": 1, "rating": 80.0}) == "1 breakdowns" and Charters.judge(Charters.find("antiquarians"), {"ruins_ports": 2, "tours_sold": 23}) == "23 excursion tickets" \
-		and Charters.judge(Charters.find("temperance"), {"rating": 70.0}) == "" and Charters.judge(Charters.find("recluse"), {"rating": 80.0}) == "rating 80%"
+		and Charters.judge(Charters.find("temperance"), {"rating": 70.0}) == "" and Charters.judge(Charters.find("recluse"), {"rating": 79.0}) == "rating 79%" \
+		and Charters.judge(Charters.find("recluse"), {"rating": 80.0}, 100) == "" and Charters.judge(Charters.find("recluse"), {"rating": 89.0}, 101) == "rating 89%" and Charters.judge(Charters.find("recluse"), {"rating": 90.0}, 101) == "" \
+		and Charters.want_text(duchess, duchess["conds"][1], 100) == "75% or better" and Charters.want_text(duchess, duchess["conds"][1], 101) == "80% or better"
 	# Docking: a singer a Master-at-Arms has by the elbow, or is on the way to, or who started that second, is not "left singing". One nobody came for is.
 	var was_pax: Array = g.pax
 	var was_rowdy: Array = [g.v_rowdy, g.v_escorted]
@@ -3364,7 +3367,7 @@ func luxury_self_test() -> void:
 	g.pax.clear()
 	var took_spa: float = g.lux.v_spa_take
 
-	# ---- the Captain's Table: one sitting an evening, Suite guests first, then the purse, then the crossest
+	# ---- the Captain's Table: one sitting an evening on this ship, Suite guests first, then the purse, then the crossest
 	g.pax.clear()
 	var guests: Array = []
 	for i in 12:
@@ -3418,6 +3421,61 @@ func luxury_self_test() -> void:
 	g.day_t = 0.5 * g.DAY_LEN
 	g.lux.tick(g)
 	table_ok = table_ok and guests[10].dine == table and g.pax.filter(func(p): return p.dine == table).size() == 8      # and again tomorrow
+	# With more than a hundred aboard, a second sitting: eight other people, asked a while after the first. With a hundred, nothing of the kind.
+	var sit_why := ""
+	var was_n: int = g.v_n
+	var crowd: Array = []
+	for i in 10:
+		var p = test_pax()
+		p.happy = 90.0
+		p.state = g.ST_IDLE
+		p.timer = 5.0
+		crowd.append(p)
+		g.pax.append(p)
+	var early: Array = g.pax.filter(func(p): return p.dine == table)
+	g.v_n = 100
+	g.day_t = (0.5 + Luxury.SECOND_GAP + 0.01) * g.DAY_LEN
+	g.lux.tick(g)
+	if g.lux.sittings(g) != 1 or g.pax.filter(func(p): return p.dine == table).size() != 8 or g.lux.said_second:
+		sit_why += " two sittings for a hundred"
+	g.v_n = 101
+	g.day_t = (0.5 + Luxury.SECOND_GAP - 0.01) * g.DAY_LEN
+	g.lux.tick(g)
+	if g.lux.sittings(g) != 2 or g.pax.filter(func(p): return p.dine == table).size() != 8:
+		sit_why += " second cards too soon"
+	g.day_t = (0.5 + Luxury.SECOND_GAP + 0.01) * g.DAY_LEN
+	var waiter = table.worker
+	table.worker = null
+	table.wanted = 0.0
+	g.lux.tick(g)
+	if table.wanted <= 0.0 or g.pax.filter(func(p): return p.dine == table).size() != 8:
+		sit_why += " sat without a steward"
+	table.worker = waiter
+	g.lux.tick(g)
+	g.lux.tick(g)
+	var both: Array = g.pax.filter(func(p): return p.dine == table)
+	if both.size() != 16 or not early.all(func(p): return both.has(p)) or not g.lux.said_second:
+		sit_why += " %d asked over two sittings" % both.size()
+	g.day_t = 0.9 * g.DAY_LEN      # a card for the second sitting is good for a little longer
+	if not g.lux.wants(g, crowd[0]) or crowd[0].room != table:
+		sit_why += " second card refused"
+	g.day_t = 0.05 * g.DAY_LEN      # coffee after midnight is still last night's dinner
+	g.day = 3
+	g.lux.leave(g, crowd[1], table)
+	if crowd[1].dined_day != 2:
+		sit_why += " dined on the wrong day"
+	if not g.lux.report_line(g).contains("3 dinners in two sittings an evening, $") or not g.lux.sittings_words(g).contains("16 covers"):
+		sit_why += " words"
+	g.lux.v_covers -= 1
+	g.day = 2
+	g.day_t = 0.5 * g.DAY_LEN
+	g.v_n = was_n
+	for p in crowd:
+		g.pax.erase(p)
+	table_ok = table_ok and sit_why == ""
+	var g100: float = float(g.lux.takings_guess(g, 100, 5, 0)["table"])
+	var g101: float = float(g.lux.takings_guess(g, 101, 5, 0)["table"])
+	table_ok = table_ok and g101 > g100 * 1.4 and g101 < g100 * 1.7
 
 	# ---- the cruise: the report, the forecast, and the career totals
 	var line: String = g.lux.report_line(g)
@@ -3647,5 +3705,5 @@ func luxury_self_test() -> void:
 		r.wear = 0.0
 	g.lux.sail(g)
 	print("LUXURY TEST: ", "PASS" if none_ok and rank_ok and spa_ok and table_ok and words_ok and fc_ok and career_ok and save_ok and old_ok and edge_ok and wants_ok and seats_ok else "FAIL",
-		"  neither aboard ", none_ok, ", rank ", rank_ok, ", spa ", spa_ok, ", captain's table ", table_ok, " (", asked.size(), " asked, a Suite guest's bill $", snappedf(bill, 0.01), "), words ", words_ok, ", forecast ", fc_ok,
+		"  neither aboard ", none_ok, ", rank ", rank_ok, ", spa ", spa_ok, ", captain's table ", table_ok, sit_why, " (", asked.size(), " asked, a Suite guest's bill $", snappedf(bill, 0.01), "), words ", words_ok, ", forecast ", fc_ok,
 		" ($", int(guess["spa"]), " and $", int(guess["table"]), " for 80 over 5 days), career totals ", career_ok, ", saved ", save_ok, ", old save ", old_ok, ", awkward cases ", edge_ok, edge_why, ", the ship wants ", wants_ok, ", excursion seats ", seats_ok, " (", small, " -> ", big, " -> ", boats, ")")

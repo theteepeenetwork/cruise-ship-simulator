@@ -59,6 +59,10 @@ func _init() -> void:
 	check(Luxury.CALM > Luxury.TREAT and Luxury.DINE_SUITE > 0.0 and Luxury.EVENING < 0.55 and Luxury.CALL_AT < Luxury.EVENING and Luxury.LAST_ORDERS > 0.55 and Luxury.LAST_ORDERS < 1.0,
 		"a cross passenger gets more out of the Spa than a content one; dinner is called before the gong and is over after it")
 
+	check(Luxury.sittings_for(100) == 1 and Luxury.sittings_for(101) == 2 and Luxury.sittings_for(200) == 2 and Luxury.sittings_for(0) == 1, "one sitting for a hundred aboard, two for a hundred and one")
+	check(Luxury.EVENING + Luxury.SECOND_GAP < Luxury.LAST_ORDERS and Luxury.SECOND_ORDERS > Luxury.LAST_ORDERS and Luxury.SECOND_ORDERS < 1.0 and Luxury.tip("table").contains("over 100 aboard"),
+		"the second cards go out before last orders and are good a little longer, and the words say when there are two")
+
 	# ---------------------------------------------------------------- who is asked to dinner
 	var list: Array = [guest("regular", 40.0), guest("roller", 90.0), guest(Suites.GUEST, 95.0), guest("regular", 20.0), guest("party", 60.0), guest(Suites.GUEST, 50.0), guest("roller", 30.0)]
 	list.sort_custom(Luxury.before)

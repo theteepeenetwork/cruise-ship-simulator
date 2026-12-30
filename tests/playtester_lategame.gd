@@ -598,7 +598,7 @@ func rooms_at_sea() -> void:
 		await click_room(table, "the Captain's Table, in the evening")
 		r = rows()
 		var word: String = str(r.get("This evening", ""))
-		check(word.begins_with("Sitting now: ") or word == "Dinner is over", "its panel now says: \"%s\"" % word)
+		check(word.begins_with("First sitting: ") or word.begins_with("Second sitting"), "its panel now says: \"%s\"" % word)
 		details_fit("the Captain's Table's panel, in the evening")
 		await shot("table_panel_evening")
 		await close_details()

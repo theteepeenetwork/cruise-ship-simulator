@@ -70,8 +70,8 @@ const YARD := ["lifeboats", "hull", "engines", "hold", "livery", "quarters", "sa
 const REFIT_LAST := ["sanitation", "gangway", "engines", "livery", "stabilisers", "quarters", "pilot"]      # what is left in the yard once she is built, cheapest good first
 const FOLLY_WHY := {
 	"barge": "Six points of mood for everybody on the last evening, at $1,200 a time.",
-	"orchestra": "Each Theatre amuses a fifth more people. $150 a day in wages.",
-	"taps": "Toilets get dirty a quarter slower. Nobody likes to make a mess of gold.",
+	"orchestra": "Theatres sell a fifth more seats. $150 a day in wages.",
+	"taps": "Toilets get dirty a quarter slower, and every visit cheers somebody up by two points.",
 	"helipad": "Suite guests skip the gangway, and the shipyard's fitter flies.",
 	"funnel": "It does nothing. It is gold.",
 }

@@ -28,7 +28,6 @@ const UITheme = preload("res://scripts/ui_theme.gd")
 const Tannoy = preload("res://scripts/tannoy.gd")
 const BuildButton = preload("res://scripts/build_button.gd")
 const ReportView = preload("res://scripts/report_view.gd")
-const GameAudio = preload("res://scripts/audio.gd")
 const Guide = preload("res://scripts/guide.gd")
 const ShelfMenu = preload("res://scripts/menu_bar.gd")
 const DetailsPanel = preload("res://scripts/details_panel.gd")
@@ -42,11 +41,12 @@ const Suites = preload("res://scripts/suites.gd")
 const Weather = preload("res://scripts/weather.gd")
 const Forecast = preload("res://scripts/forecast.gd")
 const WeatherGlass = preload("res://scripts/weather_glass.gd")
-const SelfTests = preload("res://scripts/selftests.gd")
 const TestShip = preload("res://scripts/test_ship.gd")
+const Hooks = preload("res://scripts/test_hooks.gd")
 const Seats = preload("res://scripts/seats.gd")
 const Charters = preload("res://scripts/charters.gd")
 const ChartersPanel = preload("res://scripts/charters_panel.gd")
+const Detail = preload("res://scripts/detail.gd")
 const Luxury = preload("res://scripts/luxury.gd")
 const Stars = preload("res://scripts/stars.gd")
 const Follies = preload("res://scripts/follies.gd")
@@ -281,6 +281,8 @@ var weather = Weather.new()  # the forecast, the sea state and what the captain 
 var seats = Seats.new()      # lifeboat seats against beds, and what the tannoy has said about them (scripts/seats.gd)
 var charters = Charters.new()   # commissions: the one on offer, the one accepted, and the tally (scripts/charters.gd). Off for --autotest unless --charters is given
 var charter_panel = null
+var detail = Detail.new()       # how much of the show to put on (scripts/detail.gd): looks only, never the rules
+var btn_detail: Button
 var lux = Luxury.new()       # the Spa and the Captain's Table (scripts/luxury.gd): nothing happens there on a ship with neither
 var gazette = Stars.new()    # the Shipping Gazette's stars (scripts/stars.gd). Off for --autotest unless --stars is given
 var follies = Follies.new()  # what a maxed ship wastes her money on (scripts/follies.gd): a ship with none sails exactly as she did
@@ -318,6 +320,7 @@ const FUEL_PER_BED := 5.0     # daily fuel: $100 plus this per bed
 const BANKRUPT_AT := -5000.0   # the bank takes the ship if you end a cruise owing more than this
 var v_furious := 0
 var astar := AStarGrid2D.new()
+var crew_drain := 1.0         # what the Crew Quarters do for tired feet, as of this step
 var occ := {}                # Vector2i -> people standing there right now
 var heat := {}               # Vector2i -> accumulated crowding this voyage
 var weighted: Array = []
@@ -382,21 +385,13 @@ var hud := {}                # other HUD controls the tour points at, by name
 var lbl_money: Label
 var scene_now := ""
 var tour_spot := Rect2i()    # where the tour suggests putting the room in hand
-var no_tour := false
+var hooks = Hooks.new()       # what the command line asks for: tests, timings, pictures (scripts/test_hooks.gd)
 var autotest := false
 var seeded := false
-var perf_mode := false       # --perf: time 900 frames at 4x and print the average
-var perf_n := 0
-var perf_t := 0.0
-var perf_worst := 0.0
-var perf_frames := 900       # --perf=long: 6000 frames, which is two and a half sea days with the dinner gong in each
-var perf_all: Array = []
 var ledger_on := false       # --autotest --ledger: where the mood went, printed with each report
 var ledger := {}
 var shot_mode := false
 var shot_kind := ""
-var shot_t := 0.0
-var shot_sel := ""           # --select=forecast, pax, crew or room:<type>, for screenshots of the details panel
 var last_report := ""
 
 
@@ -415,156 +410,11 @@ func _ready() -> void:
 	unlocked = Ports.free_ports()
 	apply_refit()
 	announce_text("Welcome, Captain. Build a check-in desk, three cabin blocks, a buffet and toilets, hire three stewards, then press BOARD.")
-	# Test hooks: --autotest runs three fast cruises and prints reports;
-	# --shot=play|port|report|planner saves a screenshot to shot_<kind>.png.
-	var args := OS.get_cmdline_user_args()
-	for a in args:
-		if a.begins_with("--seed="):
-			# Same seed, same cruise: lets a change to the presentation be checked against the rules.
-			seeded = true
-			PaxTypes.seeded = true
-			seed(int(a.get_slice("=", 1)))
-	if args.has("--career"):      # the test captain's career (scripts/career_captain.gd): an --autotest with everything a player meets switched on
-		args.append_array(PackedStringArray(["--autotest", "--wear", "--sick", "--rowdy", "--weather", "--stars", "--follies"]))
-	autotest = args.has("--autotest")
-	test_callout = args.has("--callout")
-	test_latehire = args.has("--latehire")
-	wear_on = not autotest or args.has("--wear")
-	sick_on = not autotest or args.has("--sick")
-	rowdy_on = not autotest or args.has("--rowdy")
-	weather.setup(args, autotest)
-	charters.setup(args, autotest)
-	lux.setup(args, autotest)
-	gazette.setup(args, autotest)
-	follies.setup(args, autotest)
-	advice.setup(args, autotest)
-	for a in args:
-		if a.begins_with("--shot="):
-			shot_kind = a.get_slice("=", 1)
-	shot_mode = shot_kind != ""
-	perf_mode = args.has("--perf") or args.has("--perf=long")
-	if args.has("--perf=long"):
-		perf_frames = 6000
-	ledger_on = args.has("--ledger")
-	test_boarding = args.has("--boarding")
-	for a in args:      # for screenshots: --shelf=build opens a shelf, --tool=casino picks from it
-		if a.begins_with("--shelf="):
-			menu.set_open.call_deferred(a.substr(8))
-		elif a.begins_with("--tool="):
-			set_deferred("tool", a.substr(7))
-		elif a.begins_with("--select="):
-			shot_sel = a.substr(9)
-		elif a.begins_with("--cash="):
-			set_deferred("money", float(a.substr(7)))
-		elif a.begins_with("--cruises="):
-			test_cruises = maxi(1, int(a.substr(10)))
-	no_tour = args.has("--notour") or args.has("--playtest=voyage") or args.has("--playtest=weather") or args.has("--playtest=lategame") or args.has("--playtest=advice") or autotest or perf_mode or (shot_mode and shot_kind != "tour")
-	if not (autotest or perf_mode or args.has("--mute") or DisplayServer.get_name() == "headless") and (not shot_mode or args.has("--silent")):
-		audio = GameAudio.new()
-		add_child(audio)
-		if args.has("--silent"):      # everything runs, nothing is heard, nothing is remembered
-			audio.settings_path = "user://settings_silent.cfg"
-		audio.setup()
-		if args.has("--silent"):
-			AudioServer.set_bus_mute(0, true)
-		view.coin.connect(func(_amount): sfx("money", 0.7))
-		menu_panel.add_child(audio.make_controls())
-		menu_panel.get_child(menu_panel.get_child_count() - 1).position = Vector2(590, 78)
-	if not no_tour and (not tour_done() or args.has("--playtest")):
-		guide.start()
-		tannoy.age = 999.0      # the tour does the welcoming
-	if args.has("--playtest"):      # a scripted first-time player with a real mouse: tests/playtester.gd
-		var bot = load("res://tests/playtester.gd").new()
-		bot.g = self
-		add_child(bot)
-	if args.has("--playtest=voyage") or args.has("--playtest=weather") or args.has("--playtest=lategame") or args.has("--playtest=advice"):      # a scripted second voyage with a real mouse: tests/playtester_voyage.gd, two rough ones, the late game, or a captain who does as the Purser says
-		# The pilot lives on the root, so it is still there after it clicks New game. Its saves go in a folder of their own.
-		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://playtest"))
-		SaveGame.stem = "user://playtest/save_"
-		var pilot = get_tree().root.get_node_or_null("VoyagePilot")
-		if pilot == null:
-			build_demo_ship()
-			pilot = load("res://tests/playtester_%s.gd" % args[Array(args).find_custom(func(a): return a.begins_with("--playtest="))].get_slice("=", 1)).new()
-			pilot.name = "VoyagePilot"
-			get_tree().root.add_child.call_deferred(pilot)
-		pilot.g = self
-		return
-	if shot_kind == "loaded":
-		# A picture of a saved game: --shot=loaded --slot=N
-		var slot := 0
-		for a in args:
-			if a.begins_with("--slot="):
-				slot = int(a.get_slice("=", 1))
-		var ok: bool = load_game(slot)
-		print("LOADED slot %d: %s. Cruise %d, $%d, %d rooms, %d beds, %d crew, %d ports open, upper deck %s, tour showing %s" % [slot, "ok" if ok else "FAILED", voyage + 1, int(money), rooms.size(), total_beds(), crew.size(), unlocked.size(), upper_deck, guide.is_active()])
-		return
-	if shot_kind == "fresh":
-		return      # a picture of a brand new game
-	if autotest or shot_mode:
-		build_demo_ship()
-		if shot_mode:
-			charters.stage(self)      # --charter=<id> puts that letter on the desk for the picture
-		if shot_kind == "planner":
-			open_planner()
-			return
-		if shot_kind == "tours":
-			open_tours()
-			return
-		if shot_kind == "prices":
-			open_prices()
-			return
-		if shot_kind == "dock" or shot_kind == "follies":      # the Dry Dock, or its second page
-			open_refit()
-			refit_panel.show_page(1 if shot_kind == "follies" else 0)
-			return
-		if shot_kind == "charter":      # a commission on the desk: --charter=<id> picks which
-			charters.shot(self)
-			return
-		if shot_kind == "goals":
-			open_career()
-			career_panel.show_page(1 if shot_sel == "later" else 0)      # --select=later: the Admiral's page
-			return
-		if shot_kind == "menu":
-			open_menu()
-			return
-		for a in args:
-			if a.begins_with("--oldsaves="):      # load every save in these folders (separated by ";") and say whether each came back whole: nothing is written
-				var old = SelfTests.new()
-				old.setup(self)
-				old.old_saves(a.get_slice("=", 1).split(";", false))
-				get_tree().quit()
-				return
-		if args.has("--savetest"):
-			var tests = SelfTests.new()
-			tests.setup(self)
-			tests.save_self_test()
-			get_tree().quit()
-			return
-		if shot_kind == "inport":
-			return
-		if shot_kind == "shows":
-			ent.set_day_kinds(Ports.plan_days(stops))
-			ent.auto_book(Ports.plan_days(stops).size(), money * 0.5, reputation, signed_acts, taste_mix())
-			open_shows()
-			return
-		start_voyage()
-		if phase == PH_PORT:
-			print("AUTOTEST FAIL: the voyage would not start")
-			get_tree().quit(1)
-			return
-		if shot_mode:
-			set_speed(4)
-	elif perf_mode:
-		build_demo_ship()
-		no_events = true
-		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
-		Engine.max_fps = 0
-		start_voyage()
-		start_voyage()      # a second press sails past any warning
-		set_speed(4)
+	hooks.begin(self)      # everything asked for on the command line, or a fresh game
 
 
 func _process(delta: float) -> void:
+	detail.frame(delta, get_window().has_focus())
 	var slide_to := 0.0
 	if menu.open == "build":
 		# Slide the ship up so the last rows of deck are not under the shelf.
@@ -578,154 +428,16 @@ func _process(delta: float) -> void:
 		view_shift = move_toward(view_shift, slide_to, delta * 360.0)
 		view.position.y = view_shift
 	hover = mouse_tile(get_global_mouse_position())
-	if autotest:
-		for i in 40:
-			sim_step(0.05)
-	elif shot_mode and not shot_ready():
-		for i in 20:
-			sim_step(0.05)      # fast-forward to the moment we want a picture of
+	if autotest or shot_mode and not hooks.shot_ready():
+		hooks.hurry()
 	else:
 		var dt: float = minf(delta, 0.05)
 		if not event_popup.visible and not prices_panel.visible and not menu_bg.visible:      # the world holds its breath while you decide
 			for i in speed:
 				sim_step(dt)
-	if shot_mode and shot_ready():
-		if shot_sel.begins_with("build:"):
-			tool = shot_sel.substr(6)
-			details.refresh()
-			details.dodge_for(Vector2(1100, 300))
-		elif shot_sel.begins_with("forecast"):      # forecast, or forecast:loud for the morning after a noisy cruise
-			menu.show_forecast = true
-			if shot_sel.ends_with(":loud"):
-				last_rowdy = 3
-		elif shot_sel == "tip:crew":      # the Crew button's tooltip with everything it can say: a rise wanted, a noisy cruise, and (with --worn=90) worn rooms
-			last_rowdy = 3
-			if not crew.is_empty() and crew[0].ask <= 0.0:
-				crew[0].ask = Roster.raise_for(float(WAGE[crew[0].role]))
-			menu.hovered = menu.btn["crew"]
-		elif (shot_sel == "pax" or shot_sel == "pax:ill" or shot_sel == "pax:queasy") and sel_pax == null:      # pax:queasy with --outlook=storm
-			for p in pax:
-				if (p.state == ST_QUEUE or p.state == ST_WALK) and (p.queasy or shot_sel != "pax:queasy"):
-					sel_pax = p
-					if shot_sel == "pax:ill":      # with --sick: this one has the lurgy, and so have a few others
-						var green := 0
-						for q in pax:
-							if green < 6 and q.checked_in and (q == p or q.state == ST_WALK or q.state == ST_IDLE) and fall_ill(q):
-								green += 1
-					break
-		elif shot_sel == "pax:swell" and sel_pax == null:      # with --suites=N: follow a Suite guest who is out and about
-			for p in pax:
-				if Suites.is_guest(p.type) and p.checked_in and p.state == ST_WALK and seen(tile_of(p.pos)) and tile_of(p.pos).x > 8 and tile_of(p.pos).x < 28:
-					sel_pax = p
-					shot_t = minf(shot_t, 1.3)      # a moment for their details to be drawn
-					break
-		elif shot_sel.begins_with("pax:rowdy") and sel_pax == null:      # pax:rowdy, or pax:rowdy:escort with --officers=1
-			var loud: Array = []
-			for p in pax:
-				if p.checked_in and (p.state == ST_WALK or p.state == ST_IDLE) and seen(tile_of(p.pos)) and tile_of(p.pos).x > 8 and loud.size() < 3:
-					p.tipsy = Order.ROWDY_AT
-					turn_rowdy(p)
-					loud.append(p)
-			if not loud.is_empty():
-				sel_pax = loud[0]
-				if shot_sel.ends_with(":escort"):
-					for c in crew:
-						if c.role == "officer":
-							crew_release(c)
-							c.pos = sel_pax.pos + Vector2(-14, 0)
-							c.charge = sel_pax
-							sel_pax.escort = c
-							take_in_hand(c, sel_pax)
-							break
-		elif shot_sel == "crew" and sel_crew == null:
-			for c in crew:
-				if c.state != ST_INSIDE:
-					sel_crew = c
-					break
-		elif shot_sel.begins_with("office") and not office.visible:
-			var bits: PackedStringArray = shot_sel.split(":")      # office:hire:cleaner:5, office:crew, office:dismiss:3, office:empty
-			office.toggle()
-			if bits.size() > 1 and bits[1] == "empty":
-				applicants = applicants.filter(func(a): return a["job"] != "steward")
-			elif bits.size() > 1 and bits[1] == "hire":
-				office.job = bits[2] if bits.size() > 2 else "steward"
-				office.at[office.job] = int(bits[3]) if bits.size() > 3 else 0
-			elif bits.size() > 1 and bits[1] == "fresh":      # office:fresh: somebody has just been hired, and the crew list is opened to see them
-				office.hire()
-				office.tab = "crew"
-			elif bits.size() > 1:
-				office.tab = "crew"
-				if bits[1] == "dismiss":
-					office.asking = crew[int(bits[2])]
-				elif bits[1] == "rises":      # a ship with some service behind it
-					for i in crew.size():
-						crew[i].trips = (i * 5) % 11
-						crew[i].trait_id = Roster.trait_of(crew[i].name, crew[i].role)
-						crew[i].wage += Roster.raise_for(float(WAGE[crew[i].role])) * Roster.stripes_for(crew[i].trips)
-						if i % 3 == 1 and Roster.stripes_for(crew[i].trips) > 0:
-							crew[i].wage -= Roster.raise_for(float(WAGE[crew[i].role]))
-							crew[i].ask = Roster.raise_for(float(WAGE[crew[i].role]))
-							crew[i].waited = i % 2
-							crew[i].put_off = i % 4 == 1      # and one of them has been told "not now"
-						crew_tune(crew[i])
-			office.t_next = 0.0
-		elif shot_sel.begins_with("room:") and selected == null:
-			var want: PackedStringArray = shot_sel.split(":")      # room:bar, room:bar:worn, room:bar:broken, room:bar:mending
-			for r in rooms:
-				if r.type == want[1]:
-					selected = r
-					if want.size() > 2 and Engineering.wears(r.type):
-						r.wear = 62.0 if want[2] == "worn" else Engineering.BROKEN
-						if want[2] == "mending":      # with --engineers=1: one is already at it
-							for c in crew:
-								if c.role == "engineer":
-									crew_release(c)
-									c.room = r
-									c.goal = "mend"
-									c.state = ST_INSIDE
-									c.timer = 99.0
-									r.engineer = c
-									break
-					break
-		shot_t += delta
-		if shot_t > 1.5 and not (shot_sel == "pax:swell" and sel_pax == null):
-			var img := get_viewport().get_texture().get_image()
-			img.save_png(ProjectSettings.globalize_path("res://shot_%s.png" % shot_kind))
-			get_tree().quit()
-	if perf_mode and phase == PH_SEA and day_t > 12.0:
-		perf_n += 1
-		perf_t += delta
-		if perf_n > 30:
-			perf_worst = maxf(perf_worst, delta)
-		perf_all.append(delta)
-		if perf_n >= perf_frames:
-			perf_all.sort()
-			print("PERF: %d aboard, %.2f ms a frame, %.0f fps, worst frame %.1f ms" % [pax.size(), perf_t / perf_n * 1000.0, perf_n / perf_t, perf_worst * 1000.0])
-			if perf_frames > 900:
-				print("PERF LONG: %d frames to day %d, 99 in 100 frames under %.1f ms, 999 in 1000 under %.1f ms, %d frames over 16 ms, %d over 33 ms" % [perf_n, day, float(perf_all[int(perf_n * 0.99)]) * 1000.0, float(perf_all[int(perf_n * 0.999)]) * 1000.0, perf_all.filter(func(x): return x > 0.016).size(), perf_all.filter(func(x): return x > 0.033).size()])
-			get_tree().quit()
+	hooks.frame(delta)
 	update_hud()
 	present(delta)
-
-
-func shot_ready() -> bool:
-	if shot_kind == "shows":
-		return ent_panel.visible
-	if shot_kind == "event":
-		return event_popup.visible
-	if shot_kind == "report":
-		return phase == PH_REPORT
-	if shot_kind == "port":
-		return not port_today.is_empty() and day_t > 9.0
-	if shot_kind == "play" or shot_kind == "upper":
-		view_deck = 1 if shot_kind == "upper" else 0
-		return phase == PH_SEA and day_t > 30.0
-	if shot_kind == "fireworks":      # with --follies=barge --fireworks: the last evening
-		if follies.showing() and follies.show_t < 3.0:      # at an ordinary speed, and a few shells in
-			speed = 1
-			shot_t = 0.0
-		return follies.showing()
-	return true
 
 
 # ================================================================ grid
@@ -1430,6 +1142,7 @@ func spawn_passenger() -> void:
 func sim_step(dt: float) -> void:
 	if phase == PH_PORT or phase == PH_REPORT:
 		return
+	crew_drain = refit.value("crew_drain_mult")      # looked up once a step, not once a head
 	rebuild_occ()
 	clock += dt
 	update_lifts(dt)
@@ -1662,55 +1375,7 @@ func finish_voyage() -> void:
 	if report_panel.visible:
 		tannoy.hush()      # the report opens where the banner hangs: what it said is in the log
 	if autotest:
-		print(t)
-		print("   Aboard: ", PaxTypes.summary(mix_all))
-		for r in rooms:
-			if not BERTHS.has(r.type):
-				print("   %-14s served %3d  income $%4d  maxq %2d  gaveup %2d" % [
-					DEFS[r.type]["name"], r.served, int(r.income), r.max_queue, r.giveups])
-		if wear_on:
-			var most_worn := 0.0
-			for r in rooms:
-				most_worn = maxf(most_worn, r.wear)
-			var all_wear := 0.0
-			for r in rooms:
-				all_wear += r.wear if Engineering.wears(r.type) else 0.0
-			print("   WEAR: %d breakdowns, %d visits from an engineer, %d rooms still out of order, most worn %d%%, mean %d%%" % [v_breaks, v_mends, Engineering.count_broken(rooms), int(most_worn), int(all_wear / maxf(1.0, Engineering.count_wearing(rooms)))])
-		if sick_on:
-			var takings := 0.0
-			for r in rooms:
-				if r.type == "sickbay":
-					takings += r.income
-			print("   " + Sickbay.summary(v_ill, v_treated, v_alone, v_sick_left, v_sick_refunds, takings))
-		if rowdy_on:
-			print("   " + Order.summary(v_rowdy, v_escorted, v_sobered, v_rowdy_gripes, v_rowdy_mood, count_crew("officer")))
-		if count_rooms("suite") > 0:
-			print("   " + Suites.summary(count_rooms("suite"), v_suite_n, v_suite_happy, v_suite_cross, v_suite_mood / maxf(1.0, v_suite_left), v_suite_fares, v_suite_spend, v_suite_rep))
-		if weather.on:
-			print("   " + weather.summary())
-		if lux.aboard(self):
-			print("   " + lux.summary())
-		if gazette.on:
-			print("   " + gazette.summary(self))
-		if follies.count() > 0:
-			print("   " + follies.summary())
-		if OS.get_cmdline_user_args().has("--goals"):
-			print(career.test_line(goals_done))
-		if ledger_on:
-			var lk: Array = ledger.keys()
-			lk.sort_custom(func(a, b): return float(ledger[a]) < float(ledger[b]))
-			for k in lk:
-				print("   LEDGER %8.2f a head  %s" % [float(ledger[k]) / maxf(1.0, v_n), k])
-			ledger.clear()
-		if advice.listing:
-			print(advice.list(self))
-		print("   money now $%d\n" % int(money))
-		if voyage >= test_cruises or game_over:
-			get_tree().quit()
-		else:
-			next_cruise()
-			test_captain()
-			start_voyage()
+		hooks.report(t, goals_done)
 
 
 func next_cruise() -> void:
@@ -2051,9 +1716,7 @@ func crew_decide(c) -> void:
 		if r.blocked > 0.0:
 			continue      # could not get there a moment ago
 		var s := -INF
-		var dist: float = walk_dist(here, r.entry)
-		if dist == INF:
-			continue      # no stairs lead there
+		var dist := 0.0      # measured last: most rooms are ruled out for less
 		if c.role == "steward":
 			if not STAFFED.has(r.type) or r.claimed != null:
 				continue
@@ -2066,6 +1729,9 @@ func crew_decide(c) -> void:
 				continue
 			if r.type == "desk" and (tour_target().is_empty() or tour_wanted() == 0):
 				continue      # nothing to sell until a port is in sight
+			dist = walk_dist(here, r.entry)
+			if dist == INF:
+				continue      # no stairs lead there
 			s = r.wanted * 2.0 + r.queue.size() * 3.0 - dist * 0.1
 			if r.type == "checkin":
 				s += 50.0
@@ -2074,9 +1740,15 @@ func crew_decide(c) -> void:
 		elif c.role == "engineer":
 			if r.engineer != null:
 				continue
+			dist = walk_dist(here, r.entry)
+			if dist == INF:
+				continue
 			s = Engineering.urgency(r, dist)      # broken first, then the most worn
 		else:
 			if r.cleaner != null or r.dirt < 20.0 or r.type == "mess":
+				continue
+			dist = walk_dist(here, r.entry)
+			if dist == INF:
 				continue
 			s = r.dirt - dist * 0.5
 		if s > best_s:
@@ -2116,7 +1788,7 @@ func step_crew(c, dt: float) -> void:
 	elif c.state == ST_WALK and (c.goal == "collar" or c.goal == "escort"):
 		step_officer(c, dt)
 	elif c.state == ST_WALK:
-		c.energy = maxf(0.0, c.energy - 0.4 * c.drain * refit.value("crew_drain_mult") * dt)
+		c.energy = maxf(0.0, c.energy - 0.4 * c.drain * crew_drain * dt)
 		c.repath_t -= dt
 		if c.repath_t <= 0.0 and c.path_i < c.path.size() and not c.riding and not (c.climb > 0.0 and not is_lift(tile_of(c.pos))):
 			c.repath_t = randf_range(2.0, 3.5)
@@ -2156,7 +1828,7 @@ func step_crew(c, dt: float) -> void:
 			var r = c.room
 			var quiet: bool = r.queue.is_empty() and r.inside.is_empty()
 			# Serving is tiring; standing behind an empty counter much less so.
-			c.energy = maxf(0.0, c.energy - (0.4 if quiet else 1.0) * c.drain * refit.value("crew_drain_mult") * dt)
+			c.energy = maxf(0.0, c.energy - (0.4 if quiet else 1.0) * c.drain * crew_drain * dt)
 			var idle_desk: bool = (r.type == "checkin" and quiet and unchecked_n == 0 and to_spawn == 0) or (r.type == "desk" and quiet and c.timer > 4.0 and tour_wanted() == 0)
 			# Tired stewards ask for relief and hang on until it arrives (or they drop).
 			if c.energy < TIRED - 5.0:
@@ -2173,13 +1845,13 @@ func step_crew(c, dt: float) -> void:
 				if phase == PH_DISEMBARK:
 					c.timer = 9999.0
 		elif c.goal == "clean":
-			c.energy = maxf(0.0, c.energy - 0.8 * c.drain * refit.value("crew_drain_mult") * dt)
+			c.energy = maxf(0.0, c.energy - 0.8 * c.drain * crew_drain * dt)
 			c.timer -= dt
 			if c.timer <= 0.0:
 				c.room.dirt = 0.0
 				crew_release(c)
 		elif c.goal == "mend":
-			c.energy = maxf(0.0, c.energy - 0.8 * c.drain * refit.value("crew_drain_mult") * dt)
+			c.energy = maxf(0.0, c.energy - 0.8 * c.drain * crew_drain * dt)
 			c.timer -= dt
 			if c.timer <= 0.0:
 				if seen(c.room.rect.position) or Engineering.broken(c.room):
@@ -2569,7 +2241,7 @@ func step_officer(c, dt: float) -> void:
 		return
 	var on_stairs: bool = c.riding or (c.climb > 0.0 and not is_lift(tile_of(c.pos)))
 	if c.goal == "collar":
-		c.energy = maxf(0.0, c.energy - 0.4 * c.drain * refit.value("crew_drain_mult") * dt)
+		c.energy = maxf(0.0, c.energy - 0.4 * c.drain * crew_drain * dt)
 		var near: bool = c.pos.distance_to(p.pos) <= Order.CATCH * TILE and deck_of(tile_of(c.pos)) == deck_of(tile_of(p.pos))
 		if near and not on_stairs and not p.riding and p.climb <= 0.0 and p.state != ST_INSIDE:
 			take_in_hand(c, p)
@@ -2589,7 +2261,7 @@ func step_officer(c, dt: float) -> void:
 				c.lift_t = 0.0
 		move_along(c, dt)
 		return
-	c.energy = maxf(0.0, c.energy - 0.8 * c.drain * refit.value("crew_drain_mult") * dt)
+	c.energy = maxf(0.0, c.energy - 0.8 * c.drain * crew_drain * dt)
 	c.repath_t -= dt
 	if c.repath_t <= 0.0 and c.path_i < c.path.size() and not on_stairs:
 		c.repath_t = randf_range(2.0, 3.5)
@@ -2722,7 +2394,7 @@ func pick_room(p, need: String):
 		# Nearer and quieter is better; a better venue is worth a longer walk.
 		var s: float = d + load * float(DEFS[r.type]["time"]) * 2.5 - float(DEFS[r.type]["gain"]) * 0.15 + randf() * 3.0
 		if r.type == "theatre" and need == "fun":
-			s -= float(show_visit(p)["attraction"])
+			s -= float(show_visit(p)["attraction"]) + follies.theatre_near()
 		s -= PaxTypes.room_bias(p.type, str(PREF_AS.get(r.type, r.type)))      # each crowd has its favourites
 		s -= prices.attract(prices.cat_for_room(r.type))      # and everyone can read a price list
 		if r.type == "boutique":
@@ -2824,7 +2496,7 @@ func decide(p) -> void:
 	var worst_v := SEEK
 	if not frail and float(p.needs["fun"]) >= SEEK and float(p.cooldown.get("fun", 0.0)) <= 0.0 and theatre_open():
 		# A show they fancy pulls them in before they are properly bored.
-		var pull: float = float(show_visit(p)["draw"])
+		var pull: float = float(show_visit(p)["draw"]) + follies.theatre_pull()      # an orchestra tuning up can be heard two decks away
 		if pull > 0.0 and float(p.needs["fun"]) < 58.0 + pull:
 			worst = "fun"
 			worst_v = float(p.needs["fun"]) - pull
@@ -2909,18 +2581,22 @@ func step_pax(p, dt: float) -> void:
 		return
 	p.thought_t -= dt
 	p.gripe_t -= dt
-	for k in p.cooldown:
-		p.cooldown[k] = float(p.cooldown[k]) - dt
+	var cool: Dictionary = p.cooldown
+	for k in cool:
+		cool[k] = float(cool[k]) - dt
 
 	if p.checked_in and phase != PH_DISEMBARK:
 		var miserable := false
 		var merry: bool = rowdy_on and p.rowdy      # too far gone to notice being hungry
-		var sore: bool = hungover(p)
+		var poorly: bool = hungover(p) or off_colour(p)
+		var needs: Dictionary = p.needs
+		var mult: Dictionary = p.T["decay"]
 		for k in DECAY:
-			if merry or ((sore or off_colour(p)) and Sickbay.avoids(k)):
+			if merry or (poorly and Sickbay.avoids(k)):
 				continue      # too ill to be bored: fun and shopping wait until they are better
-			p.needs[k] = maxf(0.0, float(p.needs[k]) - float(DECAY[k]) * float(p.T["decay"][k]) * dt)
-			if k != "shop" and float(p.needs[k]) < CRITICAL:
+			var left: float = maxf(0.0, float(needs[k]) - float(DECAY[k]) * float(mult[k]) * dt)
+			needs[k] = left
+			if left < CRITICAL and k != "shop":
 				miserable = true
 				p.happy -= 1.2 * dt
 				if ledger_on:
@@ -2943,7 +2619,11 @@ func step_pax(p, dt: float) -> void:
 		if p.queasy:
 			weather.pax_tick(self, p, dt)
 	# Queues and the gangway scrum are judged separately, so they do not count as a crush.
-	if p.state == ST_WALK and tile_of(p.pos).x > 2 and not entries.has(tile_of(p.pos)) and not stairs.has(tile_of(p.pos)) and int(occ.get(tile_of(p.pos), 0)) >= CROWD_LIMIT:
+	var in_crush := false
+	if p.state == ST_WALK:
+		var on: Vector2i = tile_of(p.pos)
+		in_crush = int(occ.get(on, 0)) >= CROWD_LIMIT and on.x > 2 and not entries.has(on) and not stairs.has(on)
+	if in_crush:
 		p.happy -= 0.8 * dt
 		if ledger_on:
 			led("in a crush", -0.8 * dt)
@@ -3143,7 +2823,7 @@ func leave_room(p) -> void:
 	var d: Dictionary = DEFS[r.type]
 	var price: float = d["price"]
 	var gain: float = d["gain"]
-	var joy: float = float(JOY.get(r.type, 0.0)) * PaxTypes.pref(p.type, str(PREF_AS.get(r.type, r.type))) * weather.joy(r.type)
+	var joy: float = float(JOY.get(r.type, 0.0)) * PaxTypes.pref(p.type, str(PREF_AS.get(r.type, r.type))) * weather.joy(r.type) + follies.joy(r.type)
 	var cat: String = prices.cat_for_room(r.type)
 	var spend: float = float(p.T["spend"])
 	if r.type == "boutique" and randf() > spend * 0.7:
@@ -4387,6 +4067,7 @@ func book_excursion(p) -> bool:
 		best["price"] = float(best["price"]) * Suites.trip_mult(p.type)
 		v_suite_spend += float(best["price"]) - float(best["cost"])
 	p.tour["booked"] = best
+	best["port"] = str(target["port"])      # where the money goes back to, if they miss the coach
 	var margin: float = float(best["price"]) - float(best["cost"])
 	money += margin
 	v_exc += margin
@@ -4431,6 +4112,7 @@ func refund_trip(p) -> void:
 	var margin: float = float(b["price"]) - float(b["cost"])
 	money -= margin
 	v_exc -= margin
+	exc.record_refund(str(b.get("port", "")), str(b["name"]), float(b["price"]), float(b["cost"]))      # so that the report's sentence and its column agree
 	if Suites.is_guest(p.type):
 		v_suite_spend -= margin      # the private car goes back on the books as well
 	p.tour["booked"] = {}
@@ -4797,9 +4479,19 @@ func build_menu(layer: CanvasLayer) -> void:
 	cl.pressed.connect(func(): menu_bg.visible = false)
 	UITheme.primary(cl)
 	menu_panel.add_child(cl)
+	btn_detail = Button.new()
+	btn_detail.position = Vector2(590, 284)
+	btn_detail.size = Vector2(310, 34)
+	btn_detail.focus_mode = Control.FOCUS_NONE
+	btn_detail.tooltip_text = Detail.tip()
+	btn_detail.pressed.connect(func():
+		detail.choose(detail.next())
+		btn_detail.text = detail.label())
+	menu_panel.add_child(btn_detail)
 
 
 func refresh_menu() -> void:
+	btn_detail.text = detail.label()
 	for row in menu_rows:
 		var slot: int = row[0]
 		var name := "Autosave" if slot == 0 else "Slot %d" % slot
