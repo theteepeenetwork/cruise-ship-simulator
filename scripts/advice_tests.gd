@@ -8,12 +8,16 @@ extends RefCounted
 # in tests/test_advice.gd.
 
 const Advice = preload("res://scripts/advice.gd")
+const Forecast = preload("res://scripts/forecast.gd")
 
 const SHORT := "CRUISE 1 REPORT\n\nPassengers: 30      Rating: **** (80%)\nTicket sales:   $5000\nProfit:         $2000\n\nReputation 60%. Next cruise: 80% full at $200 a ticket"
 const LONG := "CRUISE 9 REPORT\n\nPassengers: 44      Rating: ** (10%)\nTicket sales:   $23857\nOnboard spend:  $12108\nExcursions:     $1193\nEvents:         -$3640\nProvisions:    -$1900\nShow fees:     -$270\nPort fees:     -$800\nRunning costs: -$11147  (fireworks $1,200)\nCrew wages:    -$5533\nRefunds:       -$9862  (37 furious)\nProfit:         $4006\n" \
 	+ "Shipping Gazette: two stars, one fewer than before. Next star wants: 75% or better over her last three cruises (now 61%).\nShelves: 2 customers found them empty, 50 units of food went off\nBreakdowns: 9. 4 still out of order: the shipyard will charge $800 to mend them.\nRowdy passengers: 2. Escorted to bed: 2.\nSuites: 4 guests, fares $2,400, spent $800 aboard.\nWeather: a storm on day 2. 12 queasy.\n" \
 	+ "Spa: 55 treatments, 45 of them to calm somebody down, $2794. Captain's Table: 24 dinners, $2376.\nCharter lost: The Long Way Round (37 furious). Forfeit $1,950 and 4 reputation.\nTheatre: 5 shows, fees $270. 93 tickets, $1,496.\n  Hit: Quartet, 28 tickets, $706 for a $180 fee\n  Flop: Bingo, 21 tickets, $309 for a $90 fee\nExcursions: 2 trips, 31 went ashore, $1,193.\n  Best: Glass-bottomed Boat, 19 tickets\n\n" \
 	+ "Top complaints:\n  685x  Desperate for toilets\n  236x  The Toilets are out of order!\n  218x  The Pool is closed!\n  207x  The Gift Shop is out of order!\n\nLongest queue: Bar (31 people, 72 gave up)\n\nGoals met: Two Score and Seasick, Not a Fluke, Coach Party. Bonus $3250.\n\nReputation 42%. Next cruise: 56% full at $249 a ticket"
+
+# Every line a report can have, at its longest, on one cruise.
+const EVERY := "CRUISE 29 REPORT\n\nPassengers: 200      Rating: *** (70%)\nTicket sales:   $123857\nOnboard spend:  $82108\nExcursions:     $11193\nEvents:         -$3640\nProvisions:    -$11900\nShow fees:     -$1270\nPort fees:     -$8000\nRunning costs: -$41147  (fireworks $1,200)\nCrew wages:    -$45533\nRefunds:       -$19862  (137 furious)\nProfit:         $84006\nShipping Gazette: four stars, one fewer than before; fares up 3%. Next star wants: 85% or better over her last three cruises (now 61%), a Spa or a Captain's Table and no more than 5 in 100 furious (now 14).\nShelves: 376 customers found them empty, 243 units of food went off\nBreakdowns: 19. 14 still out of order: the shipyard will charge $2,800 to mend them.\nTaken ill: 37. Treated in the Sick Bay: 21. Got over it in bed: 12. Still green at the gangway: 4, refunded $1,248.\nRowdy passengers: 22. Escorted to bed: 12.\nSuites: 12 guests, 6 went home happy, 3 went home cross. Word gets round: reputation -2.\nWeather: went round a storm for $1,222 of fuel and met a chop instead. 6 rough days, 96 queasy.\nSpa: 155 treatments, 45 of them to calm somebody down, $12794. Captain's Table: 124 dinners, $12376.\nCharter lost: The Long Way Round (137 furious). Forfeit $11,950 and 4 reputation.\nTheatre: 15 shows, fees $1,270. 493 tickets, $11,496.\n  Hit: Quartet, 128 tickets, $1,706 for a $180 fee\n  Flop: Bingo, 21 tickets, $309 for a $90 fee\n  Mishaps: 3 shows went wrong. It happens.\n  Bingo died on stage, Quartet did not turn up.\nExcursions: 129 sold, $11,193 profit. Best seller: Chariot Ride, Mostly Controlled (61).\n11 passengers came back late on broken-down coaches. Worst: Chariot Ride, Mostly Controlled (11).\n22 passengers wanted a trip and could not get one. They waved the coach off.\n112 passengers looked at the prices at the Duty Free (Daylight Robbery) and walked away.\nAnother 47 turned their noses up at the Gift Shop (Daylight Robbery).\nBetween decks: 712 trips by lift, 1904 by stairs. Longest queue for the stairs: 41s. Longest wait for a lift: 38s.\n\nTop complaints:\n  1685x  Desperate for toilets\n  1236x  The Toilets are out of order!\n  1218x  The Pool is closed!\n  1207x  The Gift Shop is out of order!\n\nLongest queue: Captain's Table (31 people, 172 gave up)\n\nGoals met: Two Score and Seasick, Not a Fluke, Coach Party, Spanner in the Works, Nobody Stormed Off. Bonus $13250.\nPROMOTED to Commodore of Cocktails.\n\nReputation 42%. Next cruise: 56% full at $249 a ticket\nPurser's advice, when funds allow: an upper deck, $6,000. There is no clear deck left for more Toilets. A second deck doubles it, and wants stairs."
 
 var g
 var why := ""
@@ -149,8 +153,23 @@ func run(game) -> void:
 		and rv.position.x >= 0.0 and rv.position.x + rv.size.x <= 1280.0 and rv.position.y + rv.size.y <= g.menu.BAR_Y and absf(foot.position.x + foot.size.x / 2.0 - rv.size.x / 2.0) < 1.0, "long, with advice: %d pt, wide %s, fits %s" % [rv.font_px, str(rv.wide), str(rv.fits())]) and sheet_ok
 	rv.show_report(LONG, 4006.0)
 	sheet_ok = note(not b.visible and rv.wide and rv.fits() and rv.font_px >= 12, "long, without") and sheet_ok
+	rv.show_report(EVERY, 84006.0)
+	sheet_ok = note(rv.fits() and rv.font_px >= 12 and rv.position.x >= 0.0 and rv.position.x + rv.size.x <= 1280.0 and b.position.y + b.size.y <= foot.position.y and rv.drawn_text().contains("172 gave up"), "everything at once: %d pt on a sheet %d wide, %d of %d px" % [rv.font_px, int(rv.size.x), rv.side.get_content_height(), int(rv.side.size.y)]) and sheet_ok
+	rv.show_report(SHORT.replace("Profit:", "Excursions:     $0\nShow fees:     -$0\nRefunds:       -$0  (0 furious)\nProfit:") + "\nShelves: 0 customers found them empty, 11 units of food went off", 2000.0)
+	sheet_ok = note(rv.drawn_text().contains("Ticket sales") and not rv.drawn_text().contains("Excursions") and not rv.drawn_text().contains("Show fees") and not rv.drawn_text().contains("Refunds") and not rv.drawn_text().contains("Shelves"), "what did not happen is left out") and sheet_ok
+	rv.show_report(SHORT.replace("Profit:", "Refunds:       -$48  (0 furious)\nProfit:") + "\nShelves: 3 customers found them empty, 11 units of food went off", 2000.0)
+	sheet_ok = note(rv.drawn_text().contains("Refunds") and rv.drawn_text().contains("Shelves: 3"), "and what did is not") and sheet_ok
 	rv.show_report(SHORT, 2000.0)
 	sheet_ok = note(not b.visible and not rv.wide and rv.size.x == 600.0 and absf(rv.position.x - 340.0) < 1.0 and absf(foot.position.x - 210.0) < 1.0, "and a short one puts the sheet back as it was") and sheet_ok
+
+	# ---- short of something and not a square of deck left for it: he says so, and does not say that nothing is wanted
+	var full_ok: bool = true
+	var wants_was: Dictionary = Forecast.wants(g, Advice.aboard(g))
+	if not (wants_was["short"] as Array).is_empty():
+		full_ok = note(adv.words(g, {}).begins_with("Purser's advice: nothing that will fit. She is short of ") and not adv.words(g, {}).contains(" for,"), "no room: " + adv.words(g, {}))
+	else:
+		full_ok = note(adv.words(g, {}) == Advice.NOTHING, "nothing wanted: " + adv.words(g, {}))
+	sheet_ok = sheet_ok and full_ok
 
 	# ---- the Cruise shelf: a strip along its top when there is advice, and the shelf as it was when there is none
 	g.refit.set_level("lifeboats", 0)

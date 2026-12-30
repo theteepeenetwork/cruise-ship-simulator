@@ -20,6 +20,7 @@ var offset := Vector2()
 var thought := ""
 var thought_t := 0.0
 var checked_in := false
+var gate := 0              # which gangway they come and go by (scripts/gangways.gd)
 var speed := 60.0
 var shore_plan := {}       # what this passenger means to do ashore today, if anything
 var shore_go_t := 0.0      # time of day they head for the gangway

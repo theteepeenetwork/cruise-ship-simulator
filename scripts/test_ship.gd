@@ -58,6 +58,8 @@ func build() -> void:
 			g.refit.max_all()
 		elif a.begins_with("--tenders="):      # 0, 1 or 2: anchor off ports the ship is too big for (scripts/ports.gd)
 			g.refit.set_level("tenders", clampi(int(a.get_slice("=", 1)), 0, g.refit.max_level("tenders")))
+		elif a.begins_with("--gangways="):      # one to four (scripts/gangways.gd); --boarding times them
+			g.refit.set_level("gangway", clampi(int(a.get_slice("=", 1)) - 1, 0, g.refit.max_level("gangway")))
 		elif a == "--unlock=all":
 			for p in Ports.PORTS:
 				if not g.unlocked.has(str(p["id"])):
@@ -140,7 +142,7 @@ func build() -> void:
 		g.refit.set_level("hull", g.refit.max_level("hull"))
 	while not career and beds_planned(plan) > int(g.refit.value("pax_limit")) and not g.refit.is_maxed("lifeboats"):
 		g.refit.set_level("lifeboats", g.refit.level("lifeboats") + 1)
-	if args.has("--fewboats"):
+	if args.has("--fewboats") or args.has("--playtest=advice"):
 		g.refit.set_level("lifeboats", 0)     # the ship a new player has: beds outrun the seats
 	g.apply_refit()
 	if (not starter and not nodesk and not big) or extras.has("desk"):

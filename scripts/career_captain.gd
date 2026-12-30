@@ -7,7 +7,8 @@ extends RefCounted
 #
 # Each time the ship is home he asks the Purser, buys it if the till can pay and still stock the hold, and asks again.
 # Each cruise prints a CAREER line; the last CLIMB line says which cruise first sailed with 48, 80, 110, 150 and 200
-# seats. He stops one cruise after the 200th seat, or after --cruises=N (40 unless told).
+# seats. He stops one cruise after the 200th seat, or after --cruises=N (40 unless told). With
+# --carryon he sails the lot, and a LATE line before each cruise says how the stars, ranks, luxury and follies are coming.
 
 const Advice = preload("res://scripts/advice.gd")
 const Ports = preload("res://scripts/ports.gd")
@@ -31,6 +32,7 @@ func setup(game, big_plan: Array) -> void:
 	g = game
 	plan = big_plan
 	g.advice.spotter = spot
+	g.advice.order = g.advice.order.filter(func(id): return id != "stores")      # he stocks the hold as he sails, whatever was on the shelves last time
 	g.weather.captain = "round"      # he reads the forecast, and goes round a storm as it advises
 	g.lux.open_all = false      # head office signs for a Spa when he has the rank, like anybody else
 	var told := false
@@ -93,6 +95,27 @@ func stairs() -> bool:
 	return g.stairs.size() > before
 
 
+func carpet(squares: int) -> bool:
+	# Where the well-built ship has hers: down the middle of both decks first, then along the cabin fronts and the ways across.
+	var before: int = g.carpets.size()
+	var where: Array = []
+	for deck in ([0, g.DECK_OFF] if g.upper_deck else [0]):
+		for x in range(2, 39):
+			where.append_array([Vector2i(x, deck + 9), Vector2i(x, deck + 10)])
+	for deck in ([0, g.DECK_OFF] if g.upper_deck else [0]):
+		for x in range(2, 36):
+			where.append_array([Vector2i(x, deck + 2), Vector2i(x, deck + 17)])
+		for x in [9, 21, 26, 33]:
+			for y in range(3, 17):
+				where.append(Vector2i(x, deck + y))
+	g.tool = "carpet"
+	for c in where:
+		if g.carpets.size() < before + squares:
+			g.paint(c)
+	g.tool = ""
+	return g.carpets.size() > before
+
+
 func act(a: Dictionary) -> bool:
 	var what: Array = a["do"]
 	var purse: float = g.money
@@ -114,6 +137,8 @@ func act(a: Dictionary) -> bool:
 			ok = g.upper_deck
 		"stairs":
 			ok = stairs()
+		"carpet":
+			ok = carpet(int(what[1]))
 		"folly":
 			ok = g.follies.buy(g, str(what[1]))
 	spent += purse - g.money
@@ -142,7 +167,7 @@ func home() -> void:
 	for i in 60:
 		var keep: float = FLOAT + FLOAT_A_HEAD * g.bookings()
 		var a: Dictionary = g.advice.best(g, g.money - keep)
-		last = Advice.say(a)
+		last = g.advice.words(g, a)
 		if a.is_empty() or not a["afford"]:
 			break
 		if not act(a):
@@ -157,6 +182,13 @@ func home() -> void:
 		g.count_crew("steward"), g.count_crew("cleaner"), g.count_crew("engineer"), g.count_crew("officer"), g.hull_w, "two decks" if g.upper_deck else "one deck", int(g.money),
 		"nothing" if bought.is_empty() else ", ".join(PackedStringArray(bought)), last])
 	print("   CLIMB: %s" % ", ".join(PackedStringArray(MARKS.map(func(m): return "%d seats %s" % [m, ("cruise %d" % int(reached[m])) if reached.has(m) else "not yet"]))))
+	if not OS.get_cmdline_user_args().has("--carryon"):
+		stop_there()
+	else:
+		print("   LATE before cruise %d: %d stars, %s, %d Suites, %d Spas, %d Captain's Tables, follies %s, %d gangways, $%d" % [g.voyage + 1, g.gazette.stars, g.career.rank_name(), g.count_rooms("suite"), g.count_rooms("spa"), g.count_rooms("table"), str(g.follies.owned), 1 + g.refit.level("gangway"), int(g.money)])
+
+
+func stop_there() -> void:
 	if reached.has(MARKS[-1]) and g.test_cruises > g.voyage + 1:
 		g.test_cruises = g.voyage + 1      # one cruise with all 200 seats, and that will do
 		done = true

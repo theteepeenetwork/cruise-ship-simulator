@@ -20,8 +20,8 @@ func check(ok: bool, what: String) -> void:
 func _init() -> void:
 	# ---------------------------------------------------------------- the words
 	check(Advice.commas(0) == "0" and Advice.commas(999) == "999" and Advice.commas(2500) == "2,500" and Advice.commas(18000) == "18,000" and Advice.commas(1234567) == "1,234,567", "prices have their commas")
-	var boats: Dictionary = Advice.item("lifeboats", "Lifeboats", 2500.0, "28 beds and 24 lifeboat seats: 4 beds would have sold and cannot be.", "dock", ["refit", "lifeboats"])
-	check(Advice.say(boats) == "Purser's advice: Lifeboats, $2,500. 28 beds and 24 lifeboat seats: 4 beds would have sold and cannot be.", "the line names the thing, its price and why")
+	var boats: Dictionary = Advice.item("lifeboats", "Lifeboats", 2500.0, "28 beds and 24 lifeboat seats: there is custom for 28, and 4 are turned away.", "dock", ["refit", "lifeboats"])
+	check(Advice.say(boats) == "Purser's advice: Lifeboats, $2,500. 28 beds and 24 lifeboat seats: there is custom for 28, and 4 are turned away.", "the line names the thing, its price and why")
 	var hand: Dictionary = Advice.item("steward", "a steward", 60.0, "5 rooms want one and there are 4: the rest stay shut.", "crew:steward", ["hire", "steward"], true)
 	check(Advice.say(hand) == "Purser's advice: a steward, $60 a day. 5 rooms want one and there are 4: the rest stay shut.", "wages are so much a day")
 	check(Advice.say({}) == Advice.NOTHING and Advice.NOTHING.begins_with("Purser's advice: nothing wants buying"), "with nothing to buy he says so")
@@ -62,7 +62,7 @@ func _init() -> void:
 	var seen := {}
 	for id in o:
 		seen[id] = true
-	check(seen.size() == o.size() and o.size() == 19, "nineteen rules, none twice")
+	check(seen.size() == o.size() and o.size() == 22, "twenty-two rules, none twice")
 	for up in Advice.YARD + Advice.REFIT_LAST:
 		check(not Refit.new().get_upgrade(up).is_empty(), "the yard sells %s" % up)
 

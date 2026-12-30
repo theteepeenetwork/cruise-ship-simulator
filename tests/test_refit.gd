@@ -14,7 +14,7 @@ const EXPECT := {
 	"livery": ["demand_bonus", 0.0, [[1500.0, 0.05], [3500.0, 0.10], [7000.0, 0.15]]],
 	"quarters": ["crew_drain_mult", 1.0, [[2000.0, 0.85], [4500.0, 0.7]]],
 	"sanitation": ["dirt_mult", 1.0, [[900.0, 0.6], [2000.0, 0.35]]],
-	"gangway": ["board_gap_mult", 1.0, [[1500.0, 0.6]]],
+	"gangway": ["board_gap_mult", 1.0, [[1500.0, 0.6], [6000.0, 0.45], [14000.0, 0.35]]],
 	"stabilisers": ["arrival_mood", 0.0, [[2000.0, 4.0], [4500.0, 8.0]]],
 	"pilot": ["port_fee_mult", 1.0, [[1000.0, 0.7], [2200.0, 0.45]]],
 	"tenders": ["tender_beds", 0.0, [[9000.0, 60.0], [16000.0, 150.0]]],
@@ -115,7 +115,7 @@ func _init() -> void:
 			ok = false
 			why += " text_at-clamp"
 		check(ok, "%s: key %s, base %s, %d level(s), costs and values as specified%s" % [id, key, str(base), lv.size(), ("  [" + why + " ]") if why != "" else ""])
-	check(near(r.spent(), total_all) and near(total_all, 149700.0), "spent() adds up to the whole catalogue ($%.0f)" % r.spent())
+	check(near(r.spent(), total_all) and near(total_all, 169700.0), "spent() adds up to the whole catalogue ($%.0f)" % r.spent())
 
 	# ---------------------------------------------------------------- texts
 	check(r.text_at("engines", 1) == "Fuel bill -20%", "text_at gives the level's effect text (%s)" % r.text_at("engines", 1))
@@ -190,7 +190,7 @@ func _init() -> void:
 	root.add_child(p)
 	p.buy_requested.connect(func(id: String) -> void: bought.append(id))
 	r.reset()
-	r.set_level("gangway", 1)
+	r.set_level("gangway", 3)
 	p.open(r, 2600.0)
 	check(p.visible and p.rows.size() == 11, "panel: opens with eleven rows")
 	check(p.block_reason("gangway") == "Maxed out" and p.block_reason("hull") == "Can't afford" and p.block_reason("lifeboats") == "", "panel: block reasons (maxed / can't afford / fine)")
@@ -198,7 +198,7 @@ func _init() -> void:
 	var b_hull: Button = p.rows["hull"]["buy"]
 	var b_gang: Button = p.rows["gangway"]["buy"]
 	check(not b_life.disabled and b_hull.disabled and b_gang.disabled, "panel: Buy is disabled when maxed or unaffordable")
-	check(p.pips("lifeboats") == "○○○○○" and p.pips("gangway") == "●", "panel: pips text")
+	check(p.pips("lifeboats") == "○○○○○" and p.pips("gangway") == "●●●", "panel: pips text")
 	b_life.pressed.emit()
 	check(bought == ["lifeboats"] and r.level("lifeboats") == 0 and near(p.money, 2600.0), "panel: Buy emits buy_requested and changes nothing itself")
 	var cost: float = r.buy("lifeboats")

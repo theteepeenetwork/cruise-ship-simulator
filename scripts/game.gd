@@ -51,6 +51,7 @@ const Luxury = preload("res://scripts/luxury.gd")
 const Stars = preload("res://scripts/stars.gd")
 const Follies = preload("res://scripts/follies.gd")
 const Advice = preload("res://scripts/advice.gd")
+const Gangways = preload("res://scripts/gangways.gd")
 
 # ---------------------------------------------------------------- layout
 const TILE := 30
@@ -96,7 +97,6 @@ const JOY := {"buffet": 1.5, "bar": 2.0, "theatre": 5.0, "shop": 3.0, "pool": 4.
 const PREF_AS := {"boutique": "shop", "casino": "bar"}   # whose tastes the new rooms borrow
 const CASINO_STAKE := 60.0   # what a punter puts on the table per visit
 const CASINO_WIN := 0.3     # chance they walk away up
-const BOARD_GAP := 1.2       # seconds between passengers arriving at the gangway
 const DAY_LEN := 80.0        # seconds of sim time per sea day
 const SEA_DAYS := 3
 const GONG_AT := 0.55        # share of the day gone when the dinner gong sounds
@@ -267,6 +267,7 @@ var v_sobered := 0           # and those who sobered up by themselves, with a he
 var v_rowdy_gripes := 0      # complaints about them
 var v_rowdy_mood := 0.0      # mood they knocked off everybody else
 var last_rowdy := 0          # how many turned rowdy on the cruise before this one, for the hint
+var last_missed := 0         # and how many found a shelf empty, for the Purser
 var v_suite_n := 0           # Suite guests booked this cruise (scripts/suites.gd)
 var swells_to_board := 0     # of those, still to come up the gangway: they board first
 var v_suite_left := 0        # Suite guests who have gone down the gangway
@@ -284,6 +285,7 @@ var lux = Luxury.new()       # the Spa and the Captain's Table (scripts/luxury.g
 var gazette = Stars.new()    # the Shipping Gazette's stars (scripts/stars.gd). Off for --autotest unless --stars is given
 var follies = Follies.new()  # what a maxed ship wastes her money on (scripts/follies.gd): a ship with none sails exactly as she did
 var advice = Advice.new()    # the Purser's Advice: the one thing to buy next (scripts/advice.gd). Off for --autotest unless --advice or --career is given
+var gangs = Gangways.new()   # the gangways: how many, where they stand and how fast they board (scripts/gangways.gd)
 var v_mood := 0.0            # arrival mood from the fare and stabilisers, fixed when tickets are sold
 var v_rep := 0.0             # reputation gained or lost to events this cruise
 var ent = Entertainment.new()   # the theatre booking sheet
@@ -333,6 +335,8 @@ var rating := -1.0
 var to_spawn := 0
 var spawn_t := 0.0
 var board_t := 0.0
+var board_from := 0.0         # the clock when boarding began
+var test_boarding := false    # --boarding: how long everybody took to come aboard, cruise by cruise
 var idle_tannoy_t := 20.0
 
 var v_n := 0
@@ -442,6 +446,7 @@ func _ready() -> void:
 	if args.has("--perf=long"):
 		perf_frames = 6000
 	ledger_on = args.has("--ledger")
+	test_boarding = args.has("--boarding")
 	for a in args:      # for screenshots: --shelf=build opens a shelf, --tool=casino picks from it
 		if a.begins_with("--shelf="):
 			menu.set_open.call_deferred(a.substr(8))
@@ -453,7 +458,7 @@ func _ready() -> void:
 			set_deferred("money", float(a.substr(7)))
 		elif a.begins_with("--cruises="):
 			test_cruises = maxi(1, int(a.substr(10)))
-	no_tour = args.has("--notour") or args.has("--playtest=voyage") or args.has("--playtest=weather") or args.has("--playtest=lategame") or autotest or perf_mode or (shot_mode and shot_kind != "tour")
+	no_tour = args.has("--notour") or args.has("--playtest=voyage") or args.has("--playtest=weather") or args.has("--playtest=lategame") or args.has("--playtest=advice") or autotest or perf_mode or (shot_mode and shot_kind != "tour")
 	if not (autotest or perf_mode or args.has("--mute") or DisplayServer.get_name() == "headless") and (not shot_mode or args.has("--silent")):
 		audio = GameAudio.new()
 		add_child(audio)
@@ -472,14 +477,14 @@ func _ready() -> void:
 		var bot = load("res://tests/playtester.gd").new()
 		bot.g = self
 		add_child(bot)
-	if args.has("--playtest=voyage") or args.has("--playtest=weather") or args.has("--playtest=lategame"):      # a scripted second voyage with a real mouse: tests/playtester_voyage.gd, two rough ones: tests/playtester_weather.gd, or the late game: tests/playtester_lategame.gd
+	if args.has("--playtest=voyage") or args.has("--playtest=weather") or args.has("--playtest=lategame") or args.has("--playtest=advice"):      # a scripted second voyage with a real mouse: tests/playtester_voyage.gd, two rough ones, the late game, or a captain who does as the Purser says
 		# The pilot lives on the root, so it is still there after it clicks New game. Its saves go in a folder of their own.
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://playtest"))
 		SaveGame.stem = "user://playtest/save_"
 		var pilot = get_tree().root.get_node_or_null("VoyagePilot")
 		if pilot == null:
 			build_demo_ship()
-			pilot = load("res://tests/playtester_%s.gd" % ("weather" if args.has("--playtest=weather") else ("lategame" if args.has("--playtest=lategame") else "voyage"))).new()
+			pilot = load("res://tests/playtester_%s.gd" % args[Array(args).find_custom(func(a): return a.begins_with("--playtest="))].get_slice("=", 1)).new()
 			pilot.name = "VoyagePilot"
 			get_tree().root.add_child.call_deferred(pilot)
 		pilot.g = self
@@ -1390,12 +1395,16 @@ func start_voyage() -> void:
 	day = 0
 	day_t = 0.0
 	phase = PH_BOARDING
+	board_from = clock
 	announce("board")
 
 
 func spawn_passenger() -> void:
 	var p = PaxScript.new()
-	p.pos = centre(GANGWAY)
+	p.gate = v_n - to_spawn - 1      # one gangway after another, all along the side
+	money += Gangways.fee(self, v_n)      # Speedy Boarding: nothing with one gangway, or with 40 or fewer aboard
+	v_spend += Gangways.fee(self, v_n)
+	p.pos = centre(gangs.gate(self, p))
 	p.offset = Vector2(randf_range(-7, 7), randf_range(-7, 7))
 	if swells_to_board > 0:
 		swells_to_board -= 1      # priority boarding: it was in the brochure
@@ -1446,7 +1455,7 @@ func sim_step(dt: float) -> void:
 		board_t += dt
 		spawn_t -= dt
 		if to_spawn > 0 and spawn_t <= 0.0:
-			spawn_t = BOARD_GAP
+			spawn_t = Gangways.gap(self, v_n)
 			board_t = 0.0
 			to_spawn -= 1
 			spawn_passenger()
@@ -1456,6 +1465,8 @@ func sim_step(dt: float) -> void:
 				waiting += 1
 		if to_spawn == 0 and (waiting == 0 or board_t > 45.0):
 			phase = PH_SEA
+			if test_boarding:
+				print("   BOARDING: %d aboard by %d gangways and %d Check-ins in %d seconds, %.2f days. %d complaints about Check-in" % [v_n, Gangways.count(self), count_rooms("checkin"), int(clock - board_from), (clock - board_from) / DAY_LEN, int(complaints.get("Check-in is a shambles", 0))])
 			day = 1
 			day_t = 0.0
 			start_day(true)
@@ -1579,6 +1590,7 @@ func finish_voyage() -> void:
 	pay_goals(goals_done)
 	tune_recommendation(true)
 	var missed: int = prov.total_missed()
+	last_missed = missed
 	if missed > 0 or int(prov.stats["spoiled"]) > 0:
 		t += "Shelves: %d customers found them empty, %d units of food went off\n" % [missed, int(prov.stats["spoiled"])]
 	if v_breaks > 0:
@@ -1690,6 +1702,8 @@ func finish_voyage() -> void:
 			for k in lk:
 				print("   LEDGER %8.2f a head  %s" % [float(ledger[k]) / maxf(1.0, v_n), k])
 			ledger.clear()
+		if advice.listing:
+			print(advice.list(self))
 		print("   money now $%d\n" % int(money))
 		if voyage >= test_cruises or game_over:
 			get_tree().quit()
@@ -2765,7 +2779,7 @@ func seek(p, need: String) -> void:
 
 func decide(p) -> void:
 	if phase == PH_DISEMBARK:
-		if not start_walk(p, GANGWAY, "leave"):
+		if not start_walk(p, gangs.gate(self, p), "leave"):
 			leave_ship(p)
 		return
 	if not p.checked_in:
@@ -2784,7 +2798,7 @@ func decide(p) -> void:
 			refund_trip(p)
 			p.shore_plan = {}
 			complain(p, "Missed the trip ashore", 3.0)
-		elif start_walk(p, GANGWAY, "ashore"):
+		elif start_walk(p, gangs.gate(self, p), "ashore"):
 			return
 		else:
 			p.shore_plan = {}
@@ -3027,7 +3041,7 @@ func step_queue(p, dt: float) -> void:
 		p.state = ST_INSIDE
 		p.timer = float(DEFS[r.type]["time"]) * randf_range(0.85, 1.15)
 		if r.type == "checkin":
-			p.timer *= refit.value("board_gap_mult")      # the second gangway has its own desk clerk
+			p.timer *= refit.value("board_gap_mult")      # each gangway past the first brings a desk clerk
 		if r.type == "theatre":
 			p.show = show_visit(p)      # priced by what is on as they sit down
 			p.show_slot = Entertainment.slot_at(day_t / DAY_LEN) if show_begun() else -1
@@ -3890,7 +3904,7 @@ func go_ashore(p) -> void:
 
 func come_back(p) -> void:
 	var plan: Dictionary = p.shore_plan
-	p.pos = centre(GANGWAY) + p.offset
+	p.pos = centre(gangs.gate(self, p)) + p.offset
 	p.state = ST_IDLE
 	p.timer = randf_range(0.0, 1.0)
 	p.path = []
@@ -4668,6 +4682,9 @@ func load_game(slot: int) -> bool:
 			if not met.has(e["name"]):
 				applicants.append(e)
 	last_rowdy = clampi(int(save_num(d, "last_rowdy", 0.0)), 0, 999)
+	last_missed = 0
+	v_ill = 0      # nor is the last ship's cruise this one's
+	v_rowdy = 0
 	office.visible = false
 	money = save_num(d, "money", START_MONEY) + refund
 	voyage = int(save_num(d, "voyage", 0.0))

@@ -2,10 +2,11 @@ extends Panel
 # Cruise Shipulator - the end-of-cruise report, laid out as a sheet of ship's paper:
 # stars and the profit up top, the ledger as a table, the rest underneath.
 #
-# A short report is one column on a narrow sheet. A long one (a commission, the Gazette, the Spa, the Theatre, trips
+# A short report is one column on a narrow sheet, and leaves out what did not happen: a $0 row, or shelves nobody
+# found empty (the printed report has every line). A long one (a commission, the Gazette, the Spa, the Theatre, trips
 # ashore, goals) used to be squeezed down to 10 pt to fit. Now the sheet opens out instead: the books on the left
 # (the ledger, the Gazette, a commission, goals and what the next cruise has sold) and what happened aboard on the
-# right, at 13 pt, or 12 if it must, and never smaller. The Purser's advice (scripts/advice.gd), when there is any,
+# right. Nothing is ever set smaller than 12 pt. The Purser's advice (scripts/advice.gd), when there is any,
 # is a button of its own along the foot of the sheet.
 
 const UITheme = preload("res://scripts/ui_theme.gd")
@@ -27,9 +28,11 @@ var wide := false             # and whether it took the wide sheet
 var advice := ""
 
 const SMALLEST := 12          # the smallest type the sheet will go down to before it scrolls
+const SPOILED := 25           # units of food gone off that are worth a line when nobody went without
 const SCREEN_W := 1280.0
 const NARROW_W := 600.0
 const WIDE_W := 1060.0
+const WIDEST_W := 1220.0      # for the cruise on which everything happened: the long lines on the right stop wrapping
 const MARGIN := 26.0
 const LEFT_W := 452.0         # the books, on a wide sheet
 const GUTTER := 30.0
@@ -102,6 +105,17 @@ static func books(ln: String) -> bool:
 	return false
 
 
+static func nothing_to_say(ln: String) -> bool:
+	# Excursions on a ship with no Tour Desk, shows with no Theatre, a handful of old lettuces: a first cruise is not told about them.
+	if ln.begins_with("Shelves: 0 customers"):
+		return int(ln.get_slice(", ", 1)) < SPOILED
+	for row in ["Excursions:", "Events:", "Show fees:", "Port fees:", "Refunds:"]:
+		if ln.begins_with(row):
+			var sum: String = ln.substr(row.length()).strip_edges().get_slice(" ", 0)
+			return (sum == "$0" or sum == "-$0") and (not ln.contains("(") or ln.contains("(0 furious)"))
+	return false
+
+
 func show_report(text: String, cruise_profit: float) -> void:
 	profit = cruise_profit
 	var lines: PackedStringArray = text.split("\n")
@@ -130,6 +144,8 @@ func show_report(text: String, cruise_profit: float) -> void:
 		i += 1
 		if ln.begins_with(ADVICE):      # the Purser's line is the button at the foot, not a line of the text
 			advice = ln
+			continue
+		if nothing_to_say(ln):
 			continue
 		var colon: int = ln.find(":")
 		var rest: String = ln.substr(colon + 1).strip_edges() if colon > 0 else ""
@@ -176,20 +192,25 @@ func show_report(text: String, cruise_profit: float) -> void:
 	if in_table:
 		out[0] += "[/table]\n"
 		out[1] += "[/table]\n"
-	# The narrow sheet at 13 pt if it all fits there; if not, the wide one, at 13 and then at 12. Lines wrap, so it is
-	# measured, not guessed. A cruise on which everything happened twice would still scroll, at 12.
+	# The narrow sheet at 13 pt if it all fits there, or at 12; if not, the wide one, at 13, at 12, and at 12 on the
+	# widest sheet there is. Lines wrap, so it is measured, not guessed.
 	advice_btn.visible = advice != ""
 	advice_btn.text = advice
 	var text_h: float = TEXT_H - ((ADVICE_H + ADVICE_GAP) if advice != "" else 0.0)
 	wide = false
 	font_px = 13
 	lay_out(text_h)
-	set_type(body, out[0].strip_edges(), 13)
+	for fs in [13, SMALLEST]:
+		font_px = fs
+		set_type(body, out[0].strip_edges(), fs)
+		if body.get_content_height() <= int(body.size.y):
+			break
 	if body.get_content_height() > int(body.size.y):
 		wide = true
-		lay_out(text_h)
-		for fs in [13, SMALLEST]:
+		for step in [[WIDE_W, 13], [WIDE_W, SMALLEST], [WIDEST_W, SMALLEST]]:
+			var fs: int = step[1]
 			font_px = fs
+			lay_out(text_h, step[0])
 			set_type(body, out[1].strip_edges(), fs)
 			set_type(side, out[2].strip_edges(), fs)
 			if body.get_content_height() <= int(body.size.y) and side.get_content_height() <= int(side.size.y):
@@ -210,10 +231,10 @@ func fits() -> bool:
 	return body.get_content_height() <= int(body.size.y) and (not wide or side.get_content_height() <= int(side.size.y))
 
 
-func lay_out(text_h: float) -> void:
+func lay_out(text_h: float, wide_w: float = WIDE_W) -> void:
 	# The sheet stays centred where it was, and ends where it did: above the bottom bar.
 	var mid: float = position.x + size.x / 2.0
-	size.x = WIDE_W if wide else NARROW_W
+	size.x = wide_w if wide else NARROW_W
 	position.x = clampf(mid - size.x / 2.0, 0.0, SCREEN_W - size.x)
 	body.size = Vector2(LEFT_W if wide else NARROW_W - 2.0 * MARGIN, text_h)
 	side.visible = wide

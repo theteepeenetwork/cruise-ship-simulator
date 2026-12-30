@@ -162,6 +162,8 @@ func test_refit() -> void:
 	bill += r.buy("hold")
 	bill += r.buy("hold")
 	bill += r.buy("gangway")
+	bill += r.buy("gangway")
+	bill += r.buy("gangway")
 	var saved: Dictionary = r.save_state()
 	check(json_safe(saved), "refit: save_state is JSON-safe")
 	var d: Dictionary = through_json(saved)

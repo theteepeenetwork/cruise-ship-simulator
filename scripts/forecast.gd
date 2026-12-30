@@ -9,6 +9,7 @@ const Engineering = preload("res://scripts/engineering.gd")
 const Sickbay = preload("res://scripts/sickbay.gd")
 const Suites = preload("res://scripts/suites.gd")
 const Seats = preload("res://scripts/seats.gd")
+const Gangways = preload("res://scripts/gangways.gd")
 
 
 static func service_load(g, n: int, short_staffed: bool = true) -> Dictionary:
@@ -56,6 +57,27 @@ static func big_ship_fury(g, n: int) -> Dictionary:
 	return out
 
 
+# ---- an overcrowded ship: nothing at all with 48 aboard or fewer, or with rooms enough for them (README, "The forecast on a big ship")
+const PACKED_FROM := 48.0
+const PACKED_SPAN := 10.0
+const BOTH_FROM := 0.45         # when the Buffets and the Toilets are both this busy, whoever leaves one queue joins the other
+const BOTH_FURY := 0.6
+const FULL_FROM := 0.93         # and once the busiest rooms are full, more passengers do not mean more customers
+const FULL_LESS := 0.30         # 132 aboard with Buffets for 80 spent a fifth to a quarter less each
+
+
+static func packed(n: int) -> float:
+	return clampf((n - PACKED_FROM) / PACKED_SPAN, 0.0, 1.0)
+
+
+static func queue_loss(g, n: int) -> float:
+	# What is left of the usual onboard spend when everybody is queuing instead: 1 unless she is overcrowded.
+	if packed(n) <= 0.0:
+		return 1.0
+	var load: Dictionary = service_load(g, n, false)
+	return 1.0 - FULL_LESS * packed(n) * clampf(maxf(float(load["food"]), float(load["loo"])) - FULL_FROM, 0.0, 1.0)
+
+
 static func fury_guess(g, n: int) -> Dictionary:
 	# What share of n passengers will go home furious and claim half their fare back.
 	# Fitted to some 250 test cruises: it climbs with how hard the busiest service is worked
@@ -83,7 +105,8 @@ static func fury_guess(g, n: int) -> Dictionary:
 	var big: Dictionary = big_ship_fury(g, n)
 	if float(big["desk"]) > 0.08 and float(big["desk"]) >= crowd and float(big["desk"]) >= closed:
 		why = "The queue for the Tour Desk will go round the funnel"
-	return {"share": clampf(crowd + closed + float(big["walk"]) + float(big["desk"]), 0.0, 0.9), "why": why}
+	var both: float = BOTH_FURY * packed(n) * maxf(0.0, minf(float(load["food"]), float(load["loo"])) - BOTH_FROM)
+	return {"share": clampf(minf(0.85, crowd + both) + closed + float(big["walk"]) + float(big["desk"]), 0.0, 0.9), "why": why}
 
 
 static func event_allowance(g, n: int) -> float:
@@ -161,7 +184,8 @@ const DUTY_FREE_A_HEAD := 1.4
 
 static func gangway_days(g, n: int) -> float:
 	# The extra days a big ship spends getting everybody aboard, over and above the 0.9 the wage sum already allows.
-	return GANGWAY_EACH * maxf(0.0, n - GANGWAY_SMALL) / g.DAY_LEN
+	# More gangways (scripts/gangways.gd) take back most of it.
+	return maxf(0.0, GANGWAY_EACH * maxf(0.0, n - GANGWAY_SMALL) - Gangways.seconds_saved(g, n)) / g.DAY_LEN
 
 
 static func spend_days(g, n: int, days: int) -> float:
@@ -188,9 +212,9 @@ static func sums(g) -> Dictionary:
 	var upkeep: float = 100.0 + g.fuel_per_bed() * g.total_beds() + g.follies.daily()      # and the orchestra's wages, if she has one
 	for r in g.rooms:
 		upkeep += float(g.DEFS[r.type]["upkeep"])
-	var spend: float = SPEND * spend_lift(g, n) * g.charters.spend_share(g)      # typical onboard spend a head a day on this ship, less what a commission has padlocked
+	var spend: float = SPEND * spend_lift(g, n) * queue_loss(g, n) * g.charters.spend_share(g)      # typical onboard spend a head a day on this ship, less what a commission has padlocked
 	var aboard: float = spend_days(g, n, days)
-	var onboard: float = n * aboard * spend + big_rooms(g, n) * aboard      # typical onboard spend, and what a Casino and a Duty Free add to it
+	var onboard: float = n * aboard * spend + big_rooms(g, n) * aboard + n * Gangways.fee(g, n)      # typical onboard spend, and what a Casino and a Duty Free add to it
 	var income: float = n * g.quote_ticket() + onboard      # fares plus onboard spend
 	var fury: Dictionary = fury_guess(g, n)
 	var refunds: float = float(fury["share"]) * n * g.quote_ticket() * 0.5

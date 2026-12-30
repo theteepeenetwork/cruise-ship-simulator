@@ -21,6 +21,7 @@ const Roster = preload("res://scripts/roster.gd")
 const SaveGame = preload("res://scripts/savegame.gd")
 const StarsTests = preload("res://scripts/stars_tests.gd")
 const AdviceTests = preload("res://scripts/advice_tests.gd")
+const GangwayTests = preload("res://scripts/gangway_tests.gd")
 const Seats = preload("res://scripts/seats.gd")
 const Sickbay = preload("res://scripts/sickbay.gd")
 const Suites = preload("res://scripts/suites.gd")
@@ -180,6 +181,8 @@ func old_saves(dirs: PackedStringArray) -> void:
 				bad += 1
 			print("OLDSAVE %s  %s: cruise %d, $%d, %d rooms, %d beds, %d crew, %d seats, hold %d; refit %s; tenders %d; charter %s; %s, %d follies%s" % ["PASS" if wrong.is_empty() else "FAIL", name, g.voyage + 1, int(g.money), g.rooms.size(), g.total_beds(), g.crew.size(), g.pax_limit(), int(g.prov.capacity),
 				lv_text.strip_edges(), g.refit.level("tenders"), ("\"%s\"" % g.charters.offer) if g.charters.offer != "" else "none", g.gazette.name_of(g.gazette.stars), g.follies.count(), "" if wrong.is_empty() else "\n     " + "; ".join(PackedStringArray(wrong))])
+			if g.advice.listing:      # with --advice=list, what the Purser would say to whoever opened it
+				print(g.advice.list(g))
 	SaveGame.stem = stem_was
 	print("OLDSAVES: %s  (%d saves read, %d did not come back whole)" % ["PASS" if bad == 0 and seen > 0 else "FAIL", seen, bad])
 
@@ -257,6 +260,7 @@ func save_self_test() -> void:
 	luxury_self_test()
 	StarsTests.new().run(g)      # the Shipping Gazette's stars and the follies: scripts/stars_tests.gd
 	AdviceTests.new().run(g)     # the Purser's Advice: scripts/advice_tests.gd
+	GangwayTests.new().run(g)    # the gangways: scripts/gangway_tests.gd
 
 
 func callout_self_test() -> void:

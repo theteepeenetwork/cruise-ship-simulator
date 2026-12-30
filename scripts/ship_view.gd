@@ -85,7 +85,7 @@ func _process(delta: float) -> void:
 	if g.speed > 0 and not g.modal_open():
 		at += delta * [0.0, 1.0, 1.5, 0.0, 2.2][clampi(g.speed, 0, 4)]
 	var in_port: bool = at_quay()
-	var key := "%d|%d|%s|%d|%s|%d" % [g.layout_rev, g.view_deck, g.upper_deck, g.hull_w, in_port, g.rooms.size()]
+	var key := "%d|%d|%d|%s|%d|%s|%d" % [g.refit.level("gangway"), g.layout_rev, g.view_deck, g.upper_deck, g.hull_w, in_port, g.rooms.size()]
 	if key != static_key:
 		static_key = key
 		deck_layer.queue_redraw()
@@ -216,13 +216,7 @@ func draw_static(ci: CanvasItem) -> void:
 		var dir: float = -1.0 if vd == 0 else 1.0
 		ci.draw_colored_polygon(PackedVector2Array([mid + Vector2(-6, 3 * dir), mid + Vector2(6, 3 * dir), mid + Vector2(0, -7 * dir)]), Color(0.1, 0.35, 0.55))
 	if vd == 0:
-		var gr: Rect2 = g.tile_rect(g.GANGWAY)
-		ci.draw_rect(Rect2(gr.position - Vector2(14, 0), Vector2(TILE + 14, TILE)), Color(0.24, 0.26, 0.3))
-		for i in 4:
-			ci.draw_rect(Rect2(gr.position + Vector2(-10 + i * 10, 2), Vector2(5, TILE - 4)), Color(0.95, 0.78, 0.25))
-		ci.draw_rect(Rect2(gr.position + Vector2(-14, 0), Vector2(TILE + 14, 2)), BRASS)
-		ci.draw_rect(Rect2(gr.position + Vector2(-14, TILE - 2), Vector2(TILE + 14, 2)), BRASS)
-		label(ci, gr.position + Vector2(2, -3), "GANGWAY", 9)
+		g.gangs.draw(ci, g, self)      # one, or as many as Dry Dock has fitted
 	for r in g.rooms:
 		if not g.seen(r.rect.position):
 			continue

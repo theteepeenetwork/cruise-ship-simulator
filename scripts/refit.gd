@@ -81,11 +81,13 @@ const UPGRADES := [
 		],
 	},
 	{
-		"id": "gangway", "name": "Second Gangway", "key": "board_gap_mult", "base": 1.0,
-		"blurb": "Two queues are better than one. Twice the tutting, half the wait.",
+		"id": "gangway", "name": "Gangways", "key": "board_gap_mult", "base": 1.0,
+		"blurb": "Past 40 aboard, each new one earns $10 a head in Speedy Boarding.",
 		"base_text": "One gangway, one long queue",
 		"levels": [
-			{"cost": 1500.0, "value": 0.6, "text": "Check-in 40% faster, and a cheerier welcome"},
+			{"cost": 1500.0, "value": 0.6, "text": "A second: Check-in 40% faster, a cheerier welcome"},
+			{"cost": 6000.0, "value": 0.45, "text": "A third: 200 aboard in under 2 days"},
+			{"cost": 14000.0, "value": 0.35, "text": "A fourth: 200 aboard in 1.5 days"},
 		],
 	},
 	{
