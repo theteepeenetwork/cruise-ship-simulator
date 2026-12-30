@@ -10,6 +10,7 @@ const Suites = preload("res://scripts/suites.gd")
 const Room = preload("res://scripts/room.gd")
 const Weather = preload("res://scripts/weather.gd")
 const Ports = preload("res://scripts/ports.gd")
+const Forecast = preload("res://scripts/forecast.gd")
 
 
 class Dock:
@@ -28,6 +29,44 @@ class Ship:
 	var refit := Dock.new()
 	func count_rooms(_type: String) -> int:
 		return bays
+
+class Quiet:
+	func amuse(_type: String) -> float:
+		return 1.0
+	func loo_load(_g) -> float:
+		return 1.0
+
+
+class Till:
+	# As much of the game as the small ship's spending asks about: her rooms, her stewards and her route.
+	const PH_PORT := 0
+	const STAFFED := ["buffet", "bar", "theatre", "shop", "boutique"]
+	const DECAY := {"food": 1.0, "loo": 1.0, "fun": 1.0}
+	const DEFS := {"buffet": {"need": "food", "time": 8.0, "cap": 4, "gain": 100.0}, "bar": {"need": "fun", "time": 5.0, "cap": 3, "gain": 35.0},
+		"theatre": {"need": "fun", "time": 9.0, "cap": 14, "gain": 85.0}, "shop": {"need": "shop", "time": 5.0, "cap": 2, "gain": 100.0},
+		"boutique": {"need": "shop", "time": 6.0, "cap": 3, "gain": 60.0}, "desk": {"need": "tour", "time": 2.5, "cap": 2, "gain": 0.0}}
+	var phase := 0
+	var stops: Array = ["sangria_sands"]
+	var rooms: Array = []
+	var stewards := 0
+	var wear_on := false
+	var follies := Quiet.new()
+	var weather := Quiet.new()
+	func fit(types: Array, crew: int):
+		rooms.clear()
+		for ty in types:
+			var r = Room.new()
+			r.type = ty
+			rooms.append(r)
+		stewards = crew
+		return self
+	func count_rooms(type: String) -> int:
+		var c := 0
+		for r in rooms:
+			c += 1 if r.type == type else 0
+		return c
+	func count_crew(job: String) -> int:
+		return stewards if job == "steward" else 0
 
 var failed := 0
 
@@ -48,6 +87,25 @@ func room(type: String, wear: float):
 	r.type = type
 	r.wear = wear
 	return r
+
+
+func small_ship_sums() -> void:
+	# What a small ship takes at the till (README, "The forecast on a small ship"): more for each kind of thing to spend it on,
+	# less for rooms nobody opens, and none of it from 80 aboard, where the big ship's sums are left exactly as they were.
+	check(Forecast.small_share(16) == 1.0 and Forecast.small_share(40) == 1.0 and is_equal_approx(Forecast.small_share(60), 0.5) and Forecast.small_share(80) == 0.0 and Forecast.small_share(200) == 0.0, "a small ship is one of 40 or fewer, and by 80 she is not one at all")
+	var till := Till.new()
+	check(Forecast.spend_lift(till.fit(["buffet", "bar"], 2), 16) == 1.0, "a Buffet and a Bar: $%d a head a day, as it always was" % int(Forecast.SPEND))
+	var full: float = Forecast.spend_lift(till.fit(["buffet", "bar", "theatre", "shop", "desk"], 4), 36)
+	check(is_equal_approx(full, 1.0 + Forecast.SHOP_MORE + Forecast.THEATRE_MORE + Forecast.DESK_MORE) and full > 1.2 and full < 1.35, "a Gift Shop, a Theatre and a Tour Desk as well: $%.2f" % (Forecast.SPEND * full))
+	check(is_equal_approx(Forecast.spend_lift(till.fit(["buffet", "bar", "shop", "shop", "boutique"], 5), 36), 1.0 + Forecast.SHOP_MORE), "a second shop adds nothing more a head")
+	till.stops = []
+	check(is_equal_approx(Forecast.spend_lift(till.fit(["buffet", "bar", "desk"], 2), 36), 1.0), "a Tour Desk on a route that calls nowhere sells nothing")
+	till.stops = ["sangria_sands"]
+	var shut: float = Forecast.spend_lift(till.fit(["buffet", "bar", "theatre", "shop", "desk"], 2), 36)
+	check(shut < full and is_equal_approx(shut, full * (1.0 - Forecast.SHUT_LESS * 0.5)), "with stewards for half her rooms the same ship takes $%.2f" % (Forecast.SPEND * shut))
+	check(is_equal_approx(Forecast.spend_lift(till.fit(["buffet", "bar", "theatre", "shop", "desk"], 4), 60), 1.0 + 0.5 * (full - 1.0)), "at 60 aboard, half of it")
+	check(Forecast.spend_lift(till.fit(["buffet", "bar", "theatre", "shop", "desk"], 2), 80) == 1.0 and Forecast.spend_lift(till, 200) == 1.0, "from 80 aboard nothing changes, to the dollar")
+	check(Forecast.ALLOWANCE < 1.0 and Forecast.ALLOWANCE >= 0.6, "a small ship sets aside %d%% of the dearest answer to every event" % int(Forecast.ALLOWANCE * 100.0))
 
 
 func weather_sums() -> void:
@@ -172,5 +230,6 @@ func _init() -> void:
 			climbing = false
 	check(climbing and Suites.booked(8, (Suites.SELLS_FROM + Suites.SELLS_OUT) * 0.5) == 4, "a better name never sells fewer Suite beds; half of them halfway up")
 	weather_sums()
+	small_ship_sums()
 	print("FORECAST: %s" % ("PASS" if failed == 0 else "FAIL (%d)" % failed))
 	quit()

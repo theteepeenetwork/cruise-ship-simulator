@@ -10,12 +10,17 @@ const ShelfButton = preload("res://scripts/shelf_button.gd")
 const Engineering = preload("res://scripts/engineering.gd")
 const Order = preload("res://scripts/order.gd")
 const Seats = preload("res://scripts/seats.gd")
+const Advice = preload("res://scripts/advice.gd")
 
 const BAR_Y := 704.0
 const PANEL := Color("122134")
 const GOLD := Color("dab25c")
 const CREAM := Color("f4ecd5")
 
+const SHELF_Y := 620.0      # where the Cruise shelf's top edge is, and how tall the shelf, without the Purser's line
+const SHELF_H := 85.0
+const ADVICE_H := 26.0      # the strip the Purser's line takes along the top of the shelf, and the gap under it
+const ADVICE_GAP := 6.0
 const TILE_NAME := 11      # the size of the names on the Build shelf: a size under the rest of the bar, so sixteen rooms fit
 const TOOLS := [
 	["wall", "Wall", "Drag to paint. Blocks the way, and queues stop at it."],
@@ -40,6 +45,7 @@ var open := ""               # which shelf is open: build, cruise, view, crew, o
 var btn := {}                # build, crew, cruise, view, forecast, board
 var tiles := {}              # tool id -> its tile on the Build shelf
 var cruise := {}             # voyage, tours, provisions, shows, prices, dock, charter, fireworks
+var advice_strip: ShelfButton      # the Purser's advice, along the top of the Cruise shelf (scripts/advice.gd)
 var viewb := {}              # jam, deck, main, upper
 var shelves := {}            # name -> the shelf's panel
 var status: Label
@@ -143,6 +149,9 @@ func setup(game) -> void:
 		b3.chosen.connect(cruise_go.bind(e[0]))
 		cruise[e[0]] = b3
 		x += 146.0
+	advice_strip = make("advice", "", Vector2(12, 9), Vector2(cs.size.x - 24.0, ADVICE_H), cs)
+	advice_strip.visible = false
+	advice_strip.chosen.connect(func(): g.advice.go(g, g.advice.best(g)))
 
 	# ---- the View shelf
 	var vs: Panel = panel(Vector2(430, 620), Vector2(340, 85), true)
@@ -302,6 +311,19 @@ func refresh(delta: float) -> void:
 					if e[0] == id:
 						b.tip = e[2]
 	elif open == "cruise":
+		# The Purser's line, when he has one: the shelf grows a strip along its top to hold it, and the buttons move down.
+		var word: Dictionary = g.advice.current(g, Time.get_ticks_msec() / 1000.0)
+		var said: String = str(word["text"])
+		var lift: float = (ADVICE_H + ADVICE_GAP) if said != "" else 0.0
+		if advice_strip.visible != (said != "") or shelves["cruise"].size.y != SHELF_H + lift:
+			advice_strip.visible = said != ""
+			shelves["cruise"].position.y = SHELF_Y - lift
+			shelves["cruise"].size.y = SHELF_H + lift
+			for id in cruise:
+				cruise[id].position.y = 11.0 + lift
+		advice_strip.title = said
+		advice_strip.sub = Advice.door_word(word["a"])
+		advice_strip.tip = "" if (word["a"] as Dictionary).is_empty() else ("Dry Dock opens when she is home." if not port and str(word["a"].get("open", "")) in ["dock", "follies", "view"] else "")
 		lock(cruise["tours"], not port, "Tours are booked before you sail.")
 		lock(cruise["provisions"], not (port or at_call), "No shops at sea. Opens when you dock at a port of call.")
 		var no_theatre: bool = port and g.count_rooms("theatre") == 0

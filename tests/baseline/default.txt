@@ -1,6 +1,6 @@
 SHIP: 40 beds, 6 stewards, 2 cleaners, money $25870
 INPUT SELF-TEST: PASS
-   Forecast: 32 passengers, about $9201 in, $6014 out, $1024 set aside = +$2163.
+   Forecast: 32 passengers, about $9900 in, $6014 out, $837 set aside = +$3049.
    EVENT day 2: Gull Trouble -> choice 0
 CRUISE 1 REPORT
 Passengers: 32      Rating: **** (86%)
@@ -42,7 +42,7 @@ Reputation 86%. Next cruise: 100% full at $266 a ticket
    Crew Mess      served   0  income $   0  maxq  0  gaveup  0
    Tour Desk      served  14  income $ 264  maxq  0  gaveup  0
    money now $30784
-   Forecast: 40 passengers, about $14002 in, $6230 out, $1837 set aside = +$5935.
+   Forecast: 40 passengers, about $14876 in, $6230 out, $1618 set aside = +$7028.
    EVENT day 2: Gull Trouble -> choice 0
 CRUISE 2 REPORT
 Passengers: 40      Rating: *** (67%)
@@ -86,7 +86,7 @@ Reputation 75%. Next cruise: 95% full at $238 a ticket
    Crew Mess      served   0  income $   0  maxq  0  gaveup  0
    Tour Desk      served  17  income $ 333  maxq  1  gaveup  0
    money now $42083
-   Forecast: 38 passengers, about $12259 in, $6176 out, $1556 set aside = +$4527.
+   Forecast: 38 passengers, about $13089 in, $6176 out, $1344 set aside = +$5569.
    EVENT day 2: Headhunters on the Quay -> choice 0
    EVENT day 3: Scorchio -> choice 0
 CRUISE 3 REPORT

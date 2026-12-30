@@ -11,10 +11,12 @@ const Engineering = preload("res://scripts/engineering.gd")
 const Ports = preload("res://scripts/ports.gd")
 const Prices = preload("res://scripts/prices.gd")
 const SelfTests = preload("res://scripts/selftests.gd")
+const CareerCaptain = preload("res://scripts/career_captain.gd")
 const Sickbay = preload("res://scripts/sickbay.gd")
 const Suites = preload("res://scripts/suites.gd")
 
 var g
+static var career_man = null      # --career: the captain who buys what the Purser advises (scripts/career_captain.gd), kept from one cruise to the next
 
 
 func setup(game) -> void:
@@ -26,7 +28,8 @@ func build() -> void:
 	# cabin blocks per side (11 = an overcrowded 88 beds). --starter builds
 	# what a new player can afford and pays for it properly.
 	var args := OS.get_cmdline_user_args()
-	var starter: bool = args.has("--starter")
+	var career: bool = args.has("--career")      # the starter ship as a new player has her: the short hull, the launch lifeboats, and a captain who takes advice
+	var starter: bool = args.has("--starter") or career
 	var careless: bool = (args.has("--bigship=careless") or args.has("--playtest=lategame")) and not starter      # the same 200 beds with too little of everything else
 	var big: bool = (args.has("--bigship") or careless) and not starter      # 200 beds on two decks: big_plan() below
 	var blocks := 5
@@ -95,7 +98,7 @@ func build() -> void:
 	if starter:
 		plan = [
 			["checkin", Vector2i(3, 7), 1], ["buffet", Vector2i(10, 8), 0], ["toilet", Vector2i(17, 5), 0],
-			["bar", Vector2i(22, 8), 1], ["mess", Vector2i(22, 3), 0],
+			["bar", Vector2i(22, 8), 1], (["mess", Vector2i(16, 13), 2] if career else ["mess", Vector2i(22, 3), 0]),      # the short hull has no deck where the mess was
 		]
 		var sc := 4
 		for a in args:
@@ -133,8 +136,9 @@ func build() -> void:
 			for i in clampi(int(a.get_slice("=", 1)), 0, 12):
 				plan.append(["suite", Vector2i(2 + (first + i / 2) * 3, 0 if i % 2 == 0 else 18), 0 if i % 2 == 0 else 2])
 	# Test ships get the full hull and enough lifeboats, so layouts and old balance runs still hold.
-	g.refit.set_level("hull", g.refit.max_level("hull"))
-	while beds_planned(plan) > int(g.refit.value("pax_limit")) and not g.refit.is_maxed("lifeboats"):
+	if not career:
+		g.refit.set_level("hull", g.refit.max_level("hull"))
+	while not career and beds_planned(plan) > int(g.refit.value("pax_limit")) and not g.refit.is_maxed("lifeboats"):
 		g.refit.set_level("lifeboats", g.refit.level("lifeboats") + 1)
 	if args.has("--fewboats"):
 		g.refit.set_level("lifeboats", 0)     # the ship a new player has: beds outrun the seats
@@ -294,6 +298,10 @@ func build() -> void:
 			var tests = SelfTests.new()
 			tests.setup(g)
 			tests.input_self_test()
+	if career:      # and he goes shopping before the maiden voyage, as anybody would
+		career_man = CareerCaptain.new()
+		career_man.setup(g, big_plan(false))
+		career_man.home()
 
 
 
@@ -348,6 +356,10 @@ func captain() -> void:
 	# --latebay: builds a Sick Bay (and hires its nurse) after the first cruise with an outbreak.
 	# --hireat=N: before cruise N, takes on an engineer, a Master-at-Arms and one more cleaner.
 	var args := OS.get_cmdline_user_args()
+	if career_man != null and args.has("--career"):      # --career: he buys what the Purser advises, and nothing else
+		career_man.g = g
+		career_man.home()
+		return
 	if args.has("--latebay") and g.count_rooms("sickbay") == 0 and g.v_ill >= Sickbay.OUTBREAK:
 		if g.place_room("sickbay", Vector2i(6, 4), 0) != null:
 			g.hire("steward")

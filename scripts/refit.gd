@@ -15,7 +15,7 @@ const UPGRADES := [
 		"base_text": "Seats for 24 passengers",
 		"levels": [
 			{"cost": 2500.0, "value": 48.0, "text": "Seats for 48 passengers"},
-			{"cost": 6000.0, "value": 80.0, "text": "Seats for 80 passengers"},
+			{"cost": 5000.0, "value": 80.0, "text": "Seats for 80 passengers"},
 			{"cost": 9000.0, "value": 110.0, "text": "Seats for 110 passengers"},
 			{"cost": 13000.0, "value": 150.0, "text": "Seats for 150 passengers"},
 			{"cost": 18000.0, "value": 200.0, "text": "Seats for 200 passengers"},
@@ -26,7 +26,7 @@ const UPGRADES := [
 		"blurb": "Saw the ship in half, weld in a new middle. More deck to build on.",
 		"base_text": "Deck 28 squares long",
 		"levels": [
-			{"cost": 6000.0, "value": 35.0, "text": "Deck 35 squares long"},
+			{"cost": 5000.0, "value": 35.0, "text": "Deck 35 squares long"},
 			{"cost": 12000.0, "value": 42.0, "text": "Deck 42 squares long"},
 		],
 	},

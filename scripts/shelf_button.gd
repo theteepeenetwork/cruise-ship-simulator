@@ -25,7 +25,7 @@ const LOSS := Color("ffb3a3")
 
 signal chosen      # pressed while not locked
 
-var kind := "menu"      # menu, shelf, tile, tool, board, hire, forecast, plain
+var kind := "menu"      # menu, shelf, tile, tool, board, hire, forecast, plain, advice
 var title := "":
 	set(v):
 		if v != title:
@@ -239,6 +239,24 @@ func _draw() -> void:
 				draw_texture_rect(padlock, Rect2(14.0 + tw2 + 9.0, 16, 12, 9), false, OFF_TEXT)
 			var sub_col: Color = text_col if active or locked else CREAM.darkened(0.08)
 			draw_string(font, Vector2(14, 47), sub, HORIZONTAL_ALIGNMENT_LEFT, size.x - 20.0, 12, sub_col)
+		"advice":
+			# The Purser's one line along the top of the Cruise shelf (scripts/advice.gd): who is speaking in gold, what he
+			# says in cream, and at the far end where a click goes. A size smaller when the line is a long one.
+			var door_w: float = 0.0 if sub == "" else font.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 30.0
+			var cut: int = title.find(": ")
+			var who: String = title.substr(0, cut + 1) if cut > 0 else ""
+			var says: String = title.substr(cut + 2) if cut > 0 else title
+			var room: float = size.x - 24.0 - door_w
+			var fs := 13
+			if heavy().get_string_size(who, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 6.0 + font.get_string_size(says, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > room:
+				fs = 12
+			var who_w: float = heavy().get_string_size(who, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			draw_string(heavy(), Vector2(12, size.y / 2.0 + 5.0), who, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, GOLD)
+			draw_string(font, Vector2(12.0 + who_w + 6.0, size.y / 2.0 + 5.0), says, HORIZONTAL_ALIGNMENT_LEFT, room - who_w - 6.0, fs, text_col)
+			if sub != "":
+				draw_string(font, Vector2(size.x - door_w, size.y / 2.0 + 4.0), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, GOLD)
+				var tip_at := Vector2(size.x - 14.0, size.y / 2.0)
+				draw_colored_polygon(PackedVector2Array([tip_at + Vector2(-4, -5), tip_at + Vector2(4, 0), tip_at + Vector2(-4, 5)]), GOLD)
 		"close":
 			cross(self, size / 2.0, 5.0, text_col)
 		"plain":

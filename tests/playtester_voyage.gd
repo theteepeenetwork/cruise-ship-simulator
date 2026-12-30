@@ -896,9 +896,9 @@ func step_7() -> void:
 	check(rep.contains("\nTaken ill: %d. Treated in the Sick Bay: %d." % [g.v_ill, g.v_treated]) and g.v_ill > 0, "there is a Taken ill line (%d ill, %d treated)" % [g.v_ill, g.v_treated])
 	check(rep.contains("\nRowdy passengers: %d. Escorted to bed: %d." % [g.v_rowdy, g.v_escorted]) and g.v_rowdy > 0, "there is a Rowdy passengers line (%d rowdy, %d escorted)" % [g.v_rowdy, g.v_escorted])
 	var body: RichTextLabel = g.report_panel.body
-	var shown: String = body.get_parsed_text()
+	var shown: String = g.report_panel.drawn_text()      # one column or two (scripts/report_view.gd)
 	check(shown.contains("Breakdowns: ") and shown.contains("Taken ill: ") and shown.contains("Rowdy passengers: "), "all three are in the text the report draws")
-	check(body.get_content_height() <= int(body.size.y), "the report fits its sheet without scrolling (%d of %d px, %d lines)" % [body.get_content_height(), int(body.size.y), body.get_line_count()])
+	check(g.report_panel.fits() and g.report_panel.font_px >= 12 and body.get_content_height() <= int(body.size.y), "the report fits its sheet without scrolling (%d of %d px, %d lines)" % [body.get_content_height(), int(body.size.y), body.get_line_count()])
 	var body_r := Rect2(body.global_position, body.size)
 	check(not body_r.intersects(Rect2(g.btn_next.global_position, g.btn_next.size)), "the text area stops above the Back to port button")
 	# One line cannot lie on another: every line of the sheet must start below the one before.

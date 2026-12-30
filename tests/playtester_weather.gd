@@ -148,7 +148,7 @@ func report_fits(what: String) -> String:
 	check(g.report_panel.visible and SCREEN.encloses(Rect2(g.report_panel.global_position, g.report_panel.size)), "%s: the report is on screen" % what)
 	check(g.report_panel.global_position.y + g.report_panel.size.y <= g.menu.BAR_Y, "%s: the report ends above the bottom bar" % what)
 	var body: RichTextLabel = g.report_panel.body
-	check(body.get_content_height() <= int(body.size.y), "%s: the report fits its sheet without scrolling (%d of %d px, %d lines)" % [what, body.get_content_height(), int(body.size.y), body.get_line_count()])
+	check(g.report_panel.fits() and body.get_content_height() <= int(body.size.y), "%s: the report fits its sheet without scrolling (%d of %d px, %d lines)" % [what, body.get_content_height(), int(body.size.y), body.get_line_count()])
 	check(not Rect2(body.global_position, body.size).intersects(Rect2(g.btn_next.global_position, g.btn_next.size)), "%s: the text stops above the Back to port button" % what)
 	for line in rep.split("\n"):
 		if line.begins_with("Weather") or line.begins_with("Profit") or line.begins_with("Passengers") or line.begins_with("Running costs"):
@@ -221,6 +221,7 @@ func step_glass() -> void:
 	await sleep(0.4)
 	check(not g.menu.show_forecast and not (g.details.visible and g.details.mode == "forecast"), "and a second click shuts it")
 	Input.warp_mouse(Vector2(640.0, 400.0))      # the real pointer goes back to the middle of the deck, where it bothers nothing (and no later playtest)
+	await sleep(0.3)      # and its own motion event is let through before the next made-up one: arriving after, it took the hover off the forecast button
 
 
 func step_forecast() -> void:
@@ -341,7 +342,7 @@ func step_home() -> void:
 	var rep: String = await report_fits("the long way round")
 	var line := "Weather: went round a storm for $%d of fuel and met a chop instead. %d rough days, %d queasy." % [int(bill), w.v_rough, w.v_queasy]
 	check(rep.contains("\n" + line + "\n") and w.v_rough >= 1, "the report says: \"%s\"" % line)
-	check(g.report_panel.body.get_parsed_text().contains("Weather: went round a storm"), "and the line is in the text the report draws")
+	check(g.report_panel.drawn_text().contains("Weather: went round a storm"), "and the line is in the text the report draws")
 	check(g.v_upkeep >= bill, "Running costs include the fuel ($%d)" % int(g.v_upkeep))
 	await shot("report_round")
 	var mark: String = newest()

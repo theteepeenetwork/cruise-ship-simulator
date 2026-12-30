@@ -108,7 +108,45 @@ static func event_allowance(g, n: int) -> float:
 	ctx["day_type"] = "port"
 	var in_port: float = Events.typical_cost(ctx)
 	var port_share: float = float(port_days) / maxf(1.0, plan.size())
-	return Events.expected_count(plan.size()) * (at_sea * (1.0 - port_share) + in_port * port_share)
+	return Events.expected_count(plan.size()) * (at_sea * (1.0 - port_share) + in_port * port_share) * lerpf(1.0, ALLOWANCE, small_share(n))
+
+
+# ---- what a small ship takes at the till, and what the sea really charges her: measured over the cruises of tests/forecast_check.sh
+# and the same ships with a room taken away or added (README, "The forecast on a small ship"). All of it fades out between 40 aboard and 80.
+const SPEND := 28.0             # what a head spends a day on a ship with a Buffet and a Bar and nothing else to spend it on
+const SHOP_MORE := 0.14         # a Gift Shop is worth $8 a head a day: the same ship without hers took $27.80 where she took $36.30
+const THEATRE_MORE := 0.07      # a Theatre about $3.60
+const DESK_MORE := 0.05         # and a Tour Desk, on a route that calls anywhere, $2.30 in excursions
+const SHUT_LESS := 0.45         # with stewards for two rooms in three, a head spent 13% less: rooms that are shut take nothing
+const SMALL_TO := 40.0          # up to this many aboard she is a small ship
+const SMALL_SPAN := 40.0        # and by 80 she is not one at all
+const ALLOWANCE := 0.75         # the dearest answer to every event is what to set aside for a big ship; a small one's surprises cost three quarters of it
+
+
+static func small_share(n: int) -> float:
+	# How much of a small ship she still is: 1 at 40 aboard and under, 0 at 80 and over.
+	return clampf((SMALL_TO + SMALL_SPAN - n) / SMALL_SPAN, 0.0, 1.0)
+
+
+static func spend_lift(g, n: int) -> float:
+	# What a head spends a day on this ship, as a multiple of SPEND: more for each kind of thing there is to spend it on,
+	# less for the rooms nobody is there to open. Exactly 1 from 80 aboard, where the big ship's own sums take over.
+	var share: float = small_share(n)
+	if share <= 0.0:
+		return 1.0
+	var more := 0.0
+	var shops := 0
+	for r in g.rooms:
+		if str(g.DEFS[r.type]["need"]) == "shop":
+			shops += 1
+	if shops > 0:
+		more += SHOP_MORE
+	if g.count_rooms("theatre") > 0:
+		more += THEATRE_MORE
+	if g.count_rooms("desk") > 0 and calls_anywhere(g):
+		more += DESK_MORE
+	var shut: float = SHUT_LESS * (1.0 - float(service_load(g, n)["manned"]))
+	return lerpf(1.0, (1.0 + more) * (1.0 - shut), share)
 
 
 # ---- what a big ship does that a small one does not: measured on the 200-bed test ships (README, "The forecast on a big ship")
@@ -150,7 +188,7 @@ static func sums(g) -> Dictionary:
 	var upkeep: float = 100.0 + g.fuel_per_bed() * g.total_beds() + g.follies.daily()      # and the orchestra's wages, if she has one
 	for r in g.rooms:
 		upkeep += float(g.DEFS[r.type]["upkeep"])
-	var spend: float = 28.0 * g.charters.spend_share(g)      # typical onboard spend a head a day, less what a commission has padlocked
+	var spend: float = SPEND * spend_lift(g, n) * g.charters.spend_share(g)      # typical onboard spend a head a day on this ship, less what a commission has padlocked
 	var aboard: float = spend_days(g, n, days)
 	var onboard: float = n * aboard * spend + big_rooms(g, n) * aboard      # typical onboard spend, and what a Casino and a Duty Free add to it
 	var income: float = n * g.quote_ticket() + onboard      # fares plus onboard spend
@@ -177,7 +215,7 @@ static func sums(g) -> Dictionary:
 	# Wages run through boarding and going ashore as well (about 0.9 of a day, and longer with a crowd at the gangway); running costs are billed once a day.
 	var costs: float = wages * (days + 0.9 + gangway_days(g, n)) + upkeep * days + Ports.itinerary_fees(g.stops, g.ship_size(), Seats.reach(g)) * g.refit.value("port_fee_mult") + n * days * 9.0 + g.weather.cost_ahead(g) + g.follies.cruise_cost()      # and the fireworks, if they are lit
 	# Beds needed to cover the costs that do not depend on passengers.
-	var per_bed: float = g.fill() * (g.quote_ticket() + days * 19.0) - g.fuel_per_bed() * days
+	var per_bed: float = g.fill() * (g.quote_ticket() + days * (spend - 9.0)) - g.fuel_per_bed() * days
 	var fixed: float = costs - n * days * 9.0 - g.fuel_per_bed() * g.total_beds() * days
 	# income and costs are the running figures; refunds and events are the two things that used
 	# to turn a forecast profit into a loss, so the net now sets g.money aside for both.

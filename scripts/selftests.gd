@@ -20,6 +20,7 @@ const Luxury = preload("res://scripts/luxury.gd")
 const Roster = preload("res://scripts/roster.gd")
 const SaveGame = preload("res://scripts/savegame.gd")
 const StarsTests = preload("res://scripts/stars_tests.gd")
+const AdviceTests = preload("res://scripts/advice_tests.gd")
 const Seats = preload("res://scripts/seats.gd")
 const Sickbay = preload("res://scripts/sickbay.gd")
 const Suites = preload("res://scripts/suites.gd")
@@ -255,6 +256,7 @@ func save_self_test() -> void:
 	charter_self_test()
 	luxury_self_test()
 	StarsTests.new().run(g)      # the Shipping Gazette's stars and the follies: scripts/stars_tests.gd
+	AdviceTests.new().run(g)     # the Purser's Advice: scripts/advice_tests.gd
 
 
 func callout_self_test() -> void:
@@ -1761,7 +1763,7 @@ func suite_self_test() -> void:
 	var b0: int = g.bookings()
 	var fc0: Dictionary = g.forecast()
 	var none_ok: bool = randf() == want_next and g.count_rooms("suite") == 0 and g.suite_beds() == 0 and g.suite_bookings() == 0 and g.total_beds() == g.cabin_beds() \
-		and b0 == maxi(1, mini(int(round(g.total_beds() * g.fill())), g.pax_limit())) and int(fc0["suite_pax"]) == 0 and float(fc0["income"]) == b0 * g.quote_ticket() + b0 * days * 28.0
+		and b0 == maxi(1, mini(int(round(g.total_beds() * g.fill())), g.pax_limit())) and int(fc0["suite_pax"]) == 0 and is_equal_approx(float(fc0["income"]), b0 * g.quote_ticket() + b0 * days * Forecast.SPEND * Forecast.spend_lift(g, b0))
 	g.reputation = 100.0
 	none_ok = none_ok and g.suite_bookings() == 0 and g.bookings() == b0 and Suites.report_line(0, 0, 0, 0.0) == ""
 	var plain = test_pax()
@@ -1801,9 +1803,10 @@ func suite_self_test() -> void:
 	# ---- the forecast counts their fares and their spending
 	var quote: float = g.quote_ticket()
 	var fc: Dictionary = g.forecast()
-	var extra: float = 4 * quote * (Suites.fare_mult() - 1.0) + 4 * days * 28.0 * (Suites.spend_mult() - 1.0)
-	var fc_ok: bool = int(fc["suite_pax"]) == 4 and int(fc["pax"]) == n and is_equal_approx(float(fc["income"]), n * quote + n * days * 28.0 + extra) and extra > 4 * quote \
-		and is_equal_approx(Suites.extra_income(4, quote, days, 28.0), extra) and float(fc["refunds"]) > float(g.fury_guess(n)["share"]) * n * quote * 0.5
+	var each: float = Forecast.SPEND * Forecast.spend_lift(g, n)      # what a head spends a day on this ship (scripts/forecast.gd)
+	var extra: float = 4 * quote * (Suites.fare_mult() - 1.0) + 4 * days * each * (Suites.spend_mult() - 1.0)
+	var fc_ok: bool = int(fc["suite_pax"]) == 4 and int(fc["pax"]) == n and is_equal_approx(float(fc["income"]), n * quote + n * days * each + extra) and extra > 4 * quote \
+		and is_equal_approx(Suites.extra_income(4, quote, days, each), extra) and float(fc["refunds"]) > float(g.fury_guess(n)["share"]) * n * quote * 0.5
 
 	# ---- sailing: the premium fare is charged and counted, they board first, and each has a bed in a Suite
 	for flag in ["crew_warned", "stairs_warned", "loss_warned", "prov_warned", "wear_warned"]:
@@ -3054,7 +3057,7 @@ func charter_self_test() -> void:
 	var dry: float = ch.spend_share(g)
 	var dry_in: float = float(g.forecast()["income"])
 	var fc_days: int = Ports.plan_days(g.stops).size()
-	cruise_ok = cruise_ok and shut_w > 0.0 and is_equal_approx(dry, 1.0 - 0.5 * shut_w / all_w) and dry < 1.0 and dry > 0.5 and absf((open_in - dry_in) - int(g.forecast()["pax"]) * fc_days * 28.0 * (1.0 - dry)) < 1.0
+	cruise_ok = cruise_ok and shut_w > 0.0 and is_equal_approx(dry, 1.0 - 0.5 * shut_w / all_w) and dry < 1.0 and dry > 0.5 and absf((open_in - dry_in) - int(g.forecast()["pax"]) * fc_days * Forecast.SPEND * Forecast.spend_lift(g, int(g.forecast()["pax"])) * (1.0 - dry)) < 1.0
 	ch.offer = "thrift"
 	cruise_ok = cruise_ok and ch.spend_share(g) == 1.0 and is_equal_approx(float(g.forecast()["income"]), open_in)
 	ch.offer = "temperance"

@@ -260,7 +260,7 @@ func run(game) -> void:
 	g.phase = g.PH_PORT
 
 	# ---- the awkward corners
-	# A report on which a great deal happened: the sheet takes its type down until it all fits (scripts/report_view.gd).
+	# A report on which a great deal happened: the sheet opens out into two columns, and nothing on it is under 12 pt (scripts/report_view.gd).
 	var long_report := "CRUISE 9 REPORT\n\nPassengers: 44      Rating: ** (10%)\nTicket sales:   $23857\nOnboard spend:  $12108\nExcursions:     $1193\nEvents:         -$3640\nProvisions:    -$1900\nShow fees:     -$270\nPort fees:     -$800\nRunning costs: -$11147  (fireworks $1,200)\nCrew wages:    -$5533\nRefunds:       -$9862  (37 furious)\nProfit:         $4006\n" \
 		+ "Shipping Gazette: two stars, one fewer than before. Next star wants: 75% or better over her last three cruises (now 61%).\nShelves: 2 customers found them empty, 50 units of food went off\nBreakdowns: 9. 4 still out of order: the shipyard will charge $800 to mend them.\nRowdy passengers: 2. Escorted to bed: 2.\nSuites: 4 guests, 1 went home happy, 1 went home cross. Word gets round: reputation -2.\nWeather: sailed through a storm. 6 rough days, 96 queasy.\n" \
 		+ "Spa: 55 treatments, 45 of them to calm somebody down, $2794. Captain's Table: 24 dinners, $2376.\nCharter lost: The Long Way Round (37 furious). Forfeit $1,950 and 4 reputation.\nTheatre: 5 shows, fees $270. 93 tickets, $1,496.\n  Hit: Quartet, 28 tickets, $706 for a $180 fee\n  Flop: Bingo, 21 tickets, $309 for a $90 fee\n  Bingo died on stage.\nExcursions: 29 sold, $1193 profit. Best seller: Chariot Ride, Mostly Controlled (11).\n11 passengers came back late on broken-down coaches. Worst: Chariot Ride, Mostly Controlled (11).\n\n" \
@@ -268,10 +268,11 @@ func run(game) -> void:
 	var rv = g.report_panel
 	rv.show_report(long_report, 4006.0)
 	var long_px: int = rv.font_px
-	var long_h: int = rv.body.get_content_height()
+	var long_h: int = maxi(rv.body.get_content_height(), rv.side.get_content_height())
+	var long_ok: bool = rv.wide and rv.fits() and rv.size.x > 900.0 and rv.position.x >= 0.0 and rv.position.x + rv.size.x <= 1280.0 and rv.drawn_text().contains("Captain's Table: 24 dinners") and rv.drawn_text().contains("Profit")
 	rv.show_report("CRUISE 1 REPORT\n\nPassengers: 30      Rating: **** (80%)\nTicket sales:   $5000\nProfit:         $2000\nShipping Gazette: two stars.\n\nReputation 60%. Next cruise: 80% full at $200 a ticket", 2000.0)
-	var sheet_ok: bool = note(long_px < 13 and long_px >= rv.SMALLEST and (long_h <= int(rv.body.size.y) or long_px == rv.SMALLEST) and rv.font_px == 13,
-		"the longest report: %d px of %d at %d pt, and a short one at %d pt" % [long_h, int(rv.body.size.y), long_px, rv.font_px])
+	var sheet_ok: bool = note(long_ok and long_px >= 12 and rv.SMALLEST >= 12 and long_h <= int(rv.body.size.y) and rv.font_px == 13 and not rv.wide and rv.fits() and rv.size.x == 600.0,
+		"the longest report: two columns, %d px of %d at %d pt, and a short one in one column at %d pt" % [long_h, int(rv.body.size.y), long_px, rv.font_px])
 	# Home again after a display: the switch is free for the next cruise and the forecast counts the next box. In a storm the tannoy says so.
 	g.phase = g.PH_SEA
 	g.day = last

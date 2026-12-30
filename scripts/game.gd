@@ -50,6 +50,7 @@ const ChartersPanel = preload("res://scripts/charters_panel.gd")
 const Luxury = preload("res://scripts/luxury.gd")
 const Stars = preload("res://scripts/stars.gd")
 const Follies = preload("res://scripts/follies.gd")
+const Advice = preload("res://scripts/advice.gd")
 
 # ---------------------------------------------------------------- layout
 const TILE := 30
@@ -282,6 +283,7 @@ var charter_panel = null
 var lux = Luxury.new()       # the Spa and the Captain's Table (scripts/luxury.gd): nothing happens there on a ship with neither
 var gazette = Stars.new()    # the Shipping Gazette's stars (scripts/stars.gd). Off for --autotest unless --stars is given
 var follies = Follies.new()  # what a maxed ship wastes her money on (scripts/follies.gd): a ship with none sails exactly as she did
+var advice = Advice.new()    # the Purser's Advice: the one thing to buy next (scripts/advice.gd). Off for --autotest unless --advice or --career is given
 var v_mood := 0.0            # arrival mood from the fare and stabilisers, fixed when tickets are sold
 var v_rep := 0.0             # reputation gained or lost to events this cruise
 var ent = Entertainment.new()   # the theatre booking sheet
@@ -418,6 +420,8 @@ func _ready() -> void:
 			seeded = true
 			PaxTypes.seeded = true
 			seed(int(a.get_slice("=", 1)))
+	if args.has("--career"):      # the test captain's career (scripts/career_captain.gd): an --autotest with everything a player meets switched on
+		args.append_array(PackedStringArray(["--autotest", "--wear", "--sick", "--rowdy", "--weather", "--stars", "--follies"]))
 	autotest = args.has("--autotest")
 	test_callout = args.has("--callout")
 	test_latehire = args.has("--latehire")
@@ -429,6 +433,7 @@ func _ready() -> void:
 	lux.setup(args, autotest)
 	gazette.setup(args, autotest)
 	follies.setup(args, autotest)
+	advice.setup(args, autotest)
 	for a in args:
 		if a.begins_with("--shot="):
 			shot_kind = a.get_slice("=", 1)
@@ -1633,6 +1638,8 @@ func finish_voyage() -> void:
 		game_over = true
 		t = "GAME OVER. You owe the bank $%d. They have taken the\nship, the lifeboats and the good cutlery.\n\n" % int(-money) + t
 		btn_next.text = "Start again"
+	elif advice.line(self) != "":
+		t += "\n" + advice.line(self)      # the Purser's one line: the sheet makes a button of it (scripts/report_view.gd)
 	last_report = t
 	lbl_report.text = t
 	report_panel.show_report(t, v_profit)
@@ -3284,6 +3291,8 @@ func build_hud() -> void:
 	nb.pressed.connect(next_cruise)
 	UITheme.primary(nb)
 	report_panel.add_child(nb)
+	report_panel.foot = nb      # the sheet widens for a long report and keeps the button in its middle
+	report_panel.advice_pressed.connect(func(): advice.go(self, advice.best(self)))
 	btn_next = nb
 	prov_panel = ProvPanel.new()
 	layer.add_child(prov_panel)

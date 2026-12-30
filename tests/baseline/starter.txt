@@ -1,5 +1,5 @@
 SHIP: 16 beds, 3 stewards, 1 cleaners, money $8600
-   Forecast: 13 passengers, about $3738 in, $3049 out, $439 set aside = +$250.
+   Forecast: 13 passengers, about $3738 in, $3049 out, $339 set aside = +$350.
 CRUISE 1 REPORT
 Passengers: 13      Rating: **** (80%)
 Ticket sales:   $2452
@@ -30,7 +30,7 @@ Reputation 80%. Next cruise: 100% full at $250 a ticket
    Bar            served  75  income $ 736  maxq  3  gaveup  0
    Crew Mess      served   0  income $   0  maxq  0  gaveup  0
    money now $10942
-   Forecast: 16 passengers, about $5359 in, $3130 out, $589 set aside = +$1640.
+   Forecast: 16 passengers, about $5359 in, $3130 out, $475 set aside = +$1754.
 CRUISE 2 REPORT
 Passengers: 16      Rating: **** (76%)
 Ticket sales:   $3701
@@ -62,7 +62,7 @@ Reputation 78%. Next cruise: 100% full at $245 a ticket
    Bar            served  99  income $ 960  maxq  3  gaveup  0
    Crew Mess      served   0  income $   0  maxq  0  gaveup  0
    money now $14650
-   Forecast: 16 passengers, about $5277 in, $3130 out, $586 set aside = +$1561.
+   Forecast: 16 passengers, about $5277 in, $3130 out, $472 set aside = +$1675.
    EVENT day 1: Unexpected Item in the Lifeboat -> choice 0
    EVENT day 3: Scorchio -> choice 0
 CRUISE 3 REPORT

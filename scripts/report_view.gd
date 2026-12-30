@@ -1,44 +1,110 @@
 extends Panel
 # Cruise Shipulator - the end-of-cruise report, laid out as a sheet of ship's paper:
 # stars and the profit up top, the ledger as a table, the rest underneath.
+#
+# A short report is one column on a narrow sheet. A long one (a commission, the Gazette, the Spa, the Theatre, trips
+# ashore, goals) used to be squeezed down to 10 pt to fit. Now the sheet opens out instead: the books on the left
+# (the ledger, the Gazette, a commission, goals and what the next cruise has sold) and what happened aboard on the
+# right, at 13 pt, or 12 if it must, and never smaller. The Purser's advice (scripts/advice.gd), when there is any,
+# is a button of its own along the foot of the sheet.
 
 const UITheme = preload("res://scripts/ui_theme.gd")
 
-var body: RichTextLabel
+signal advice_pressed
+
+var body: RichTextLabel       # the only column of a narrow sheet, and the left one of a wide sheet
+var side: RichTextLabel       # the right column of a wide sheet
+var advice_btn: Button        # the Purser's one line: a click goes to whatever sells it
+var arrow: Polygon2D
+var foot: Control = null      # the Back to port button, which the game owns: kept in the middle of the sheet
 var title := ""
 var stars := 0
 var pct := ""
 var profit := 0.0
 var pax_n := 0
 var font_px := 13             # the size the last report was set in
+var wide := false             # and whether it took the wide sheet
+var advice := ""
 
-const SMALLEST := 10          # the smallest type the sheet will go down to before it scrolls
+const SMALLEST := 12          # the smallest type the sheet will go down to before it scrolls
+const SCREEN_W := 1280.0
+const NARROW_W := 600.0
+const WIDE_W := 1060.0
+const MARGIN := 26.0
+const LEFT_W := 452.0         # the books, on a wide sheet
+const GUTTER := 30.0
+const TOP := 88.0
+const TEXT_H := 516.0         # from under the header to just above the Back to port button
+const ADVICE_H := 46.0
+const ADVICE_GAP := 8.0
+const ADVICE := "Purser's advice"
+const BOOKS := ["Shipping Gazette:", "PROMOTED", "Goals met", "Charter kept", "Charter lost", "Reputation "]      # lines that go with the ledger on a wide sheet
 
 
 func _init() -> void:
-	size = Vector2(600, 656)      # from under the top bar to just above the bottom bar, which stays in sight and in reach
+	size = Vector2(NARROW_W, 656)      # from under the top bar to just above the bottom bar, which stays in sight and in reach
 	add_theme_stylebox_override("panel", UITheme.paper())
-	body = RichTextLabel.new()
-	body.bbcode_enabled = true
-	body.position = Vector2(26, 88)
-	body.size = Vector2(548, 516)
-	body.scroll_active = true
-	body.add_theme_color_override("default_color", UITheme.INK)
-	body.add_theme_font_size_override("normal_font_size", 13)
-	body.add_theme_font_size_override("bold_font_size", 13)
-	body.add_theme_constant_override("table_h_separation", 18)
-	body.add_theme_constant_override("table_v_separation", 1)
-	add_child(body)
+	body = column()
+	side = column()
+	side.visible = false
+	advice_btn = Button.new()
+	advice_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	advice_btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	advice_btn.clip_text = false
+	advice_btn.focus_mode = Control.FOCUS_NONE
+	advice_btn.tooltip_text = "Back to port, and straight to it."
+	advice_btn.add_theme_font_size_override("font_size", 12)
+	advice_btn.add_theme_constant_override("line_spacing", -1)
+	for state in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
+		var tint: float = 0.22 if state == "normal" or state == "focus" else (0.4 if state == "hover" else 0.6)
+		var sb: StyleBoxFlat = UITheme.box(Color(UITheme.BRASS, tint), Color("9a7420"), 2, 8, 12.0, 4.0)
+		sb.content_margin_right = 34.0      # room for the arrow
+		advice_btn.add_theme_stylebox_override(state, sb)
+	for colour in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+		advice_btn.add_theme_color_override(colour, UITheme.INK)
+	advice_btn.pressed.connect(func(): advice_pressed.emit())
+	advice_btn.visible = false
+	add_child(advice_btn)
+	arrow = Polygon2D.new()      # it goes somewhere: the same arrow as the strip on the Cruise shelf
+	arrow.polygon = PackedVector2Array([Vector2(-4, -6), Vector2(5, 0), Vector2(-4, 6)])
+	arrow.color = Color("9a7420")
+	advice_btn.add_child(arrow)
+
+
+func column() -> RichTextLabel:
+	var l := RichTextLabel.new()
+	l.bbcode_enabled = true
+	l.position = Vector2(MARGIN, TOP)
+	l.size = Vector2(NARROW_W - 2.0 * MARGIN, TEXT_H)
+	l.scroll_active = true
+	l.add_theme_color_override("default_color", UITheme.INK)
+	l.add_theme_font_size_override("normal_font_size", 13)
+	l.add_theme_font_size_override("bold_font_size", 13)
+	l.add_theme_constant_override("table_h_separation", 18)
+	l.add_theme_constant_override("table_v_separation", 1)
+	add_child(l)
+	return l
 
 
 func hexc(c: Color) -> String:
 	return "#" + c.to_html(false)
 
 
+func drawn_text() -> String:
+	# Everything the sheet shows as text, whichever column it is in: for tests.
+	return body.get_parsed_text() + ("\n" + side.get_parsed_text() if wide else "") + ("\n" + advice_btn.text if advice_btn.visible else "")
+
+
+static func books(ln: String) -> bool:
+	for b in BOOKS:
+		if ln.begins_with(b):
+			return true
+	return false
+
+
 func show_report(text: String, cruise_profit: float) -> void:
 	profit = cruise_profit
 	var lines: PackedStringArray = text.split("\n")
-	var out := ""
 	var i := 0
 	title = lines[0].strip_edges() if lines.size() > 0 else "CRUISE REPORT"
 	# The line with the passenger count and the star rating feeds the header.
@@ -53,65 +119,118 @@ func show_report(text: String, cruise_profit: float) -> void:
 		i += 1
 	else:
 		i = 1
-	# Ledger: "Name:   $123" lines become a two-column table.
+	# Every line is set once and goes into three texts: the whole report in order (the narrow sheet), and the books
+	# and the rest (the two columns of the wide one). Ledger: "Name:   $123" lines become a two-column table.
+	var out := ["", "", ""]       # all, books, aboard
 	var in_table := false
+	var gap := [false, false, false]
+	advice = ""
 	while i < lines.size():
 		var ln: String = lines[i]
+		i += 1
+		if ln.begins_with(ADVICE):      # the Purser's line is the button at the foot, not a line of the text
+			advice = ln
+			continue
 		var colon: int = ln.find(":")
 		var rest: String = ln.substr(colon + 1).strip_edges() if colon > 0 else ""
 		var is_money: bool = colon > 0 and not ln.begins_with(" ") and (rest.begins_with("$") or rest.begins_with("-$")) and ln.substr(colon + 1).begins_with(" ")
+		var bit := ""
+		var to: int = 1 if books(ln) else 2
 		if is_money and ln.substr(0, colon).length() <= 16:
+			to = 1
 			if not in_table:
-				out += "[table=2]"
+				bit += "[table=2]"
 				in_table = true
 			var amount: String = rest.get_slice(" ", 0)
 			var note: String = rest.substr(amount.length()).strip_edges()
 			var c: Color = UITheme.RED if amount.begins_with("-") and amount != "-$0" else UITheme.INK
 			var label: String = ln.substr(0, colon)
 			if label == "Profit":
-				out += "[cell][b]Profit[/b][/cell][cell][right][b][color=%s]%s[/color][/b][/right][/cell]" % [hexc(UITheme.money_colour(profit)), amount]
+				bit += "[cell][b]Profit[/b][/cell][cell][right][b][color=%s]%s[/color][/b][/right][/cell]" % [hexc(UITheme.money_colour(profit)), amount]
 			else:
-				out += "[cell]%s[/cell][cell][right][color=%s]%s[/color][/right]%s[/cell]" % [label, hexc(c), amount, ("  " + note) if note != "" else ""]
+				bit += "[cell]%s[/cell][cell][right][color=%s]%s[/color][/right]%s[/cell]" % [label, hexc(c), amount, ("  " + note) if note != "" else ""]
 		else:
 			if in_table:
-				out += "[/table]\n"
+				out[0] += "[/table]\n"
+				out[1] += "[/table]\n"
 				in_table = false
 			if ln.strip_edges() == "":
-				out += "[font_size=5]\n[/font_size]"      # half a line between sections: the sheet is only so tall
+				gap = [true, true, true]      # half a line between sections: the sheet is only so tall
+				continue
 			elif ln.strip_edges().ends_with(":") and not ln.begins_with(" "):
-				out += "[b]%s[/b]\n" % ln
+				bit = "[b]%s[/b]\n" % ln
 			elif ln.begins_with("PROMOTED") or ln.begins_with("Goals met") or ln.begins_with("Charter kept"):
-				out += "[color=%s][b]%s[/b][/color]\n" % [hexc(UITheme.SEA), ln]
+				bit = "[color=%s][b]%s[/b][/color]\n" % [hexc(UITheme.SEA), ln]
 			elif ln.begins_with("Shipping Gazette:"):      # the stars (scripts/stars.gd): the verdict in bold, then what the next star wants
 				var cut: int = ln.find(". ")
-				out += "[b]" + (ln if cut < 0 else ln.substr(0, cut + 1) + "[/b]" + ln.substr(cut + 1)) + ("[/b]" if cut < 0 else "") + "\n"
+				bit = "[b]" + (ln if cut < 0 else ln.substr(0, cut + 1) + "[/b]" + ln.substr(cut + 1)) + ("[/b]" if cut < 0 else "") + "\n"
 			elif ln.begins_with("Charter lost"):
-				out += "[color=%s][b]%s[/b][/color]\n" % [hexc(UITheme.RED), ln]
+				bit = "[color=%s][b]%s[/b][/color]\n" % [hexc(UITheme.RED), ln]
 			else:
-				out += ln + "\n"
-		i += 1
+				bit = ln + "\n"
+		for k in [0, to]:
+			if gap[k] and out[k] != "":
+				out[k] += "[font_size=5]\n[/font_size]"
+			gap[k] = false
+			out[k] += bit
 	if in_table:
-		out += "[/table]\n"
-	var n: int = text.count("\n")
-	var fs: int = 13 if n < 22 else (12 if n < 24 else 11)      # the Gazette's paragraph made every report a little longer
-	# That is a guess from the number of lines. Some of them wrap, so the sheet is measured too, and the type taken down a size at a time
-	# (to 10 at the smallest) until it all fits; a cruise on which everything happened still scrolls.
-	while true:
-		body.add_theme_font_size_override("normal_font_size", fs)
-		body.add_theme_font_size_override("bold_font_size", fs)
-		body.text = out.strip_edges()
-		if fs <= SMALLEST or body.get_content_height() <= int(body.size.y):
-			break
-		fs -= 1
-	font_px = fs
+		out[0] += "[/table]\n"
+		out[1] += "[/table]\n"
+	# The narrow sheet at 13 pt if it all fits there; if not, the wide one, at 13 and then at 12. Lines wrap, so it is
+	# measured, not guessed. A cruise on which everything happened twice would still scroll, at 12.
+	advice_btn.visible = advice != ""
+	advice_btn.text = advice
+	var text_h: float = TEXT_H - ((ADVICE_H + ADVICE_GAP) if advice != "" else 0.0)
+	wide = false
+	font_px = 13
+	lay_out(text_h)
+	set_type(body, out[0].strip_edges(), 13)
+	if body.get_content_height() > int(body.size.y):
+		wide = true
+		lay_out(text_h)
+		for fs in [13, SMALLEST]:
+			font_px = fs
+			set_type(body, out[1].strip_edges(), fs)
+			set_type(side, out[2].strip_edges(), fs)
+			if body.get_content_height() <= int(body.size.y) and side.get_content_height() <= int(side.size.y):
+				break
 	body.scroll_to_line(0)
+	side.scroll_to_line(0)
 	queue_redraw()
+
+
+func set_type(l: RichTextLabel, bb: String, fs: int) -> void:
+	l.add_theme_font_size_override("normal_font_size", fs)
+	l.add_theme_font_size_override("bold_font_size", fs)
+	l.text = bb
+
+
+func fits() -> bool:
+	# Nothing on the sheet needs scrolling to be read.
+	return body.get_content_height() <= int(body.size.y) and (not wide or side.get_content_height() <= int(side.size.y))
+
+
+func lay_out(text_h: float) -> void:
+	# The sheet stays centred where it was, and ends where it did: above the bottom bar.
+	var mid: float = position.x + size.x / 2.0
+	size.x = WIDE_W if wide else NARROW_W
+	position.x = clampf(mid - size.x / 2.0, 0.0, SCREEN_W - size.x)
+	body.size = Vector2(LEFT_W if wide else NARROW_W - 2.0 * MARGIN, text_h)
+	side.visible = wide
+	side.position = Vector2(MARGIN + LEFT_W + GUTTER, TOP)
+	side.size = Vector2(size.x - side.position.x - MARGIN, text_h)
+	advice_btn.position = Vector2(MARGIN, TOP + text_h + ADVICE_GAP)
+	advice_btn.size = Vector2(size.x - 2.0 * MARGIN, ADVICE_H)
+	arrow.position = Vector2(advice_btn.size.x - 18.0, ADVICE_H / 2.0)
+	if foot != null:
+		foot.position.x = (size.x - foot.size.x) / 2.0
 
 
 func _draw() -> void:
 	var font: Font = ThemeDB.fallback_font
-	draw_string(font, Vector2(26, 32), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, UITheme.INK)
-	draw_rect(Rect2(26, 39, 548, 2), UITheme.BRASS)
+	var w: float = size.x - 2.0 * MARGIN
+	draw_string(font, Vector2(MARGIN, 32), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, UITheme.INK)
+	draw_rect(Rect2(MARGIN, 39, w, 2), UITheme.BRASS)
 	for s in 5:
 		var c := Vector2(42 + s * 34, 62)
 		var pts := PackedVector2Array()
@@ -125,6 +244,8 @@ func _draw() -> void:
 	draw_string(font, Vector2(206, 59), "%s happy" % pct, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, UITheme.INK)
 	draw_string(font, Vector2(206, 76), "%d passengers" % pax_n, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(UITheme.INK, 0.7))
 	var word: String = "PROFIT" if profit >= 0.0 else "LOSS"
-	draw_string(font, Vector2(374, 54), word, HORIZONTAL_ALIGNMENT_RIGHT, 200, 12, Color(UITheme.INK, 0.7))
-	draw_string(font, Vector2(374, 78), "$%d" % int(absf(profit)), HORIZONTAL_ALIGNMENT_RIGHT, 200, 24, UITheme.money_colour(profit))
-	draw_rect(Rect2(26, 84, 548, 1), Color(UITheme.INK, 0.25))
+	draw_string(font, Vector2(size.x - MARGIN - 200.0, 54), word, HORIZONTAL_ALIGNMENT_RIGHT, 200, 12, Color(UITheme.INK, 0.7))
+	draw_string(font, Vector2(size.x - MARGIN - 200.0, 78), "$%d" % int(absf(profit)), HORIZONTAL_ALIGNMENT_RIGHT, 200, 24, UITheme.money_colour(profit))
+	draw_rect(Rect2(MARGIN, 84, w, 1), Color(UITheme.INK, 0.25))
+	if wide:      # a rule down the gutter, and a word over each column
+		draw_rect(Rect2(MARGIN + LEFT_W + GUTTER / 2.0, TOP + 4.0, 1, body.size.y - 8.0), Color(UITheme.INK, 0.2))
