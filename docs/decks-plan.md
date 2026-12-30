@@ -151,3 +151,4 @@ The owner's save folder is copied to `~/cruise-shipulator-saves-backup-2026-12-3
 - **30 Dec 2026:** stage 3 built. Suites, self-tests and new deck tests pass (`--autotest --savetest`), and the three old saves load. Still to do: the mouse playtests need the new layout.
 - **30 Dec 2026:** stage 4 built: three ships, the yard's rule, names, a launch, prices.
 - **30 Dec 2026:** stage 5 built; six mouse playtests, 19 suites, self-tests and six careers pass.
+- **30 Dec 2026:** last checks: on the biggest ship at 4x, 99 frames in 100 under 10.4 ms and none over 16 (the old game: 12.1 ms, 21 over 16). Pictures are `docs/shots/decks/final-*.png`. Next: settle stage 6 with the owner.
