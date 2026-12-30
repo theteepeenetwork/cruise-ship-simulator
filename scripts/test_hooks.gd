@@ -91,7 +91,7 @@ func begin(game) -> void:
 			g.set_deferred("money", float(a.substr(7)))
 		elif a.begins_with("--cruises="):
 			g.test_cruises = maxi(1, int(a.substr(10)))
-	no_tour = args.has("--notour") or args.has("--playtest=voyage") or args.has("--playtest=weather") or args.has("--playtest=lategame") or args.has("--playtest=advice") or args.has("--playtest=season") or g.autotest or perf_mode or (g.shot_mode and g.shot_kind != "tour")
+	no_tour = args.has("--notour") or args.has("--playtest=voyage") or args.has("--playtest=weather") or args.has("--playtest=lategame") or args.has("--playtest=advice") or args.has("--playtest=season") or args.has("--playtest=ships") or g.autotest or perf_mode or (g.shot_mode and g.shot_kind != "tour")
 	if not (g.autotest or perf_mode or args.has("--mute") or DisplayServer.get_name() == "headless") and (not g.shot_mode or args.has("--silent")):
 		g.audio = GameAudio.new()
 		g.add_child(g.audio)
@@ -110,7 +110,7 @@ func begin(game) -> void:
 		var bot = load("res://tests/playtester.gd").new()
 		bot.g = g
 		g.add_child(bot)
-	if args.has("--playtest=voyage") or args.has("--playtest=weather") or args.has("--playtest=lategame") or args.has("--playtest=advice") or args.has("--playtest=season"):      # a scripted second voyage with a real mouse: tests/playtester_voyage.gd, two rough ones, the late game, or a captain who does as the Purser says
+	if args.has("--playtest=voyage") or args.has("--playtest=weather") or args.has("--playtest=lategame") or args.has("--playtest=advice") or args.has("--playtest=season") or args.has("--playtest=ships"):      # a scripted second voyage with a real mouse: tests/playtester_voyage.gd, two rough ones, the late game, or a captain who does as the Purser says
 		# The pilot lives on the root, so it is still there after it clicks New game. Its saves go in a folder of their own.
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://playtest"))
 		SaveGame.stem = "user://playtest/save_"
@@ -368,6 +368,8 @@ func shot_ready() -> bool:
 		return g.phase == g.PH_SEA and g.day_t > 30.0
 	if g.shot_kind == "play" or g.shot_kind == "upper":
 		g.view_deck = shot_deck if shot_deck >= 0 else (1 if g.shot_kind == "upper" else 0)
+		if OS.get_cmdline_user_args().has("--storm") and g.phase == g.PH_SEA:
+			g.weather.today = 2
 		return g.phase == g.PH_SEA and g.day_t > 30.0
 	if g.shot_kind == "fireworks":      # with --follies=barge --fireworks: the last evening
 		if g.follies.showing() and g.follies.show_t < 3.0:      # at an ordinary speed, and a few shells in

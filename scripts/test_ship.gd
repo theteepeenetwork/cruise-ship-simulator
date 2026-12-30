@@ -140,6 +140,9 @@ func build() -> void:
 	# Test ships get the full hull and enough lifeboats, so layouts and old balance runs still hold.
 	if not career:
 		g.refit.set_level("hull", g.refit.max_level("hull"))
+	for a in args:
+		if a.begins_with("--hull="):      # 0, 1 or 2: the small, medium or large ship
+			g.refit.set_level("hull", int(a.get_slice("=", 1)))
 	while not career and beds_planned(plan) > int(g.refit.value("pax_limit")) and not g.refit.is_maxed("lifeboats"):
 		g.refit.set_level("lifeboats", g.refit.level("lifeboats") + 1)
 	if args.has("--fewboats") or args.has("--playtest=advice"):

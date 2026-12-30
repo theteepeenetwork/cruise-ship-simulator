@@ -141,7 +141,7 @@ func setup(game) -> void:
 	plate.modulate = Color("fbf6e6")
 	plate.position = Vector3(-0.44, -1.32, 10)
 	plate.rotation_degrees.y = -90
-	side.pixel_size = 0.0105
+	side.pixel_size = 0.0096
 	side.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	quay.mesh = quay_mesh()
 	quay.material_override = toy
@@ -160,6 +160,7 @@ func simple(on: bool) -> void:
 	low = on
 	toy.next_pass = null if on else ink
 	sun.shadow_enabled = not on
+	sun.light_energy = 1.15 if on else 0.33      # a light with shadows is added on in a pass of its own, and comes out brighter
 	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if on else Viewport.MSAA_4X
 
 
@@ -587,7 +588,7 @@ func hull(d: int) -> void:
 	side.text = plate.text
 	side.modulate = Color(paint[0])
 	var name_from: float = L - 9.0 - 0.36 * plate.text.length()
-	side.position = Vector3(L - 9.0, -2.24, B + 0.36)
+	side.position = Vector3(L - 9.0, -2.4, B + 0.36)
 	plate.pixel_size = minf(0.0068, 0.145 / str(she["name"]).length())
 	k.band(outline(L, 0.34), 0.0, -0.4, CAP)
 	k.band(outline(L, 0.34), -0.4, -2.7, HULL, 0.1)

@@ -3079,7 +3079,7 @@ func pax_line(p) -> String:
 		if p.state == ST_WALK:
 			doing = "walking to the %s" % rn
 			if deck_of(p.room.entry) != deck_of(tile_of(p.pos)):
-				doing += " (other deck)"
+				doing += " on %s" % deck_name(deck_of(p.room.entry)).to_lower()
 		elif p.state == ST_QUEUE:
 			doing = "queueing for the %s, %ds so far" % [rn, int(p.wait)]
 		elif p.state == ST_INSIDE:

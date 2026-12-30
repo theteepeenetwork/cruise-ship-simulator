@@ -14,12 +14,6 @@ const STORM_SEA := Color(0.1, 0.22, 0.34)
 const FLASH_EVERY := 7.3      # seconds between lightning, give or take
 
 
-static func sea_colour(base: Color, state: int) -> Color:
-	if state >= 2:
-		return base.lerp(STORM_SEA, 0.8)
-	return base.lerp(CHOP_SEA, 0.55) if state == 1 else base
-
-
 static func scramble(i: int, k: int) -> float:
 	# A fixed number between 0 and 1 for the i-th thing, so nothing flickers.
 	return float(absi((i * 73856093) ^ (k * 19349663)) % 1000) / 1000.0
@@ -107,18 +101,6 @@ static func queasy(ci: CanvasItem, pos: Vector2, id: int, at: float, ps: float) 
 		wave.append(hc + Vector2(-7.0 + i * 2.4, -9.5 + sin(at * 5.0 + id + i * 1.1) * 1.8))
 	ci.draw_polyline(wave, INK, 3.0)
 	ci.draw_polyline(wave, Color(0.55, 0.85, 0.95), 1.4)
-
-
-static func slosh(ci: CanvasItem, o: Vector2, size: Vector2, t: float, state: int) -> void:
-	# The Pool in rough weather: the water has ideas of its own.
-	if state <= 0:
-		return
-	for i in 2 + state * 2:
-		var ph: float = fmod(t * (0.5 + 0.2 * state) + i * 0.29, 1.0)
-		var edge: Vector2 = o + Vector2(size.x * (0.14 + 0.72 * scramble(i, 37)), size.y * (0.2 if i % 2 == 0 else 0.88))
-		var up: float = -1.0 if i % 2 == 0 else 1.0
-		ci.draw_arc(edge + Vector2(0, up * ph * 9.0), 2.0 + ph * 4.0, 0.0, TAU, 10, Color(0.75, 0.92, 1.0, 0.8 * (1.0 - ph)), 1.5)
-		ci.draw_circle(edge + Vector2(sin(i * 2.0) * 6.0, up * ph * 14.0), 1.4, Color(0.75, 0.92, 1.0, 0.9 * (1.0 - ph)))
 
 
 static func glass(ci: CanvasItem, size: Vector2, state: int, t: float) -> void:

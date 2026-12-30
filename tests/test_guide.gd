@@ -304,7 +304,7 @@ func _init() -> void:
 	for i in 10:
 		look(g, s, t)
 	note.call()
-	check(g.step_id() == "report_decks" and g.prompt_text().contains("upper deck") and g.prompt_text().contains("Tab"), "then the upper deck and the Tab key")
+	check(g.step_id() == "report_decks" and g.prompt_text().contains("another deck on top") and g.prompt_text().contains("bigger ship"), "then more decks, and a bigger ship")
 	check(g.target_rect() == t["report"] and not g.bubble_rect().intersects(t["report"]), "still beside the report")
 	press(g.btn_main)
 	for i in 10:

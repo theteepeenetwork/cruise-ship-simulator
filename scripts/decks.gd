@@ -29,10 +29,6 @@ func is_wall(c: Vector2i) -> bool:
 	return c.x == Ships.wall_at(d) and not Ships.DOORWAYS.has(c.y - d * g.DECK_OFF) and not openings.has(c)
 
 
-func is_doorway(c: Vector2i) -> bool:
-	return c.x == Ships.wall_at(g.deck_of(c)) and not is_wall(c)
-
-
 func keeps_clear(c: Vector2i) -> bool:
 	# A doorway, or the square either side of one: nothing may be built there.
 	var d: int = g.deck_of(c)

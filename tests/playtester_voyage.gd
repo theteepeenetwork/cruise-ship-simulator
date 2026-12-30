@@ -377,6 +377,24 @@ func tile_px(c: Vector2i) -> Vector2:
 	return g.view.iso.to_view(g.centre(c))
 
 
+func face_px(p) -> Vector2:
+	# Where somebody is on the screen, chest high: the game knows them by their place on the flat grid.
+	return g.view.iso.to_view(p.pos, 0.35)
+
+
+func far_spot(type: String, way: float) -> Vector2i:
+	# The place for one of these farthest to the right on the screen (way 1) or the left (-1), clear of the shelf and the banner.
+	var best := Vector2i(-1, -1)
+	var most := -1e9
+	for y in g.GH:
+		for x in g.hull_w:
+			var px: Vector2 = tile_px(Vector2i(x, y))
+			if px.x * way > most and px.y > 130.0 and px.y < 560.0 and px.x > 80.0 and g.can_place(type, Vector2i(x, y), g.door):
+				most = px.x * way
+				best = Vector2i(x, y)
+	return best
+
+
 func quiet_spot(r) -> Vector2:
 	# Somewhere inside a room with nobody standing on it, so the click lands on the room and not on a passer-by.
 	var best: Vector2 = tile_px(r.rect.position)
@@ -387,10 +405,10 @@ func quiet_spot(r) -> Vector2:
 			var d := 999.0
 			for q in g.pax:
 				if q.state != g.ST_GONE and q.state != g.ST_ASHORE and q.state != g.ST_INSIDE:
-					d = minf(d, q.pos.distance_to(p))
+					d = minf(d, face_px(q).distance_to(p))
 			for q in g.crew:
 				if q.state != g.ST_INSIDE:
-					d = minf(d, q.pos.distance_to(p))
+					d = minf(d, face_px(q).distance_to(p))
 			if d > best_d:
 				best_d = d
 				best = p
@@ -415,14 +433,14 @@ func walkers() -> Array:
 	for p in g.pax:
 		if not p.checked_in or p.ill or p.rowdy or p.cabin == null or not (p.state == g.ST_WALK or p.state == g.ST_IDLE):
 			continue
-		if not g.seen(g.tile_of(p.pos)) or p.pos.x < 260.0 or p.pos.x > 900.0 or p.pos.y < 130.0 or p.pos.y > 660.0:
+		if not g.seen(g.tile_of(p.pos)) or face_px(p).x < 260.0 or face_px(p).x > 900.0 or face_px(p).y < 130.0 or face_px(p).y > 660.0:
 			continue
 		var alone := true
 		for q in g.pax:
-			if q != p and q.state != g.ST_GONE and q.state != g.ST_ASHORE and q.state != g.ST_INSIDE and q.pos.distance_to(p.pos) < 14.0:
+			if q != p and q.state != g.ST_GONE and q.state != g.ST_ASHORE and q.state != g.ST_INSIDE and face_px(q).distance_to(face_px(p)) < 14.0:
 				alone = false
 		for q in g.crew:
-			if q.state != g.ST_INSIDE and q.pos.distance_to(p.pos) < 14.0:
+			if q.state != g.ST_INSIDE and face_px(q).distance_to(face_px(p)) < 14.0:
 				alone = false
 		if alone:
 			out.append(p)
@@ -430,10 +448,10 @@ func walkers() -> Array:
 
 
 func click_pax(p, what: String) -> void:
-	await move(p.pos)
+	await move(face_px(p))
 	check(get_viewport().gui_get_hovered_control() == null, "nothing lies over %s (found %s)" % [what, under_pointer()])
-	say("click (%d, %d)  %s" % [int(p.pos.x), int(p.pos.y), what])
-	await press(p.pos)
+	say("click (%d, %d)  %s" % [int(face_px(p).x), int(face_px(p).y), what])
+	await press(face_px(p))
 	await sleep(0.3)
 	check(g.sel_pax == p and g.details.visible and g.details.mode == "pax", "%s is selected and their details open" % what)
 
@@ -552,7 +570,7 @@ func step_2() -> void:
 	check(g.details.global_position.y + g.details.size.y <= g.menu.shelves["build"].global_position.y, "the info box ends above the Build shelf (%d of %d)" % [int(g.details.global_position.y + g.details.size.y), int(g.menu.shelves["build"].global_position.y)])
 	check(is_equal_approx(g.details.position.x, 944.0), "the info box starts top right")
 	# Over to the right-hand end of the deck, under where the info box sits.
-	var right := Vector2i(33, 4)
+	var right := far_spot("sickbay", 1.0)
 	await point_at(tile_px(right))
 	check(g.hover == right, "the pointer is over deck square %s" % str(right))
 	check(g.details.dodge and is_equal_approx(g.details.position.x, 16.0), "the info box hops to the left, out of the way")
@@ -561,7 +579,7 @@ func step_2() -> void:
 	check(g.can_place("sickbay", right, g.door), "the ghost there is the mint \"Place Sick Bay\" one")
 	await shot("ghost_right")
 	# And back to the left, where it is going.
-	var spot := Vector2i(6, 4)
+	var spot := far_spot("sickbay", -1.0)
 	await point_at(tile_px(spot))
 	check(g.hover == spot and g.can_place("sickbay", spot, g.door), "the pointer is over %s and the ghost fits there" % str(spot))
 	check(not g.details.dodge and is_equal_approx(g.details.position.x, 944.0), "the info box hops back to the right")

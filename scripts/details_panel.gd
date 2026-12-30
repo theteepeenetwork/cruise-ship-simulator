@@ -506,7 +506,7 @@ func fill_forecast() -> void:
 	title = "Next cruise"
 	if g.total_beds() == 0:
 		sub = "Nothing to forecast yet."
-		items.append({"k": "text", "v": "Build a Check-in and some Cabin Blocks, and hire a steward. Dry Dock has a longer hull and more lifeboats."})
+		items.append({"k": "text", "v": "Build a Check-in and some Cabin Blocks, and hire a steward. Dry Dock has more lifeboats, and View another deck."})
 		return
 	var fc: Dictionary = g.forecast()
 	var net: int = g.forecast_net()

@@ -64,7 +64,7 @@ func _draw() -> void:
 	if f.count() > 0:
 		drawn = true
 		if f.has("funnel"):
-			var top: Vector2 = iso.see(Vector3(0.95, up + 2.3, 0.7))
+			var top: Vector2 = iso.see(Vector3(0.95, 2.3, 0.7))
 			for i in 4:      # what little smoke there is goes up politely, and aft
 				var ph: float = fmod(t * 0.28 + i * 0.25, 1.0)
 				draw_circle(top + Vector2(-ph * 22.0 + sin(t * 1.1 + i * 2.0) * 2.0, -ph * 26.0), 3.0 + ph * 8.0, Color(1, 1, 1, 0.45 * (1.0 - ph)))

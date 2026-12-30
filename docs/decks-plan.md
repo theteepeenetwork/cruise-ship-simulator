@@ -117,8 +117,13 @@ captain put every Toilet and Buffet on the bottom deck. `scripts/berths.gd` now 
 
 ## Stage 5: everything that talks about the ship
 
-Tour, Purser's Advice, Dry Dock, goals, tannoy, README, new layouts for the career captain, test ships and the five
-mouse playtests. Then play it by mouse, fix what confuses, take the final pictures, open the pull request.
+Done. The tour sends rooms indoors and ends on more decks and a bigger ship; the Purser advises stairs for a dark deck, then
+another deck, then the next ship; passengers' notes name the deck they are going to; README.md describes all of it. The goals
+needed no change: none speaks of the hull or a deck.
+
+Playing by mouse: the five old playtests pass, and `--playtest=ships` is new. What they found: the playtesters clicked people
+where the flat grid has them and not where they are drawn, the funnel's smoke rose from the deck in view, and simple detail
+came out dark.
 
 ## Stage 6: modular rooms (asked for on 30 December, after stage 1)
 
@@ -145,3 +150,4 @@ The owner's save folder is copied to `~/cruise-shipulator-saves-backup-2026-12-3
 - **30 Dec 2026:** the owner chose 3D, and asked for modular rooms. Stage 2 built. Careers on the unchanged game reach 200 seats at cruise 17, 20, 21, 19, 19 and 19 (seeds 1 to 6), not the 20 to 25 the brief remembers.
 - **30 Dec 2026:** stage 3 built. Suites, self-tests and new deck tests pass (`--autotest --savetest`), and the three old saves load. Still to do: the mouse playtests need the new layout.
 - **30 Dec 2026:** stage 4 built: three ships, the yard's rule, names, a launch, prices.
+- **30 Dec 2026:** stage 5 built; six mouse playtests, 19 suites, self-tests and six careers pass.
