@@ -9,6 +9,7 @@ const Iso = preload("res://scripts/iso.gd")
 const Kit = preload("res://scripts/kit3d.gd")
 const Folk = preload("res://scripts/people3d.gd")
 const Pieces = preload("res://scripts/pieces3d.gd")
+const Roster = preload("res://scripts/roster.gd")
 const Ships = preload("res://scripts/ships.gd")
 
 const TALL := 1.12          # a room's far walls where there is only sea behind them
@@ -86,6 +87,9 @@ var marks: Array = []       # for the flat layer: [where in the world, what, who
 var low := false
 var lit := -1
 var tile := PlaneMesh.new()
+static var bow := 3.4       # how far past the last square this ship's reaches (scripts/ships.gd)
+var plate := Label3D.new()  # her name, on the stern
+var side := Label3D.new()   # and down her side, towards the bow
 
 
 func setup(game) -> void:
@@ -128,6 +132,17 @@ func setup(game) -> void:
 	add_child(sea)
 	hull_node.material_override = toy
 	add_child(hull_node)
+	for sign in [plate, side]:
+		sign.font = Roster.typewriter()
+		sign.font_size = 64
+		sign.outline_size = 0
+		sign.shaded = false
+		add_child(sign)
+	plate.modulate = Color("fbf6e6")
+	plate.position = Vector3(-0.44, -1.32, 10)
+	plate.rotation_degrees.y = -90
+	side.pixel_size = 0.0105
+	side.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	quay.mesh = quay_mesh()
 	quay.material_override = toy
 	add_child(quay)
@@ -531,7 +546,7 @@ func prop(what: String) -> Mesh:
 static func outline(long: float, grow: float, from: float = 0.0) -> PackedVector2Array:
 	# Round the edge of a deck: from the tip of the bow down the far side, round the stern and up the near side to the
 	# tip again. A deck that starts further forward than the one below has a squarer end.
-	var tip := Vector2(long + 3.6 + grow, BEAM * 0.5)
+	var tip := Vector2(long + bow + grow, BEAM * 0.5)
 	var p := PackedVector2Array()
 	for i in 15:
 		p.append(curve(tip, Vector2(long - 0.2, -0.5 - grow), Vector2(long - 9.0, -grow), i / 14.0))
@@ -565,10 +580,19 @@ func hull(d: int) -> void:
 	var k := Kit.new()
 	var L: float = g.hull_w
 	var B: float = BEAM
+	var she: Dictionary = Ships.get_ship(g.refit.level("hull"))
+	var paint: Array = she["paint"]
+	bow = she["bow"]
+	plate.text = str(she["name"])
+	side.text = plate.text
+	side.modulate = Color(paint[0])
+	var name_from: float = L - 9.0 - 0.36 * plate.text.length()
+	side.position = Vector3(L - 9.0, -2.24, B + 0.36)
+	plate.pixel_size = minf(0.0068, 0.145 / str(she["name"]).length())
 	k.band(outline(L, 0.34), 0.0, -0.4, CAP)
 	k.band(outline(L, 0.34), -0.4, -2.7, HULL, 0.1)
-	k.band(outline(L, 0.22), -2.7, -2.92, "2f6fd0")
-	k.band(outline(L, 0.2), -2.92, -3.6, "24477f", 0.1)
+	k.band(outline(L, 0.22), -2.7, -2.92, paint[0])
+	k.band(outline(L, 0.2), -2.92, -3.6, paint[1], 0.1)
 	tubes(k, outline(L, 0.36), -0.42, 0.05, "c4c9dc")
 	k.flat(outline(L, 0.34), -0.004, "e9d3b0")
 	# lifeboats in their bays along the near side, and windows wherever there is no bay
@@ -588,13 +612,13 @@ func hull(d: int) -> void:
 			free = free and absf(wx - x) > 2.1
 		if free:
 			window(k, Vector3(wx, -1.34, B + 0.3), 0.0)
-		window(k, Vector3(wx, -2.3, B + 0.26), 0.0)
+		if wx < name_from - 1.0:
+			window(k, Vector3(wx, -2.3, B + 0.26), 0.0)
 		wx += 1.3
 	for row in 2:
-		for z in [3.4, 4.8, 6.2, 7.6, 12.4, 13.8, 15.2, 16.6]:
+		for z in [3.4, 4.8, 6.2, 13.8, 15.2, 16.6]:
 			window(k, Vector3(-0.3 + row * 0.04, -1.34 - row * 0.96, z), -90.0)
-	k.box(Vector3(-0.34, -1.75, 10), Vector3(0.12, 0.9, 3.4), "2f6fd0", 0.05)
-	k.box(Vector3(-0.38, -1.42, 10), Vector3(0.12, 0.26, 2.8), "ffffff", 0.04)
+	k.box(Vector3(-0.34, -1.75, 10), Vector3(0.12, 0.86, 4.6), paint[0], 0.05)
 	# the decks between here and there: a storey of windows each
 	for up in range(1, d + 1):
 		var y: float = up * Iso.STOREY
@@ -647,10 +671,10 @@ func hull(d: int) -> void:
 				tubes(k, side, at + h, 0.09, CAP)
 	# the foredeck, where nothing can be built: a winch, bollards and a flagstaff
 	k.post(Vector3(L + 1.5, top, 10), 0.3, 0.34, 0.34, "7a8499")
-	k.post(Vector3(L + 1.5, top + 0.33, 10), 0.4, 0.4, 0.09, "2f6fd0")
+	k.post(Vector3(L + 1.5, top + 0.33, 10), 0.4, 0.4, 0.09, paint[0])
 	k.tube(Vector3(L + 1.8, top + 0.16, 10), Vector3(L + 2.9, top + 0.05, 10), 0.05, "59616f")
-	k.tube(Vector3(L + 3.2, top, 10), Vector3(L + 3.5, top + 1.5, 10), 0.035, GOLD)
-	k.box(Vector3(L + 3.1, top + 1.1, 10), Vector3(0.7, 0.4, 0.03), "e8413b", 0.01)
+	k.tube(Vector3(L + bow - 0.4, top, 10), Vector3(L + bow - 0.1, top + 1.5, 10), 0.035, GOLD)
+	k.box(Vector3(L + bow - 0.5, top + 1.1, 10), Vector3(0.7, 0.4, 0.03), "e8413b", 0.01)
 	for z in [7.6, 12.4]:
 		for x in [0.3, 0.75]:
 			k.post(Vector3(L + x, top, z), 0.1, 0.12, 0.26, "59616f")

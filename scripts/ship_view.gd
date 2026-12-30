@@ -12,6 +12,7 @@ const RoomArt = preload("res://scripts/room_art.gd")
 const WeatherArt = preload("res://scripts/weather_art.gd")
 const Ship3D = preload("res://scripts/ship3d.gd")
 const Iso = preload("res://scripts/iso.gd")
+const Ships = preload("res://scripts/ships.gd")
 const ShelfButton = preload("res://scripts/shelf_button.gd")
 
 signal coin(amount: float)      # a room just took some money (for the till sound)
@@ -167,10 +168,43 @@ func fit() -> Array:
 	return [z, area.get_center() - box.get_center() * z]
 
 
+func launch() -> void:
+	# A new ship: a look along her from the bow, with streamers, and then all of her.
+	whole = true
+	fresh = false
+	launched = 0.0
+	iso.zoom = 70.0
+	iso.origin = window_area().get_center() - (iso.see(Vector3(g.hull_w - 2.0, g.view_deck * Iso.STOREY, 10)) - iso.origin)
+
+
+func draw_launch(ci: CanvasItem) -> void:
+	if launched >= LAUNCH:
+		return
+	var fade: float = clampf(minf(launched * 3.0, (LAUNCH - launched) * 1.6), 0.0, 1.0)
+	for i in 150:      # streamers: a fixed scramble, never the game's dice
+		var h: int = h2(i, 77)
+		var fall: float = launched * (150.0 + h % 170) - (h % 9) * 34.0
+		var at_px := Vector2(float(h2(i, 5)) * 1.28 + sin(launched * 3.0 + i) * 16.0, 40.0 + fall)
+		if at_px.y > 44.0 and at_px.y < 700.0:
+			ci.draw_set_transform(at_px, launched * (2.0 + i % 5) + i)
+			ci.draw_rect(Rect2(-6, -2, 12, 4), Color([BRASS, CORAL, MINT, CREAM, Color("7fc4e6")][i % 5], fade))
+	ci.draw_set_transform(Vector2.ZERO)
+	var she: Dictionary = Ships.get_ship(g.refit.level("hull"))
+	var plate := Rect2(320, 300, 640, 104)
+	RoomArt.box(ci, plate, Color(0.05, 0.13, 0.21, 0.92 * fade), 12, Color(BRASS, fade), 2)
+	ci.draw_string(font, plate.position + Vector2(0, 52), str(she["name"]), HORIZONTAL_ALIGNMENT_CENTER, plate.size.x, 34, Color(BRASS, fade))
+	ci.draw_string(font, plate.position + Vector2(0, 82), "%d squares from stern to bow, and room for %d decks" % [she["cols"], she["decks"]], HORIZONTAL_ALIGNMENT_CENTER, plate.size.x, 16, Color(CREAM, fade))
+
+
+const LAUNCH := 4.5
+var launched := LAUNCH         # seconds since the new ship went down the slip
+
+
 func look(delta: float) -> void:
+	launched = minf(LAUNCH, launched + delta)
 	if whole:
 		var want: Array = fit()
-		var k: float = 1.0 if fresh or g.autotest else 1.0 - exp(-delta * 16.0)
+		var k: float = 1.0 if fresh or g.autotest else 1.0 - exp(-delta * (16.0 if launched >= LAUNCH else 1.7))
 		iso.zoom = lerpf(iso.zoom, want[0], k)
 		iso.origin = iso.origin.lerp(want[1], k)
 		if absf(iso.zoom - want[0]) < 0.01 and iso.origin.distance_to(want[1]) < 0.3:
@@ -294,6 +328,7 @@ func draw_live(ci: CanvasItem) -> void:
 			gull(ci, Vector2(gx, gy), sin(t * 7.0 + i) * 3.0)
 	if g.upper_deck:
 		pill(ci)
+	draw_launch(ci)
 
 
 func pill(ci: CanvasItem) -> void:

@@ -915,6 +915,7 @@ func deck_button() -> void:
 func add_deck() -> void:
 	decks += 1
 	levels.raise_lifts()
+	yard_rules()
 	view_deck = decks - 1
 	selected = null
 	rebuild_nav()
@@ -3997,8 +3998,16 @@ func bookings() -> int:
 
 func apply_refit() -> void:
 	hull_w = clampi(int(refit.value("hull_cols")), 20, GW)
+	yard_rules()
 	prov.capacity = Provisions.DEFAULT_CAPACITY + int(refit.value("hold_bonus"))
 	rebuild_nav()
+
+
+func yard_rules() -> void:
+	# The yard sells the next ship once this one has every deck she can carry.
+	refit.held.clear()
+	if decks < most_decks() and not refit.is_maxed("hull"):
+		refit.held["hull"] = "Add deck %d first" % (decks + 1)
 
 
 func open_refit() -> void:
@@ -4006,6 +4015,7 @@ func open_refit() -> void:
 		announce_text("The dry dock is, by definition, not at sea. Wait until we are back in port.")
 		return
 	tool = ""
+	yard_rules()
 	refit_panel.open(refit, money)
 
 
@@ -4016,7 +4026,22 @@ func _on_refit_buy(id: String) -> void:
 	apply_refit()
 	refit_panel.refresh(money)
 	career_check()
+	if id == "hull":
+		new_ship()
+		return
 	announce_text("Refit complete: %s. The shipyard sends its regards and its invoice." % str(refit.get_upgrade(id)["name"]))
+
+
+func new_ship() -> void:
+	# Everybody and everything comes across to the same squares: a bigger hull only ever grows at the bow.
+	var ship: Dictionary = Ships.get_ship(refit.level("hull"))
+	refit_panel.close()
+	menu.set_open("")
+	selected = null
+	view_deck = decks - 1
+	view.launch()
+	sfx("horn")
+	announce_text("I name this ship %s. Everything has come across, down to the last deckchair, and she can carry %d decks." % [ship["name"], ship["decks"]])
 
 
 func open_prices() -> void:

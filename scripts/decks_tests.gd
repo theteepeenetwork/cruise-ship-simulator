@@ -49,6 +49,7 @@ func run(game) -> void:
 	g.save_game(96)
 	places()
 	upwards()
+	next_ship()
 	walk("stairs")
 	walk("lift")
 	clicks()
@@ -122,6 +123,66 @@ func upwards() -> void:
 	g.deck_button()
 	note(g.decks == 5 and g.money == money, "and no sixth")
 	verdict("UPWARDS", "%d rooms in the open on 5 decks, and nothing over any of them" % made)
+
+
+func aboard() -> Dictionary:
+	# Everything that has to come across when she is replaced by a bigger ship.
+	return {"rooms": g.rooms.map(func(r): return "%s %s %d %s %.1f %.1f" % [r.type, r.rect, r.door, r.entry, r.wear, r.dirt]),
+		"crew": g.crew.map(func(c): return "%s %s %d %s" % [c.name, c.role, c.wage, c.pos]), "stairs": str(g.stairs), "lifts": g.lifts.keys(),
+		"walls": g.walls.keys(), "carpets": g.carpets.keys(), "decks": g.decks,
+		"refits": g.refit.ids().filter(func(id): return id != "hull").map(func(id): return "%s %d" % [id, g.refit.level(id)]),
+		"seats": g.pax_limit(), "beds": g.total_beds(), "money": g.money}
+
+
+func next_ship() -> void:
+	empty_ship(1, 0)
+	g.refit.set_level("lifeboats", 2)
+	g.refit.set_level("engines", 1)
+	g.apply_refit()
+	var names: Array = []
+	for hull in 3:
+		var she: Dictionary = Ships.get_ship(hull)
+		note(g.hull_w == int(she["cols"]) and g.most_decks() == int(she["decks"]), "%s is her own length" % she["name"])
+		names.append(she["name"])
+		while g.decks < g.most_decks():
+			g.money = 1e6
+			g._on_refit_buy("hull")
+			note(g.refit.level("hull") == hull and g.money == 1e6, "no new ship before deck %d" % (g.decks + 1))
+			g.deck_button()
+			g.deck_button()
+			if g.decks == 2:
+				Berths.climb(g, "lift", 0)
+		for d in g.decks - 1:
+			Berths.climb(g, "stairs", d)
+		for type in ["cabins", "toilet", "pool", "bar", "cabins", "suite"]:
+			for d in g.decks:
+				var s: Array = Berths.slot(g, type, {}, d)
+				if not s.is_empty():
+					g.place_room(type, s[0], s[1])
+		g.hire(["steward", "cleaner", "engineer"][hull])
+		for r in g.rooms:
+			r.wear = float(r.rect.position.x)
+		g.tool = "carpet"
+		for x in range(3, 9):
+			g.paint(Vector2i(x, 10))
+		g.tool = ""
+		if hull == 2:
+			note(g.refit.is_maxed("hull"), "and no bigger one")
+			break
+		g.money = 1e6
+		var was: Dictionary = aboard()
+		var cost: float = g.refit.next_cost("hull")
+		g._on_refit_buy("hull")
+		var now: Dictionary = aboard()
+		note(g.refit.level("hull") == hull + 1 and now["money"] == 1e6 - cost, "bought, at the yard's price")
+		now["money"] = was["money"]
+		for k in was:
+			note(str(was[k]) == str(now[k]), "%s come across to %s" % [k, Ships.get_ship(hull + 1)["name"]])
+		note(g.rooms.all(func(r): return not g.find_path(g.GANGWAY + Vector2i(1, 0), r.entry).is_empty()), "every door can still be reached")
+	note(names[0] != names[1] and names[1] != names[2], "three names")
+	var most: int = g.rooms.size()
+	g.refit.set_level("lifeboats", 0)
+	verdict("NEW SHIP", "%d rooms aboard by the last" % most)
 
 
 func walk(tool: String) -> void:

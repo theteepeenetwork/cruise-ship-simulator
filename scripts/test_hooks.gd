@@ -161,6 +161,9 @@ func begin(game) -> void:
 			return
 		if g.shot_kind == "inport" and g.season.auto != "":      # --season=<card>: two cruises into it
 			g.season.shot(g)
+		if g.shot_kind == "launch":      # the medium ship, a second after she is named
+			g.view.launch()
+			g.view.launched = 1.2
 		if g.shot_kind == "season":      # two cards on the desk, or --season=<card> under way
 			g.season.shot(g)
 			g.season_panel.show_season()

@@ -107,6 +107,8 @@ func block_reason(id: String) -> String:
 		return "Maxed out"
 	if refit.is_maxed(id):
 		return "Maxed out"
+	if refit.held.has(id):
+		return str(refit.held[id])
 	if not refit.can_buy(id, money):
 		return "Can't afford"
 	return ""
@@ -284,7 +286,7 @@ func _refresh() -> void:
 		_refresh_row(id)
 		var c: float = refit.next_cost(id)
 		if c >= 0.0:
-			if c <= money:
+			if block_reason(id) == "":
 				buyable += 1
 			if cheapest < 0.0 or c < cheapest:
 				cheapest = c

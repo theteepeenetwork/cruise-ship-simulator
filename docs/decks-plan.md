@@ -106,9 +106,14 @@ outside, people walk round by the doorways, and stairs are chosen by the whole j
 
 ## Stage 4: ships
 
-Three ships in one table (name, length, decks, shape, price). The yard sells the next one when the decks are full.
-Everything aboard comes across by column and deck, unchanged, because hulls grow at the bow. Then prices, from six
-careers: decks before the medium ship, 200 seats in 20 to 30 cruises, no step longer than 7.
+Done. The table is `SHIPS` in `scripts/ships.gd`: Plucky Duckling (28 squares, 3 decks), Duchess of Bilge (35, 4) and
+Queen Mildred the Second (42, 5), each with her own bow, colours and nameplate. The ship is the level of the dock's old
+`hull` upgrade, so old saves come home as the right one. The yard will not sell the next ship until this one has every deck.
+
+Prices: decks $4,000, $8,000, $10,000 and $14,000; the medium ship $10,000, the large one $24,000. With them six careers
+(seeds 1 to 6) buy both decks before the medium ship and reach 200 seats before cruise 20, 20, 22, 24, 23 and 25, with no
+step between seat levels longer than 7. The first try gave 21 to 31 and more, and dear prices were not why: the career
+captain put every Toilet and Buffet on the bottom deck. `scripts/berths.gd` now puts them where the beds are.
 
 ## Stage 5: everything that talks about the ship
 
@@ -139,3 +144,4 @@ The owner's save folder is copied to `~/cruise-shipulator-saves-backup-2026-12-3
 - **30 Dec 2026:** branch cut. Nothing uncommitted needed saving: the working copy was clean, and the older copy in Documents holds only work already on `main`. Stage 1 built, timed and compared.
 - **30 Dec 2026:** the owner chose 3D, and asked for modular rooms. Stage 2 built. Careers on the unchanged game reach 200 seats at cruise 17, 20, 21, 19, 19 and 19 (seeds 1 to 6), not the 20 to 25 the brief remembers.
 - **30 Dec 2026:** stage 3 built. Suites, self-tests and new deck tests pass (`--autotest --savetest`), and the three old saves load. Still to do: the mouse playtests need the new layout.
+- **30 Dec 2026:** stage 4 built: three ships, the yard's rule, names, a launch, prices.

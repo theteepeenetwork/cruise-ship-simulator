@@ -13,12 +13,12 @@ const STEP := 5          # and how much further forward the wall stands on each 
 const MOST := 5          # decks on the biggest ship
 const DOORWAYS := [2, 9, 10, 17]      # rows with a way through the wall: along both corridors by the rails, and two abreast in the middle
 
-const SHIPS := [
-	{"id": "small", "name": "Dinghy's Revenge", "size": "small", "cols": 28, "decks": 3, "band": "2f6fd0"},
-	{"id": "medium", "name": "Duchess of Bilge", "size": "medium", "cols": 35, "decks": 4, "band": "1f9a86"},
-	{"id": "large", "name": "Overwhelm of the Seas", "size": "large", "cols": 42, "decks": 5, "band": "b8323f"},
+const SHIPS := [      # bow: how far it reaches past the last square. paint: the band round the hull, and below the water
+	{"id": "small", "name": "Plucky Duckling", "size": "small", "cols": 28, "decks": 3, "bow": 3.4, "paint": ["2f6fd0", "24477f"]},
+	{"id": "medium", "name": "Duchess of Bilge", "size": "medium", "cols": 35, "decks": 4, "bow": 4.6, "paint": ["1f9a86", "14594f"]},
+	{"id": "large", "name": "Queen Mildred the Second", "size": "large", "cols": 42, "decks": 5, "bow": 6.0, "paint": ["b8323f", "6e1f2b"]},
 ]
-const DECK_COST := [0.0, 4000.0, 6000.0, 9000.0, 12000.0]      # the second deck, the third and so on
+const DECK_COST := [0.0, 4000.0, 8000.0, 10000.0, 14000.0]      # the second deck, the third and so on
 
 const OUTDOORS := ["pool"]               # open sky only
 const EITHER := ["bar", "buffet"]        # everything else belongs indoors
