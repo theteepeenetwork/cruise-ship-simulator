@@ -48,6 +48,8 @@ const Seats = preload("res://scripts/seats.gd")
 const Charters = preload("res://scripts/charters.gd")
 const ChartersPanel = preload("res://scripts/charters_panel.gd")
 const Luxury = preload("res://scripts/luxury.gd")
+const Stars = preload("res://scripts/stars.gd")
+const Follies = preload("res://scripts/follies.gd")
 
 # ---------------------------------------------------------------- layout
 const TILE := 30
@@ -278,6 +280,8 @@ var seats = Seats.new()      # lifeboat seats against beds, and what the tannoy 
 var charters = Charters.new()   # commissions: the one on offer, the one accepted, and the tally (scripts/charters.gd). Off for --autotest unless --charters is given
 var charter_panel = null
 var lux = Luxury.new()       # the Spa and the Captain's Table (scripts/luxury.gd): nothing happens there on a ship with neither
+var gazette = Stars.new()    # the Shipping Gazette's stars (scripts/stars.gd). Off for --autotest unless --stars is given
+var follies = Follies.new()  # what a maxed ship wastes her money on (scripts/follies.gd): a ship with none sails exactly as she did
 var v_mood := 0.0            # arrival mood from the fare and stabilisers, fixed when tickets are sold
 var v_rep := 0.0             # reputation gained or lost to events this cruise
 var ent = Entertainment.new()   # the theatre booking sheet
@@ -423,6 +427,8 @@ func _ready() -> void:
 	weather.setup(args, autotest)
 	charters.setup(args, autotest)
 	lux.setup(args, autotest)
+	gazette.setup(args, autotest)
+	follies.setup(args, autotest)
 	for a in args:
 		if a.begins_with("--shot="):
 			shot_kind = a.get_slice("=", 1)
@@ -497,8 +503,9 @@ func _ready() -> void:
 		if shot_kind == "prices":
 			open_prices()
 			return
-		if shot_kind == "dock":
+		if shot_kind == "dock" or shot_kind == "follies":      # the Dry Dock, or its second page
 			open_refit()
+			refit_panel.show_page(1 if shot_kind == "follies" else 0)
 			return
 		if shot_kind == "charter":      # a commission on the desk: --charter=<id> picks which
 			charters.shot(self)
@@ -703,6 +710,11 @@ func shot_ready() -> bool:
 	if shot_kind == "play" or shot_kind == "upper":
 		view_deck = 1 if shot_kind == "upper" else 0
 		return phase == PH_SEA and day_t > 30.0
+	if shot_kind == "fireworks":      # with --follies=barge --fireworks: the last evening
+		if follies.showing() and follies.show_t < 3.0:      # at an ordinary speed, and a few shells in
+			speed = 1
+			shot_t = 0.0
+		return follies.showing()
 	return true
 
 
@@ -1321,6 +1333,7 @@ func start_voyage() -> void:
 	charters.sail(self)      # a commission is taken or it is gone, before the tickets are counted: one of them leaves some in the drawer
 	exc.fit(Ports.tender_stops(stops, ship_size(), Seats.reach(self)), ship_size())      # ports she is too big to berth in, and calls at by tender; and coaches enough for the people she carries
 	lux.sail(self)
+	follies.sail(self)
 	v_n = bookings()
 	v_suite_n = mini(suite_bookings(), v_n)
 	swells_to_board = v_suite_n
@@ -1397,6 +1410,7 @@ func spawn_passenger() -> void:
 			r.residents.append(p)
 			break
 	pax.append(p)
+	follies.fly_in(self, p)      # a Suite guest, on a ship with a Helipad, skips all that
 
 
 func sim_step(dt: float) -> void:
@@ -1444,6 +1458,7 @@ func sim_step(dt: float) -> void:
 		var before_t: float = day_t
 		day_t += dt
 		lux.tick(self)      # the Captain's Table sits just ahead of the gong
+		follies.tick(self)      # and the fireworks go up on the last evening
 		if gong_on and before_t < GONG_AT * DAY_LEN and day_t >= GONG_AT * DAY_LEN:
 			dinner_gong()
 		if theatre_open():      # no stage, no steward, no show, no fee
@@ -1472,7 +1487,7 @@ func sim_step(dt: float) -> void:
 			var up := 0.0
 			for r in rooms:
 				up += float(DEFS[r.type]["upkeep"])
-			up += 100.0 + fuel_per_bed() * total_beds()      # the engines do not run on goodwill
+			up += 100.0 + fuel_per_bed() * total_beds() + follies.daily()      # the engines do not run on goodwill, nor the orchestra
 			money -= up
 			v_upkeep += up
 			for p in pax:
@@ -1526,6 +1541,7 @@ func begin_disembark() -> void:
 			p.state = ST_IDLE
 			p.path = []
 			p.timer = randf_range(0.0, 3.0)
+	follies.fly_out(self)
 
 
 func finish_voyage() -> void:
@@ -1535,16 +1551,18 @@ func finish_voyage() -> void:
 		v_rep += v_suite_rep
 	reputation = rating if voyage <= 1 else 0.6 * rating + 0.4 * reputation
 	reputation = clampf(reputation + v_rep, 0.0, 100.0)      # what the events did to your name
+	gazette.record(self)      # the Shipping Gazette prints its stars, and the next fare follows them
 	demand = clampf(0.2 + reputation / 100.0, 0.2, 1.0)
 	ticket_price = quote_ticket()
 	phase = PH_REPORT
-	var stars: int = clampi(int(round(rating / 20.0)), 1, 5)
+	var stars: int = gazette.header_stars(clampi(int(round(rating / 20.0)), 1, 5))
 	var t := "CRUISE %d REPORT\n\n" % voyage
 	t += "Passengers: %d      Rating: %s (%d%%)\n" % [v_n, "*".repeat(stars), int(rating)]
-	t += "Ticket sales:   $%d\nOnboard spend:  $%d\nExcursions:     %s\nEvents:         %s\nProvisions:    -$%d\nShow fees:     -$%d\nPort fees:     -$%d\nRunning costs: -$%d\nCrew wages:    -$%d\nRefunds:       -$%d  (%d furious)\nProfit:         %s\n" % [
-		int(v_tickets), int(v_spend), cash(v_exc), cash(v_events), int(v_prov), int(v_ent), int(v_fees), int(v_upkeep), int(v_wages), int(v_refunds), v_furious,
+	t += "Ticket sales:   $%d\nOnboard spend:  $%d\nExcursions:     %s\nEvents:         %s\nProvisions:    -$%d\nShow fees:     -$%d\nPort fees:     -$%d\nRunning costs: -$%d%s\nCrew wages:    -$%d\nRefunds:       -$%d  (%d furious)\nProfit:         %s\n" % [
+		int(v_tickets), int(v_spend), cash(v_exc), cash(v_events), int(v_prov), int(v_ent), int(v_fees), int(v_upkeep), follies.cost_note(), int(v_wages), int(v_refunds), v_furious,
 		cash(v_tickets + v_spend + v_exc + v_events - v_prov - v_ent - v_fees - v_upkeep - v_wages - v_refunds)]
 	v_profit = v_tickets + v_spend + v_exc + v_events - v_prov - v_ent - v_fees - v_upkeep - v_wages - v_refunds
+	t += gazette.report_line(self)
 	if OS.get_cmdline_user_args().has("--fcdata"):
 		var st := 0
 		var dr := 0
@@ -1653,6 +1671,10 @@ func finish_voyage() -> void:
 			print("   " + weather.summary())
 		if lux.aboard(self):
 			print("   " + lux.summary())
+		if gazette.on:
+			print("   " + gazette.summary(self))
+		if follies.count() > 0:
+			print("   " + follies.summary())
 		if OS.get_cmdline_user_args().has("--goals"):
 			print(career.test_line(goals_done))
 		if ledger_on:
@@ -1925,12 +1947,12 @@ func breakdown(r) -> void:
 		if other != r and not other.dead and str(DEFS[other.type]["need"]) == need and not Engineering.broken(other):
 			need = ""
 			break
-	announce_text(Engineering.line(randi(), room_name, count_crew("engineer"), v_breaks == 1, need))
+	announce_text(Engineering.line(randi(), room_name, count_crew("engineer"), v_breaks == 1, need, follies.callout_fee()))
 	sfx("clunk", 1.0 if seen(r.rect.position) else 0.6)
 	if autotest:
 		print("   BREAKDOWN: %s, cruise %d day %d" % [room_name, voyage, day])
 		if test_callout and count_crew("engineer") == 0 and Engineering.LAST.has(need) and call_out(r):      # the test captain takes the tannoy up on it
-			print("   CALL-OUT: %s, cruise %d day %d, $%d" % [room_name, voyage, day, int(Engineering.CALLOUT_FEE)])
+			print("   CALL-OUT: %s, cruise %d day %d, $%d" % [room_name, voyage, day, int(follies.callout_fee())])
 
 
 func mend_nearly_done(r) -> bool:
@@ -1946,14 +1968,14 @@ func call_out(r) -> bool:
 	# The shipyard's launch comes alongside and mends one room on the spot, at sea prices.
 	if not can_call_out(r):
 		return false
-	if money < Engineering.CALLOUT_FEE:
-		announce_text(Engineering.no_credit())
+	if money < follies.callout_fee():
+		announce_text(Engineering.no_credit(follies.callout_fee()))
 		return false
 	if r.engineer != null:
 		crew_release(r.engineer)
 	r.wear = 0.0
-	money -= Engineering.CALLOUT_FEE
-	v_upkeep += Engineering.CALLOUT_FEE
+	money -= follies.callout_fee()
+	v_upkeep += follies.callout_fee()
 	sfx("spend")
 	announce_text("The shipyard's launch has been alongside. The %s is open again, and the invoice is being carried up by two men." % DEFS[r.type]["name"])
 	return true
@@ -3001,6 +3023,7 @@ func step_queue(p, dt: float) -> void:
 		if r.type == "theatre":
 			p.show = show_visit(p)      # priced by what is on as they sit down
 			p.show_slot = Entertainment.slot_at(day_t / DAY_LEN) if show_begun() else -1
+			p.timer *= follies.theatre_time()      # with an orchestra the seats turn over a fifth quicker
 		if r.worker != null and r.worker.energy < 5.0:
 			p.timer *= 1.6      # an exhausted steward is a slow steward
 		return
@@ -3049,10 +3072,10 @@ func leave_room(p) -> void:
 		if r.dirt > FILTHY * float(p.T["dirt_tolerance"]):
 			complain(p, "Disgusting state of the %s" % DEFS[r.type]["name"], 3.0)
 		var was_dirt: float = r.dirt
-		r.dirt = minf(100.0, r.dirt + float(DIRT[r.type]) * float(p.T["mess"]) * refit.value("dirt_mult"))
+		r.dirt = minf(100.0, r.dirt + float(DIRT[r.type]) * float(p.T["mess"]) * refit.value("dirt_mult") * follies.dirt(r.type))
 		if sick_on:
 			if p.ill:
-				r.dirt = minf(100.0, was_dirt + float(DIRT[r.type]) * float(p.T["mess"]) * refit.value("dirt_mult") * Sickbay.mess(r.type))
+				r.dirt = minf(100.0, was_dirt + float(DIRT[r.type]) * float(p.T["mess"]) * refit.value("dirt_mult") * follies.dirt(r.type) * Sickbay.mess(r.type))
 			elif not p.immune and was_dirt >= FILTHY:
 				# The dice only come out in a filthy room, so a clean ship never rolls them.
 				if Sickbay.catches(r.type, was_dirt, FILTHY, DIRT, sick_force if sick_force >= 0.0 else randf()):
@@ -3218,6 +3241,7 @@ func build_hud() -> void:
 	hud["glass"] = WeatherGlass.new()
 	top.add_child(hud["glass"])
 	hud["glass"].setup(self)
+	hud["stars"] = gazette.badge(self, top)
 
 	menu = ShelfMenu.new()
 	menu.theme = th
@@ -3278,6 +3302,7 @@ func build_hud() -> void:
 	layer.add_child(refit_panel)
 	refit_panel.buy_requested.connect(_on_refit_buy)
 	refit_panel.closed.connect(refit_panel.close)
+	follies.attach(self, refit_panel)      # the Dry Dock's second page, and the follies drawn on the ship
 	career_panel = CareerPanel.new()
 	layer.add_child(career_panel)
 	career_panel.closed.connect(func(): career_panel.visible = false)
@@ -3758,7 +3783,7 @@ func quote_ticket() -> float:
 	# itinerary's appeal scales it, and longer cruises cost more.
 	var days: int = Ports.plan_days(stops).size()
 	# Longer cruises cost more, but not in proportion: nobody pays triple for week three.
-	return (TICKET_BASE + TICKET_PER_REP * reputation) * Ports.suggested_ticket_multiplier(stops) * pow(days / 3.0, 0.5) * prices.fare_mult() * (1.0 + refit.value("demand_bonus"))
+	return (TICKET_BASE + TICKET_PER_REP * reputation) * Ports.suggested_ticket_multiplier(stops) * pow(days / 3.0, 0.5) * prices.fare_mult() * (1.0 + refit.value("demand_bonus")) * gazette.fare_mult()
 
 
 func open_planner() -> void:
@@ -4439,7 +4464,7 @@ func save_data() -> Dictionary:
 		"upper_deck": upper_deck, "stairs": SaveGame.cells_to(stair_feet()), "lifts": SaveGame.cells_to(lifts.keys()),
 		"signed_acts": signed_acts, "learned_rate": learned_rate, "v_prov": v_prov,
 		"exc": exc.save_state(), "prices": prices.save_state(), "refit": refit.save_state(),
-		"prov": prov.save_state(), "ent": ent.save_state(), "career": career.save_state(), "weather": weather.save_state(), "charters": charters.save_state()}
+		"prov": prov.save_state(), "ent": ent.save_state(), "career": career.save_state(), "weather": weather.save_state(), "charters": charters.save_state(), "gazette": gazette.save_state(), "follies": follies.save_state()}
 
 
 func stair_feet() -> Array:
@@ -4512,6 +4537,8 @@ func load_game(slot: int) -> bool:
 	career.load_state(save_dict(d, "career"))
 	weather.load_state(save_dict(d, "weather"), hash([save_num(d, "voyage", 0.0), save_num(d, "money", 0.0), save_arr(d, "rooms").size()]))
 	charters.load_state(save_dict(d, "charters"))      # a save from before there were commissions has none
+	gazette.load_state(save_dict(d, "gazette"))      # and one from before the Gazette or the follies: one star, and none
+	follies.load_state(save_dict(d, "follies"))
 	seats.home()
 	unlocked = []
 	for u in Ports.free_ports():

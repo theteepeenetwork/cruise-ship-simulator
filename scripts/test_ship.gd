@@ -286,6 +286,10 @@ func build() -> void:
 			print("SHIP: %d Spa, %d Captain's Table" % [g.lux.spas, g.lux.tables])
 		if g.rowdy_on or officers > 0:
 			print("SHIP: rowdiness %s, %d %s" % ["on" if g.rowdy_on else "off", officers, "Master-at-Arms" if officers == 1 else "Masters-at-Arms"])
+		if g.gazette.on:
+			print("SHIP: the Shipping Gazette is printing: %s" % g.gazette.name_of(g.gazette.stars))
+		if g.follies.count() > 0 or g.follies.lit:
+			print("SHIP: " + g.follies.summary())
 		if not starter and not big and g.lux.spas < 2:      # the input test clicks on the default ship's empty deck: on the big one there is a Buffet there, and --spa=2 puts the second Spa on it (the test bulldozed it)
 			var tests = SelfTests.new()
 			tests.setup(g)

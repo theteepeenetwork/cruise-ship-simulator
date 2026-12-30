@@ -39,6 +39,7 @@ const GOLDEN_RATING := 75.0      # a "golden" cruise is profitable and rated at 
 #   t_spa         Spa treatments given, career total (stats key "spa_visits" for one cruise)
 #   t_covers      dinners served at the Captain's Table, career total (stats key "covers")
 #   charters_won  commissions kept, career total (scripts/charters.gd keeps the tally)
+#   stars         what the Shipping Gazette gives the ship (scripts/stars.gd)      follies   how many of the five she owns (scripts/follies.gd)
 const GOALS := [
 	# ------------------------------------------------------------ early: 1 anchor each
 	{"id": "maiden", "tier": "early", "title": "Maiden Voyage", "anchors": 1, "reward": 500.0,
@@ -140,6 +141,16 @@ const GOALS := [
 	{"id": "cucumber_shortage", "tier": "admiral", "title": "Cucumber Shortage", "anchors": 4, "reward": 10000.0,
 		"desc": "Give 300 Spa treatments, in all. The salad bar has noticed.",
 		"conds": [["t_spa", ">=", 300]]},
+	# three more for a ship with nothing left to buy: the Shipping Gazette's stars (scripts/stars.gd) and the follies (scripts/follies.gd)
+	{"id": "four_star", "tier": "admiral", "title": "Four Stars", "anchors": 4, "reward": 10000.0,
+		"desc": "Be given four stars by the Shipping Gazette. They have eaten here.",
+		"conds": [["stars", ">=", 4]]},
+	{"id": "five_star", "tier": "admiral", "title": "Five Stars", "anchors": 4, "reward": 15000.0,
+		"desc": "Be given all five. The Gazette's man has asked to stay aboard.",
+		"conds": [["stars", ">=", 5]]},
+	{"id": "because_we_could", "tier": "admiral", "title": "Because We Could", "anchors": 4, "reward": 12000.0,
+		"desc": "Own all five follies. Nobody asked why, which was wise.",
+		"conds": [["follies", ">=", 5]]},
 ]
 
 var done := {}                 # goal id -> true
@@ -593,4 +604,4 @@ static func stats_of(g, at_end: bool) -> Dictionary:
 		"ports_this_cruise": called if at_end else [], "unlocked_ports": g.unlocked.size(), "beds": g.total_beds(),
 		"rooms": counts, "stewards": g.count_crew("steward"), "cleaners": g.count_crew("cleaner"), "engineers": g.count_crew("engineer"), "officers": g.count_crew("officer"),
 		"refit_levels": levels, "refit_maxed": maxed, "tours_sold": tours if at_end else 0,
-		"casino_income": casino if at_end else 0.0, "shop_income": shop if at_end else 0.0, "suite_happy": g.v_suite_happy if at_end else 0}.merged(g.charters.stats(g)).merged(g.lux.stats(at_end))
+		"casino_income": casino if at_end else 0.0, "shop_income": shop if at_end else 0.0, "suite_happy": g.v_suite_happy if at_end else 0}.merged(g.charters.stats(g)).merged(g.lux.stats(at_end)).merged(g.gazette.stats()).merged(g.follies.stats())

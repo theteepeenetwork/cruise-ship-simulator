@@ -79,6 +79,9 @@ func show_report(text: String, cruise_profit: float) -> void:
 				out += "[b]%s[/b]\n" % ln
 			elif ln.begins_with("PROMOTED") or ln.begins_with("Goals met") or ln.begins_with("Charter kept"):
 				out += "[color=%s][b]%s[/b][/color]\n" % [hexc(UITheme.SEA), ln]
+			elif ln.begins_with("Shipping Gazette:"):      # the stars (scripts/stars.gd): the verdict in bold, then what the next star wants
+				var cut: int = ln.find(". ")
+				out += "[b]" + (ln if cut < 0 else ln.substr(0, cut + 1) + "[/b]" + ln.substr(cut + 1)) + ("[/b]" if cut < 0 else "") + "\n"
 			elif ln.begins_with("Charter lost"):
 				out += "[color=%s][b]%s[/b][/color]\n" % [hexc(UITheme.RED), ln]
 			else:
@@ -87,7 +90,7 @@ func show_report(text: String, cruise_profit: float) -> void:
 	if in_table:
 		out += "[/table]\n"
 	var n: int = text.count("\n")
-	var fs: int = 13 if n < 22 else (12 if n < 27 else 11)
+	var fs: int = 13 if n < 22 else (12 if n < 24 else 11)      # the Gazette's paragraph made every report a little longer
 	body.add_theme_font_size_override("normal_font_size", fs)
 	body.add_theme_font_size_override("bold_font_size", fs)
 	body.text = out.strip_edges()

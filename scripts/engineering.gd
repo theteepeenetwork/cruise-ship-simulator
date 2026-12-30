@@ -174,13 +174,13 @@ static func the(room_name: String) -> Dictionary:
 	return {"room": "The " + room_name, "is": "are" if many else "is", "has": "have" if many else "has", "its": "their" if many else "its"}
 
 
-static func line(pick: int, room_name: String, engineers: int, first: bool = false, last_for: String = "") -> String:
-	# first: the first breakdown of the cruise. last_for: the need ("food", "loo") this room was the last one open for, or "".
+static func line(pick: int, room_name: String, engineers: int, first: bool = false, last_for: String = "", fee: float = CALLOUT_FEE) -> String:
+	# fee: what the call-out costs this ship (less with a Helipad: scripts/follies.gd). first: the first breakdown of the cruise. last_for: the need ("food", "loo") this room was the last one open for, or "".
 	if engineers == 0 and LAST.has(last_for):
-		return (str(LAST[last_for]) % int(CALLOUT_FEE)).format(the(room_name))
+		return (str(LAST[last_for]) % int(fee)).format(the(room_name))
 	var t: String = str(LINES[posmod(pick, LINES.size())]).format(the(room_name))
 	if engineers == 0:
-		t += (OFFER % int(CALLOUT_FEE)) if first else NOBODY
+		t += (OFFER % int(fee)) if first else NOBODY
 	return t
 
 
@@ -208,8 +208,8 @@ static func grumble(room_name: String) -> String:
 	return "{room} {is} out of order!".format(the(room_name))
 
 
-static func no_credit() -> String:
-	return "The shipyard will not launch the launch for less than $%d, cash. The till disagrees." % int(CALLOUT_FEE)
+static func no_credit(fee: float = CALLOUT_FEE) -> String:
+	return "The shipyard will not launch the launch for less than $%d, cash. The till disagrees." % int(fee)
 
 
 static func yard_line(names: Array) -> String:

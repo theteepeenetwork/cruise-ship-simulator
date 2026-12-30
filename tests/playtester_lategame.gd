@@ -10,9 +10,11 @@ extends "res://tests/playtester_weather.gd"
 # seats and reads the build card and the tannoy; tries the padlocked Spa and Captain's Table
 # tiles below their rank, then builds both from the shelf and hires their stewards; reads
 # what the Cruise button has to say when there are no bigger boats to buy, and the
-# forecast's "The ship wants" row; buys Tenders in Dry Dock; opens the chart, finds a
+# forecast's "The ship wants" row; buys Tenders in Dry Dock, turns to its Follies page, buys
+# the Fireworks Barge and throws the fireworks switch on the Cruise shelf; opens the chart, finds a
 # port still too small and one reached by tender, and plans a route through it; sails it,
-# opening the Spa's panel and the Captain's Table's before and after the evening sitting;
+# opening the Spa's panel and the Captain's Table's before and after the evening sitting, and
+# reads the Shipping Gazette's stars in the top bar and its paragraph on the report;
 # comes home to a commission that opens by itself, accepts it with a click, sails again and
 # reads its conditions at sea and its line in the report; turns the Goals panel to its
 # Earlier and Later pages and reads the tally in its footer; then saves, starts a New game
@@ -32,7 +34,7 @@ const LATE_STEPS := {
 	1: "Cabin Blocks past the lifeboat seats: the build card, the tannoy",
 	2: "The Spa and the Captain's Table: padlocked, then built",
 	3: "The Cruise button, and what the ship wants",
-	4: "Dry Dock: the bigger Hold, and two sets of Tenders",
+	4: "Dry Dock: the bigger Hold, two sets of Tenders, and a folly",
 	5: "The chart: a port too small, a port by tender, a route",
 	6: "A cruise that anchors off; the Spa and the Table at sea",
 	7: "A commission opens by itself, and is accepted with a click",
@@ -313,9 +315,91 @@ func step_dock() -> void:
 	check(g.refit.is_maxed("tenders") and is_equal_approx(g.money, money - 25000.0) and Seats.reach(g) == 150, "and the bigger ones: $16,000 more ($%d left), a reach of %d" % [int(g.money), Seats.reach(g)])
 	check(t["buy"].text == "Fitted" and t["buy"].disabled and t["next"].text == "Nothing left to bolt on", "the row is finished: \"%s\"" % t["next"].text)
 	await shot("tenders_bought")
+	await follies_page()
 	await click_ctrl(g.refit_panel.btn_done, "Done")
 	await sleep(0.5)
 	check(not g.refit_panel.visible, "the Dry Dock shuts")
+	await fireworks_switch()
+
+
+func follies_page() -> void:
+	# The Dry Dock's second page: what the Gazette thinks, five follies, and one of them bought with a click.
+	var fo = g.follies
+	var dock = g.refit_panel
+	check(dock.tabs.size() == 2 and dock.page_on == 0 and not fo.page.visible, "the Dry Dock has two tabs, and opened on its upgrades")
+	await click_ctrl(dock.tabs[1], "Follies, the tab in the Dry Dock's header")
+	await sleep(0.5)
+	if not check(dock.page_on == 1 and fo.page.is_visible_in_tree(), "the Follies page opens"):
+		return
+	var hidden := true
+	for id in dock.rows:
+		hidden = hidden and not dock.rows[id]["panel"].visible
+	check(hidden, "and the upgrades are put away while it is up")
+	check(fo.page.lbl_next.text == g.gazette.next_wants(g) and fo.page.lbl_next.text.begins_with("Next star wants: "), "the Gazette's strip says: \"%s\"" % fo.page.lbl_next.text)
+	fits_box(fo.page.lbl_next, "the next-star sentence")
+	fits_box(fo.page.lbl_stars, "\"%s\"" % fo.page.lbl_stars.text)
+	var things: Array = [["the Gazette's strip", fo.page.strip]]
+	for id in fo.page.rows:
+		var row: Dictionary = fo.page.rows[id]
+		check(SCREEN.encloses(Rect2(row["panel"].global_position, row["panel"].size)), "the %s row is on screen" % id)
+		fits_box(row["does"], "%s: \"%s\"" % [id, row["does"].text])
+		fits_box(row["why"], "%s: \"%s\"" % [id, row["why"].text])
+		things.append([id, row["panel"]])
+	things.append(["Done", dock.btn_done])
+	things.append(["the Upgrades tab", dock.tabs[0]])
+	things.append(["the Follies tab", dock.tabs[1]])
+	things.append(["the funds", dock.lbl_funds])
+	no_overlap(things, "the Follies page")
+	fits_box(dock.lbl_summary, "the footer: \"%s\"" % dock.lbl_summary.text)
+	fits_box(dock.lbl_hint, "the footer's hint: \"%s\"" % dock.lbl_hint.text)
+	var heli: Dictionary = fo.page.rows["helipad"]
+	var funnel: Dictionary = fo.page.rows["funnel"]
+	check(g.gazette.stars < 4 and heli["buy"].disabled and heli["why"].text == "Needs four stars" and funnel["buy"].disabled and funnel["why"].text == "Needs five stars", "with %s the Helipad says \"%s\" and the Funnel \"%s\"" % [g.gazette.name_of(g.gazette.stars), heli["why"].text, funnel["why"].text])
+	var barge: Dictionary = fo.page.rows["barge"]
+	if g.money < 20000.0:
+		g.money = 21000.0
+		faked("the purse holds $21,000 (g.money): the Tenders took what the Fireworks Barge costs")
+		await frames(3)
+	check(barge["cost"].text == "$20,000" and not barge["buy"].disabled and barge["buy"].text == "Buy" and barge["why"].text == "", "the Fireworks Barge is %s, and can be bought" % barge["cost"].text)
+	var money: float = g.money
+	await shot("follies_page")
+	await click_ctrl(barge["buy"], "Buy, on the Fireworks Barge row")
+	await sleep(0.5)
+	check(fo.has("barge") and fo.count() == 1 and is_equal_approx(g.money, money - 20000.0), "the barge is bought: $20,000 paid ($%d left)" % int(g.money))
+	check(barge["buy"].text == "Fitted" and barge["buy"].disabled and barge["why"].text == "Fitted" and dock.lbl_funds.text.contains(str(int(g.money)).right(3)), "its row reads \"%s\", and the funds in the header moved (%s)" % [barge["why"].text, dock.lbl_funds.text])
+	check(tannoy_said("The Fireworks Barge is tied on."), "the tannoy: \"%s\"" % g.tannoy.text)
+	banner_whole("the barge's announcement")
+	check(dock.lbl_summary.text.begins_with("1 of 5 follies fitted, for $20,000."), "the footer counts it: \"%s\"" % dock.lbl_summary.text)
+	check(fo.lit, "and the fireworks are lit for the next cruise without being asked")
+	await shot("barge_bought")
+	await click_ctrl(dock.tabs[0], "Upgrades, the other tab")
+	await sleep(0.4)
+	check(dock.page_on == 0 and not fo.page.visible and dock.rows["tenders"]["panel"].visible, "the upgrades come back")
+
+
+func fireworks_switch() -> void:
+	# The switch on the Cruise shelf, thrown off and on again with the mouse; and the barge on the sea.
+	var fo = g.follies
+	check(fo.view.is_visible_in_tree() and SCREEN.has_point(fo.view.barge_at()) and fo.view.barge_at().y < g.menu.BAR_Y - 20.0, "the barge is drawn off the bow, at (%d, %d)" % [int(fo.view.barge_at().x), int(fo.view.barge_at().y)])
+	await open_shelf()
+	var sw = g.menu.cruise["fireworks"]
+	check(sw.is_visible_in_tree() and SCREEN.encloses(Rect2(sw.global_position, sw.size)) and not sw.locked and sw.active, "Fireworks is on the Cruise shelf, on screen, and lit (\"%s\")" % sw.sub)
+	var shelf_things: Array = []
+	for id in g.menu.cruise:
+		shelf_things.append([id, g.menu.cruise[id]])
+	no_overlap(shelf_things, "the Cruise shelf, with its eighth button")
+	await click_ctrl(sw, "Fireworks on the shelf: off")
+	await sleep(0.4)
+	check(not fo.lit and not sw.active and g.menu.open == "cruise", "the switch goes off, and the shelf stays open (\"%s\")" % sw.sub)
+	var fr_off: Dictionary = g.forecast()
+	await click_ctrl(sw, "Fireworks again: on")
+	await sleep(0.4)
+	check(fo.lit and sw.active and is_equal_approx(float(g.forecast()["costs"]) - float(fr_off["costs"]), 1200.0), "and on again (\"%s\"): the forecast's Money out is $1,200 more for it" % sw.sub)
+	await shot("fireworks_switch")
+	await shut_shelf()
+	var badge: Control = g.hud["stars"]
+	check(badge.is_visible_in_tree() and badge.tooltip_text.contains("Next star wants: "), "the top bar has the Gazette's stars; resting on them says: \"%s\"" % badge.tooltip_text.replace("\n", " / "))
+	top_bar_clear("with the stars in the top bar")
 
 
 func hover_port(id: String) -> void:
@@ -412,6 +496,11 @@ func step_first_cruise() -> void:
 	check(not rep.contains("Charter"), "no commission was under way, and the report has no line about one")
 	var lux_line: String = g.lux.report_line(g).strip_edges()
 	check(lux_line.begins_with("Spa: ") and lux_line.contains("Captain's Table: ") and rep.contains(lux_line) and g.report_panel.body.get_parsed_text().contains(lux_line), "the report has the two rooms' line: \"%s\"" % lux_line)
+	var star_line: String = g.gazette.report_line(g).strip_edges()
+	var drawn: String = g.report_panel.body.get_parsed_text()
+	check(not star_line.contains("\n") and star_line.begins_with("Shipping Gazette: %s" % g.gazette.name_of(g.gazette.stars)) and star_line.contains(". Next star wants: ") and rep.contains(star_line) and drawn.contains(star_line), "the report has the Gazette's paragraph: \"%s\"" % star_line)
+	check(g.gazette.history.size() == 1 and g.gazette.stars >= 1 and g.gazette.stars <= 2 and g.report_panel.stars == g.gazette.stars, "one cruise on file: %s, and the row of stars at the head of the sheet shows as many (%d)" % [g.gazette.name_of(g.gazette.stars), g.report_panel.stars])
+	check(g.follies.fired and tannoy_said("Fireworks off the starboard bow.") and rep.contains("%s\n" % g.follies.cost_note()) and drawn.contains("(fireworks $1,200)"), "the fireworks went up on the last evening: the tannoy said so, and the report has them beside Running costs")
 	await shot("report_by_tender")
 
 
@@ -723,7 +812,7 @@ func step_goals_and_save() -> void:
 		for goal in g.career.GOALS:
 			if str(goal["tier"]) == "admiral" and gp.rows[goal["id"]]["panel"].visible:
 				admiral += 1
-		check(admiral == 6, "all six of the Admiral's goals are on it (%d)" % admiral)
+		check(admiral == 9, "all nine of the Admiral's goals are on it (%d)" % admiral)
 		check(gp.rows["cucumber_shortage"]["progress"].text != "" and gp.rows["top_table"]["progress"].text != "", "the Spa's and the Captain's Table's goals count what the first cruise did: \"%s\" and \"%s\"" % [gp.rows["cucumber_shortage"]["progress"].text, gp.rows["top_table"]["progress"].text])
 		goals_page(gp, "Goals, the later page")
 		await shot("goals_later")

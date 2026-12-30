@@ -10,6 +10,8 @@ icons on the buttons, the voyage chart and the panels. There are no image
 files in the project.
 
 - `scripts/ship_view.gd`, `scripts/room_art.gd`: the ship, rooms and people (the Spa's couches, hot tub and cucumber, and the Captain's Table with the Captain at the head of it, among them)
+- `scripts/follies_view.gd`: the five follies as they sit on the ship (the Fireworks Barge and its man in a tin hat, gold taps, the Helipad and its plum helicopter, the orchestra on the Theatre's stage, the Solid Gold Funnel) and the fireworks display; `scripts/follies_panel.gd` draws the same pictures in the Dry Dock
+- `scripts/stars.gd`: the Shipping Gazette's five stars in the top bar and the Dry Dock
 - `scripts/build_button.gd`, `scripts/report_view.gd`, `scripts/tannoy.gd`: HUD pieces
 - `scripts/ui_theme.gd`: colours, buttons, tick boxes and sliders
 - `scripts/voyage_map.gd`: the sea chart
@@ -22,7 +24,8 @@ of order and the ratchet that mends it, the sneeze, the Sick Bay's chime, the
 tuneless singing, the Master-at-Arms's whistle, the Suite guest's glass, the
 thunder, the post horn that brings a charter and the stamp and coins when one
 is kept, the Spa's singing bowl, the spoon on a glass that calls the Captain's
-Table, the harbour and open-sea backgrounds and both tunes. The singing is
+Table, the fireworks (three shells: a whistle going up, a bang and the crackle
+coming down), the harbour and open-sea backgrounds and both tunes. The singing is
 two original non-tunes; no real song is quoted. The tunes are original and were written for this
 game. There are no audio files in the project.
 

@@ -1,6 +1,6 @@
 SHIP: 60 beds, 6 stewards, 2 cleaners, money $25870
 INPUT SELF-TEST: PASS
-   Forecast: 48 passengers, about $13801 in, $7391 out, $2565 set aside = +$3845.
+   Forecast: 48 passengers, about $13930 in, $7456 out, $2565 set aside = +$3909.
 CRUISE 1 REPORT
 Passengers: 48      Rating: ** (49%)
 Ticket sales:   $9282
@@ -46,7 +46,7 @@ Reputation 49%. Next cruise: 70% full at $179 a ticket
    Bar            served  44  income $ 464  maxq  1  gaveup  2
    Toilets        served  31  income $   0  maxq  0  gaveup  0
    money now $34534
-   Forecast: 42 passengers, about $11069 in, $7229 out, $1845 set aside = +$1995.
+   Forecast: 42 passengers, about $11097 in, $7245 out, $1845 set aside = +$2007.
    EVENT day 2: Scorchio -> choice 0
    EVENT day 3: A Bit of Weather -> choice 0
 CRUISE 2 REPORT

@@ -3,7 +3,7 @@ extends RefCounted
 #
 # `--autotest --savetest` builds the test ship and runs these against the real game: building by
 # hand, pay rises, saving, breakdowns, the shipyard's call-out, the lurgy, rowdy passengers, Suites,
-# the weather, lifeboat seats, tenders and charters.
+# the weather, lifeboat seats, tenders and charters. The stars and the follies have a file of their own (stars_tests.gd).
 # Each prints one line ending in PASS or FAIL. The game (game.gd) owns everything they poke at;
 # this file only does the poking, through `g`.
 
@@ -19,6 +19,7 @@ const Forecast = preload("res://scripts/forecast.gd")
 const Luxury = preload("res://scripts/luxury.gd")
 const Roster = preload("res://scripts/roster.gd")
 const SaveGame = preload("res://scripts/savegame.gd")
+const StarsTests = preload("res://scripts/stars_tests.gd")
 const Seats = preload("res://scripts/seats.gd")
 const Sickbay = preload("res://scripts/sickbay.gd")
 const Suites = preload("res://scripts/suites.gd")
@@ -240,6 +241,7 @@ func save_self_test() -> void:
 	tender_self_test()
 	charter_self_test()
 	luxury_self_test()
+	StarsTests.new().run(g)      # the Shipping Gazette's stars and the follies: scripts/stars_tests.gd
 
 
 func callout_self_test() -> void:
@@ -3419,7 +3421,7 @@ func luxury_self_test() -> void:
 	(old["career"] as Dictionary).erase("t_spa")
 	(old["career"] as Dictionary).erase("t_covers")
 	var old_ok: bool = SaveGame.write(96, old) and g.load_game(96) and g.count_rooms("spa") == 0 and g.count_rooms("table") == 0 and g.rooms.size() == rooms_n - 2 and not g.lux.aboard(g) \
-		and g.career.t_spa == 0 and g.career.t_covers == 0 and g.career.goal_count() == 32 and g.career.rank_count() == 7
+		and g.career.t_spa == 0 and g.career.t_covers == 0 and g.career.goal_count() == 35 and g.career.rank_count() == 7
 	var odd = load("res://scripts/career.gd").new()
 	odd.load_state({"t_spa": "plenty", "t_covers": -3})
 	old_ok = old_ok and odd.t_spa == 0 and odd.t_covers == 0

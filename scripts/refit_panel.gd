@@ -20,6 +20,7 @@ const ROW_PITCH := 104.0
 const PER_COL := 6
 const FOOT := Rect2(16, 686, 1248, 70)
 const MAX_PIPS := 5
+const SUB := "Permanent improvements, fitted while the passengers are safely ashore. No refunds: the welders have gone home."
 
 const C_GOLD := UITheme.BRASS
 const C_DIM := UITheme.MUTED
@@ -40,6 +41,9 @@ var btn_done: Button
 var rows := {}                 # upgrade id -> Dictionary of that row's controls
 var spare: Panel = null        # the empty berth, when the catalogue does not fill the grid
 var sb := {}                   # shared styleboxes
+var pages: Array = []          # pages laid over the rows, after the upgrades themselves: the follies (scripts/follies_panel.gd)
+var tabs: Array = []           # a button for each page, the upgrades first
+var page_on := 0               # 0 is the upgrades
 
 
 func _init() -> void:
@@ -58,6 +62,31 @@ func open(p_refit, p_money: float) -> void:
 	money = p_money
 	_build_rows()
 	visible = true
+	show_page(0)
+
+
+# Another page for the dock, with a tab in the header to reach it. The page fills in the footer while it is up (footer()).
+func add_page(title: String, page: Control) -> void:
+	if tabs.is_empty():
+		tabs.append(_button(self, "Upgrades", Vector2(300, 6), Vector2(120, 28), show_page.bind(0)))
+	pages.append(page)
+	page.visible = false
+	add_child(page)
+	tabs.append(_button(self, title, Vector2(300.0 + 126.0 * pages.size(), 6), Vector2(120, 28), show_page.bind(pages.size())))
+	for b in tabs:
+		b.toggle_mode = true
+
+
+func show_page(i: int) -> void:
+	page_on = clampi(i, 0, pages.size())
+	for k in pages.size():
+		pages[k].visible = k + 1 == page_on
+	for id in rows:      # the rows are rebuilt each time the dock opens, so they would lie on top of a page
+		rows[id]["panel"].visible = page_on == 0
+	if spare != null:
+		spare.visible = page_on == 0
+	for k in tabs.size():
+		tabs[k].set_pressed_no_signal(k == page_on)
 	_refresh()
 
 
@@ -149,7 +178,7 @@ func _build_frame() -> void:
 	UITheme.heading(lbl_title, 22)
 	lbl_title.text = "Dry Dock"
 	lbl_sub = _label(self, Vector2(16, 36), Vector2(760, 18), 12, C_DIM)
-	lbl_sub.text = "Permanent improvements, fitted while the passengers are safely ashore. No refunds: the welders have gone home."
+	lbl_sub.text = SUB
 	lbl_funds = _label(self, Vector2(784, 4), Vector2(480, 30), 18)
 	lbl_funds.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	lbl_spent = _label(self, Vector2(784, 36), Vector2(480, 18), 12, C_DIM)
@@ -265,6 +294,13 @@ func _refresh() -> void:
 		lbl_hint.text = "Nothing in the yard is within budget: the cheapest job is %s." % _money(cheapest)
 	else:
 		lbl_hint.text = "%d job%s within budget. Upgrades are permanent and take effect from the next cruise." % [buyable, "" if buyable == 1 else "s"]
+	lbl_sub.text = SUB
+	if page_on > 0:      # another page is up: the funds above are everybody's, the words are its own
+		var page: Control = pages[page_on - 1]
+		page.refresh()
+		page.footer(lbl_summary, lbl_hint)
+		lbl_sub.text = page.SUB
+		lbl_spent.text = page.spent_text()
 
 
 func _refresh_row(id: String) -> void:

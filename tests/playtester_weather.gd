@@ -50,7 +50,7 @@ func top_bar_clear(when: String) -> void:
 	var glass: Control = g.hud["glass"]
 	var things: Array = []
 	for ch in glass.get_parent().get_children():
-		if ch is Control and ch.is_visible_in_tree() and ch.size.y <= 48.0 and (ch is Button or ch is Label or ch == glass):
+		if ch is Control and ch.is_visible_in_tree() and ch.size.y <= 48.0 and (ch is Button or ch is Label or ch == glass or ch == g.hud.get("stars")):      # and the Gazette's stars
 			if ch is Label and ch.text == "":
 				continue
 			things.append(ch)
@@ -62,6 +62,8 @@ func top_bar_clear(when: String) -> void:
 	check(clash == "", "%s: nothing in the top bar overlaps anything else (%d things)%s" % [when, things.size(), "" if clash == "" else ": " + clash])
 	var status_end: float = ink(g.lbl_status).end.x
 	check(status_end + 4.0 <= glass.global_position.x, "%s: the top bar's line (\"%s\") stops short of the glass (ends at %d, glass at %d)" % [when, g.lbl_status.text, int(status_end), int(glass.global_position.x)])
+	if g.hud.has("stars") and g.hud["stars"].is_visible_in_tree():
+		check(status_end + 4.0 <= g.hud["stars"].global_position.x and g.hud["stars"].global_position.x + g.hud["stars"].size.x <= glass.global_position.x, "%s: the Gazette's stars sit between the line and the glass (%d to %d)" % [when, int(g.hud["stars"].global_position.x), int(g.hud["stars"].global_position.x + g.hud["stars"].size.x)])
 	check(glass.global_position.x + glass.size.x <= g.hud["tannoy"].global_position.x, "%s: the glass ends before the Tannoy button begins (%d, %d)" % [when, int(glass.global_position.x + glass.size.x), int(g.hud["tannoy"].global_position.x)])
 
 

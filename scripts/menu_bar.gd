@@ -32,13 +32,14 @@ const CRUISE := [
 	["prices", "Prices", "What guests pay"],
 	["dock", "Dry Dock", "Upgrade the ship"],
 	["charter", "Charter", "Commissions"],
+	["fireworks", "Fireworks", "No barge yet"],      # a switch, not a door: it wants a Fireworks Barge (scripts/follies.gd)
 ]
 
 var g
 var open := ""               # which shelf is open: build, cruise, view, crew, or none
 var btn := {}                # build, crew, cruise, view, forecast, board
 var tiles := {}              # tool id -> its tile on the Build shelf
-var cruise := {}             # voyage, tours, provisions, shows, prices, dock, charter
+var cruise := {}             # voyage, tours, provisions, shows, prices, dock, charter, fireworks
 var viewb := {}              # jam, deck, main, upper
 var shelves := {}            # name -> the shelf's panel
 var status: Label
@@ -226,6 +227,9 @@ func pick(id: String) -> void:
 
 
 func cruise_go(id: String) -> void:
+	if id == "fireworks":      # the switch is thrown where it stands: the shelf stays open to show it
+		g.follies.toggle(g)
+		return
 	set_open("")
 	match id:
 		"voyage":
@@ -310,6 +314,11 @@ func refresh(delta: float) -> void:
 		cruise["voyage"].tip = route
 		lock(cruise["charter"], g.charters.current().is_empty(), g.charters.shelf_tip(g))
 		cruise["charter"].sub = g.charters.shelf_sub()
+		lock(cruise["fireworks"], g.follies.shelf_lock(g) != "", g.follies.shelf_lock(g))
+		cruise["fireworks"].sub = g.follies.shelf_sub()
+		cruise["fireworks"].active = g.follies.lit and not cruise["fireworks"].locked
+		if not cruise["fireworks"].locked:
+			cruise["fireworks"].tip = g.follies.shelf_tip()
 	elif open == "view":
 		var up: int = 1 if g.upper_deck else 0
 		if up != had_upper:

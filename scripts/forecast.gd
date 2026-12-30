@@ -26,7 +26,7 @@ static func service_load(g, n: int, short_staffed: bool = true) -> Dictionary:
 		for r in g.rooms:
 			var d: Dictionary = g.DEFS[r.type]
 			if str(d["need"]) == need and float(d["time"]) > 0.0:
-				supply += float(d["cap"]) * float(d["gain"]) / float(d["time"]) * (manned if short_staffed and g.STAFFED.has(r.type) else 1.0) * (Engineering.lasting(r, menders) if g.wear_on else 1.0)
+				supply += float(d["cap"]) * float(d["gain"]) / float(d["time"]) * (manned if short_staffed and g.STAFFED.has(r.type) else 1.0) * (Engineering.lasting(r, menders) if g.wear_on else 1.0) * g.follies.amuse(r.type)
 		out[need] = 9.0 if supply <= 0.0 else minf(9.0, n * float(g.DECAY[need]) / supply * (g.weather.loo_load(g) if need == "loo" else 1.0))
 	return out
 
@@ -147,7 +147,7 @@ static func sums(g) -> Dictionary:
 		g.exc.fit(Ports.tender_stops(g.stops, g.ship_size(), Seats.reach(g)), g.ship_size())
 	var n: int = g.expected_pax()
 	var wages: float = g.wage_bill()
-	var upkeep: float = 100.0 + g.fuel_per_bed() * g.total_beds()
+	var upkeep: float = 100.0 + g.fuel_per_bed() * g.total_beds() + g.follies.daily()      # and the orchestra's wages, if she has one
 	for r in g.rooms:
 		upkeep += float(g.DEFS[r.type]["upkeep"])
 	var spend: float = 28.0 * g.charters.spend_share(g)      # typical onboard spend a head a day, less what a commission has padlocked
@@ -175,7 +175,7 @@ static func sums(g) -> Dictionary:
 	var toll: Dictionary = g.weather.toll_ahead(g, fares, refunds)
 	var rough: float = float(toll["now"])
 	# Wages run through boarding and going ashore as well (about 0.9 of a day, and longer with a crowd at the gangway); running costs are billed once a day.
-	var costs: float = wages * (days + 0.9 + gangway_days(g, n)) + upkeep * days + Ports.itinerary_fees(g.stops, g.ship_size(), Seats.reach(g)) * g.refit.value("port_fee_mult") + n * days * 9.0 + g.weather.cost_ahead(g)
+	var costs: float = wages * (days + 0.9 + gangway_days(g, n)) + upkeep * days + Ports.itinerary_fees(g.stops, g.ship_size(), Seats.reach(g)) * g.refit.value("port_fee_mult") + n * days * 9.0 + g.weather.cost_ahead(g) + g.follies.cruise_cost()      # and the fireworks, if they are lit
 	# Beds needed to cover the costs that do not depend on passengers.
 	var per_bed: float = g.fill() * (g.quote_ticket() + days * 19.0) - g.fuel_per_bed() * days
 	var fixed: float = costs - n * days * 9.0 - g.fuel_per_bed() * g.total_beds() * days
@@ -244,7 +244,7 @@ static func amuses(g, type: String) -> float:
 	var d: Dictionary = g.DEFS[type]
 	if str(d["need"]) != "fun" or float(d["time"]) <= 0.0:
 		return 0.0
-	return float(d["cap"]) * float(d["gain"]) / float(d["time"]) * FUN_LOAD / float(g.DECAY["fun"])
+	return float(d["cap"]) * float(d["gain"]) / float(d["time"]) * FUN_LOAD / float(g.DECAY["fun"]) * g.follies.amuse(type)      # an orchestra hurries a Theatre along (scripts/follies.gd)
 
 
 static func ship_has(g) -> Dictionary:

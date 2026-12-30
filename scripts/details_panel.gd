@@ -359,9 +359,9 @@ func fill_room(r) -> void:
 	row("Running cost", "%s a day" % money(d["upkeep"]))
 	if g.can_call_out(r):
 		act = "callout"
-		btn_act.title = "Call out the shipyard: %s" % money(g.Engineering.CALLOUT_FEE)
+		btn_act.title = "Call out the shipyard: %s" % money(g.follies.callout_fee())
 		btn_act.tip = "Mended on the spot, at sea prices. An engineer of your own does it for wages."
-		btn_act.dear = g.money < g.Engineering.CALLOUT_FEE      # drawn as out of reach, like a room on the shelf you cannot afford
+		btn_act.dear = g.money < g.follies.callout_fee()      # drawn as out of reach, like a room on the shelf you cannot afford
 		if btn_act.dear:
 			btn_act.tip = "You cannot afford the shipyard just now. They do not do credit at sea."
 		return
@@ -532,6 +532,8 @@ func fill_forecast() -> void:
 			parts.append("Captain's Table %s" % money(roundi(float(fc["table"]))))
 		row("Of which", ", ".join(PackedStringArray(parts)), MINT)
 	row("Money out", money(roundi(float(fc["costs"]))), LOSS)
+	for fr in g.follies.rows(g):      # the fireworks, when they are lit
+		row(str(fr[0]), str(fr[1]), LOSS)
 	var furious: int = roundi(float(fc["furious"]))
 	if roundi(float(fc["refunds"])) > 0:
 		row("Refunds", "%s, about %d furious" % [money(roundi(float(fc["refunds"]))), maxi(1, furious)], LOSS)

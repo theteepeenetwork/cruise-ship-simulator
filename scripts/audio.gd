@@ -26,7 +26,7 @@ const SECTION := "audio"
 # The effects play() knows about.
 const SOUNDS: Array[String] = ["chime", "build", "paint", "bulldoze", "error", "click", "money", "spend",
 	"complaint", "happy", "gong", "horn", "lift", "fanfare", "sad", "splash",
-	"clunk", "ratchet", "sneeze", "cure", "sing", "whistle", "ting", "thunder", "charter", "charter_won", "spa", "dinner"]
+	"clunk", "ratchet", "sneeze", "cure", "sing", "whistle", "ting", "thunder", "charter", "charter_won", "spa", "dinner", "fireworks"]
 
 # Shortest time, in seconds, between two plays of the same effect.
 const MIN_GAP := {"chime": 1.5, "complaint": 1.2, "build": 0.06, "paint": 0.04, "click": 0.03, "bulldoze": 0.1,
@@ -34,24 +34,24 @@ const MIN_GAP := {"chime": 1.5, "complaint": 1.2, "build": 0.06, "paint": 0.04, 
 	"fanfare": 1.5, "sad": 1.5, "splash": 0.3, "gull": 0.5, "clank": 0.5,
 	# The newer systems speak up rarely: a bad cruise must not be a racket.
 	"clunk": 4.0, "ratchet": 4.0, "sneeze": 20.0, "cure": 6.0, "sing": 12.0, "whistle": 8.0, "ting": 3.0, "thunder": 25.0,
-	"charter": 5.0, "charter_won": 5.0, "spa": 10.0, "dinner": 20.0}
+	"charter": 5.0, "charter_won": 5.0, "spa": 10.0, "dinner": 20.0, "fireworks": 2.5}
 
 # How loud each effect plays against the others (the streams themselves are all near full scale).
 const LEVEL := {"chime": 0.8, "build": 0.7, "paint": 0.3, "bulldoze": 0.65, "error": 0.42, "click": 0.22,
 	"money": 0.6, "spend": 0.45, "complaint": 0.6, "happy": 0.55, "gong": 1.0, "horn": 1.0, "lift": 0.45,
 	"fanfare": 0.75, "sad": 0.5, "splash": 0.6, "gull": 0.5, "clank": 0.5,
 	"clunk": 0.7, "ratchet": 0.5, "sneeze": 0.55, "cure": 0.45, "sing": 0.5, "whistle": 0.36, "ting": 0.42, "thunder": 0.7,
-	"charter": 0.5, "charter_won": 0.55, "spa": 0.4, "dinner": 0.5}
+	"charter": 0.5, "charter_won": 0.55, "spa": 0.4, "dinner": 0.5, "fireworks": 0.55}
 
 # How far the pitch may wander each time, so repeats do not sound stamped out.
 const WANDER := {"complaint": 0.1, "build": 0.04, "paint": 0.06, "money": 0.03, "spend": 0.04, "bulldoze": 0.06,
 	"splash": 0.08, "gull": 0.1, "clank": 0.08, "clunk": 0.06, "ratchet": 0.04, "sneeze": 0.08, "sing": 0.07, "whistle": 0.03,
-	"ting": 0.02, "thunder": 0.05}
+	"ting": 0.02, "thunder": 0.05, "fireworks": 0.06}
 
 const MADE_AT_ONCE: Array[String] = ["click", "paint", "build", "error", "spend", "lift", "money", "chime"]
 const MADE_LATER: Array[String] = ["happy", "complaint1", "complaint2", "complaint3", "bulldoze", "splash", "fanfare",
 	"sad", "gong", "horn", "gull1", "gull2", "gull3", "clank",
-	"clunk", "ratchet", "sneeze", "cure", "sing1", "sing2", "whistle", "ting", "thunder", "charter", "charter_won", "spa", "dinner",
+	"clunk", "ratchet", "sneeze", "cure", "sing1", "sing2", "whistle", "ting", "thunder", "charter", "charter_won", "spa", "dinner", "fireworks",
 	"amb_port", "music_port", "amb_sea", "music_sea"]
 
 const CROSSFADE := 1.5
@@ -581,7 +581,7 @@ class Synth:
 	# The effects added after the first set each start from a number of their own, so making
 	# them changes nothing about the sounds that were already there.
 	const OWN_SEED := {"clunk": 1101, "ratchet": 1202, "sneeze": 1303, "cure": 1404, "sing1": 1505, "sing2": 1606,
-		"whistle": 1707, "ting": 1808, "thunder": 1909, "charter": 2010, "charter_won": 2111, "spa": 2212, "dinner": 2313}
+		"whistle": 1707, "ting": 1808, "thunder": 1909, "charter": 2010, "charter_won": 2111, "spa": 2212, "dinner": 2313, "fireworks": 2414}
 
 	var s := 1
 	var abort := false
@@ -633,6 +633,7 @@ class Synth:
 			"charter_won": data = charter_won()
 			"spa": data = spa()
 			"dinner": data = dinner()
+			"fireworks": data = fireworks()
 			"amb_port":
 				data = amb_port()
 				stereo = true
@@ -1311,6 +1312,22 @@ class Synth:
 		comb(b, 0.1, 0.18)
 		lowpass(b, 5600.0)
 		return finish(b, 0.66, 0.001, 0.2)
+
+	# The Fireworks Barge earns its keep: three shells, each a thin whistle going up, a bang with some chest to it
+	# and the crackle coming down. Kept well under the gong: it is a display, not a bombardment.
+	func fireworks() -> PackedByteArray:
+		var b := buf(3.4)
+		for i in 3:
+			var at := 0.95 * i + 0.06 * unit()
+			glide(b, at, 0.42, 950.0 + 150.0 * i, 2300.0 + 250.0 * i, 0.1, 0.05, 0.12, 0.2, 0.0)
+			var bang := at + 0.47
+			thump(b, bang, 170.0 - 15.0 * i, 48.0, 0.05, 0.95, 0.11)
+			burst(b, bang, 0.5, 0.75, 70.0, 2600.0, 0.002, 0.11)
+			for k in 16:
+				burst(b, bang + 0.14 + 0.05 * k + 0.03 * unit(), 0.025, 0.2 * (1.0 - k / 20.0), 2600.0, 9000.0, 0.001, 0.008)
+		comb(b, 0.17, 0.22)
+		lowpass(b, 7500.0)
+		return finish(b, 0.8, 0.004, 0.3)
 
 	# -------------------------------------------------------------- background loops
 
