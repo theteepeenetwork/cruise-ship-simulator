@@ -9,6 +9,7 @@ var limb := PackedVector2Array()       # people only: which way this corner swin
 var idx := PackedInt32Array()
 var base := Transform3D.IDENTITY       # where the next pieces go
 var swing := Vector2.ZERO
+var skin := false                      # what is put down next is somebody's skin: the shader flushes it with their mood
 
 static var cache := {}
 
@@ -21,7 +22,7 @@ func put(src: Array, xf: Transform3D, col: String, shade: float = 1.0) -> void:
 	var k := PackedColorArray()
 	k.resize((src[0] as PackedVector3Array).size())
 	var paint := Color(col) * shade
-	paint.a = 1.0
+	paint.a = 0.5 if skin else 1.0
 	k.fill(paint)
 	c.append_array(k)
 	var l := PackedVector2Array()
@@ -59,7 +60,7 @@ func box(at: Vector3, size: Vector3, col: String, r: float = 0.04, rot: Vector3 
 
 
 func ball(at: Vector3, size: Vector3, col: String, rot: Vector3 = Vector3.ZERO) -> void:
-	put(turned("ball"), Transform3D(turn(rot) * Basis.from_scale(size), at), col)
+	put(turned(size[size.max_axis_index()]), Transform3D(turn(rot) * Basis.from_scale(size), at), col)
 
 
 func post(at: Vector3, top: float, bottom: float, h: float, col: String, r: float = 0.02, rot: Vector3 = Vector3.ZERO) -> void:
@@ -70,7 +71,7 @@ func tube(a: Vector3, b: Vector3, r: float, col: String) -> void:
 	var d: Vector3 = b - a
 	if d.length() < 0.0001:
 		return
-	put(lathe(r, r, d.length() + r * 1.4, r * 0.7, 8), Transform3D(Basis(Quaternion(Vector3.UP, d.normalized())), a - d.normalized() * r * 0.7), col)
+	put(lathe(r, r, d.length() + r * 1.4, r * 0.7, 6), Transform3D(Basis(Quaternion(Vector3.UP, d.normalized())), a - d.normalized() * r * 0.7), col)
 
 
 func ring(at: Vector3, big: float, thick: float, col: String, rot: Vector3 = Vector3.ZERO, sc: Vector3 = Vector3.ONE) -> void:
@@ -144,25 +145,24 @@ static func rounded(size: Vector3, r: float) -> Array:
 		var hn: float = absf((a[2] as Vector3).dot(hs))
 		var us: Array[float] = []
 		var vs: Array[float] = []
-		for i in 3:
-			var k: float = r * (1.0 - tan(deg_to_rad(45.0 * (1.0 - i / 2.0))))
-			us.append(-hu + k)
-			vs.append(-hv + k)
-		for i in 3:
-			us.append(-us[2 - i])
-			vs.append(-vs[2 - i])
+		for i in 2:
+			us.append(-hu + r * i)
+			vs.append(-hv + r * i)
+		for i in 2:
+			us.append(-us[1 - i])
+			vs.append(-vs[1 - i])
 		var first: int = p.size()
-		for j in 6:
-			for i in 6:
+		for j in 4:
+			for i in 4:
 				var at: Vector3 = (a[0] as Vector3) * us[i] + (a[1] as Vector3) * vs[j] + (a[2] as Vector3) * hn
 				var core: Vector3 = at.clamp(-hs + Vector3.ONE * r, hs - Vector3.ONE * r)
 				var out: Vector3 = (at - core).normalized()
 				p.append(core + out * r)
 				q.append(out)
-		for j in 5:
-			for i in 5:
-				var b: int = first + j * 6 + i
-				t.append_array([b, b + 6, b + 1, b + 1, b + 6, b + 7])
+		for j in 3:
+			for i in 3:
+				var b: int = first + j * 4 + i
+				t.append_array([b, b + 4, b + 1, b + 1, b + 4, b + 5])
 	cache[key] = [p, q, facing(p, q, t)]
 	return cache[key]
 
@@ -186,26 +186,32 @@ static func spin(key: String, profile: Array, sides: int) -> Array:
 	return cache[key]
 
 
-static func turned(what: String) -> Array:
-	if cache.has(what):
-		return cache[what]
+static func turned(size: float) -> Array:
+	# A ball, with no more sides than its size deserves.
+	var sides: int = 14 if size > 0.3 else (10 if size > 0.1 else 6)
+	var rings: int = 8 if size > 0.3 else (6 if size > 0.1 else 4)
+	var key := "ball%d" % sides
+	if cache.has(key):
+		return cache[key]
 	var prof := []
-	for i in 11:
-		var a: float = -PI / 2 + PI * i / 10.0
+	for i in rings + 1:
+		var a: float = -PI / 2 + PI * i / rings
 		prof.append([cos(a), sin(a), cos(a), sin(a)])
-	return spin(what, prof, 16)
+	return spin(key, prof, sides)
 
 
-static func lathe(top: float, bottom: float, h: float, r: float, sides: int = 20) -> Array:
+static func lathe(top: float, bottom: float, h: float, r: float, sides: int = 0) -> Array:
+	if sides == 0:
+		sides = 16 if maxf(top, bottom) > 0.2 else 10
 	var key := "l%.3f,%.3f,%.3f,%.3f,%d" % [top, bottom, h, r, sides]
 	if cache.has(key):
 		return cache[key]
 	var prof := [[0.0, 0.0, 0.0, -1.0]]
-	for i in 4:
-		var a: float = -PI / 2 + PI / 2 * i / 3.0
+	for i in 2:
+		var a: float = -PI / 2 + PI / 2 * i
 		prof.append([maxf(bottom - r, 0.0) + cos(a) * minf(r, bottom), r + sin(a) * r, cos(a), sin(a)])
-	for i in 4:
-		var a2: float = PI / 2 * i / 3.0
+	for i in 2:
+		var a2: float = PI / 2 * i
 		prof.append([maxf(top - r, 0.0) + cos(a2) * minf(r, top), h - r + sin(a2) * r, cos(a2), sin(a2)])
 	prof.append([0.0, h, 0.0, 1.0])
 	return spin(key, prof, sides)
@@ -216,7 +222,7 @@ static func torus(big: float, thick: float) -> Array:
 	if cache.has(key):
 		return cache[key]
 	var prof := []
-	for i in 9:
-		var a: float = TAU * i / 8.0
+	for i in 7:
+		var a: float = TAU * i / 6.0
 		prof.append([big + cos(a) * thick, sin(a) * thick, cos(a), sin(a)])
-	return spin(key, prof, 24)
+	return spin(key, prof, 16)

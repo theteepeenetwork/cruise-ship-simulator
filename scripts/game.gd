@@ -30,6 +30,7 @@ const BuildButton = preload("res://scripts/build_button.gd")
 const ReportView = preload("res://scripts/report_view.gd")
 const Guide = preload("res://scripts/guide.gd")
 const ShelfMenu = preload("res://scripts/menu_bar.gd")
+const ViewButtons = preload("res://scripts/view_buttons.gd")
 const DetailsPanel = preload("res://scripts/details_panel.gd")
 const Roster = preload("res://scripts/roster.gd")
 const PurserOffice = preload("res://scripts/purser_office.gd")
@@ -372,7 +373,7 @@ var office                   # purser_office.gd: hiring, the crew list and dismi
 var applicants: Array = Roster.candidates()   # who is waiting on the quay: {name, job, quip, pace, face}
 var name_serial := 0         # next name for crew taken on without papers (tests, old saves)
 var newcomer_serial := 0     # how many fresh applicants have ever turned up
-var click_px := Vector2()
+var click_px: Array = []      # the flat place clicked, once for each height a person might be clicked at
 var font: Font
 
 var lbl_status: Label
@@ -380,7 +381,6 @@ var lbl_tannoy: Label
 var lbl_info: Label
 var btn_board: BaseButton
 var menu                     # menu_bar.gd: the bottom bar and its shelves
-var view_shift := 0.0        # the ship slides up this far while the Build shelf is open
 var report_panel: Panel
 var lbl_report: Label
 var speed_buttons: Array = []
@@ -424,18 +424,6 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	detail.frame(delta, get_window().has_focus())
-	var slide_to := 0.0
-	if menu.open == "build":
-		# Slide the ship up so the last rows of deck are not under the shelf.
-		var my: float = get_viewport().get_mouse_position().y
-		slide_to = view_shift
-		if my > 480.0:
-			slide_to = -50.0
-		elif my < 150.0:
-			slide_to = 0.0
-	if view_shift != slide_to:
-		view_shift = move_toward(view_shift, slide_to, delta * 360.0)
-		view.position.y = view_shift
 	hover = mouse_tile(get_global_mouse_position())
 	if autotest or shot_mode and not hooks.shot_ready():
 		hooks.hurry()
@@ -477,10 +465,10 @@ func is_deck(c: Vector2i) -> bool:
 
 func mouse_tile(p: Vector2) -> Vector2i:
 	# The tile under a screen position on the deck being looked at.
-	var c: Vector2i = tile_of(p - Vector2(0, view_shift))
-	if c.y < 0 or c.y >= GH:
+	var c: Vector2i = tile_of(view.iso.from_view(p, view_deck))
+	if c.y < view_deck * DECK_OFF or c.y >= view_deck * DECK_OFF + GH:
 		return Vector2i(c.x, -5)
-	return c + Vector2i(0, view_deck * DECK_OFF)
+	return c
 
 
 func walk_dist(a: Vector2i, b: Vector2i) -> float:
@@ -2972,6 +2960,10 @@ func build_hud() -> void:
 	layer.add_child(menu)
 	menu.setup(self)
 	btn_board = menu.btn["board"]
+	var vb := ViewButtons.new()
+	vb.theme = th
+	layer.add_child(vb)
+	vb.setup(self)
 	details = DetailsPanel.new()
 	details.theme = th
 	layer.add_child(details)
@@ -3228,7 +3220,7 @@ func _unhandled_input(e: InputEvent) -> void:
 				return
 			if guide.is_active() and guide.is_showing() and guide.bubble_rect().has_point(e.position):
 				return      # reading the prompt, not building under it
-			click_px = e.position + Vector2(0, view_deck * DECK_OFF * TILE - view_shift)
+			click_px = [0.1, 0.4, 0.7, 1.0].map(func(up): return view.iso.from_view(e.position, view_deck, up))
 			last_paint = mouse_tile(e.position)
 			click(build_cell(last_paint))
 	elif e is InputEventMouseMotion and (e.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
@@ -3280,19 +3272,27 @@ func click(c: Vector2i) -> void:
 		for p in pax:
 			if p.state == ST_GONE or p.state == ST_ASHORE or p.state == ST_INSIDE:
 				continue
-			var pd: float = p.pos.distance_to(click_px)
+			var pd: float = click_reach(p.pos)
 			if pd < best_d:
 				best_d = pd
 				sel_pax = p
 		for cm in crew:
 			if cm.state == ST_INSIDE or cm.riding or not seen(tile_of(cm.pos)):
 				continue
-			var cd: float = cm.pos.distance_to(click_px)
+			var cd: float = click_reach(cm.pos)
 			if cd < best_d:
 				best_d = cd
 				sel_crew = cm
 				sel_pax = null
 		selected = null if (sel_pax != null or sel_crew != null) else grid_room.get(c, null)
+
+
+func click_reach(feet: Vector2) -> float:
+	# How far the click was from somebody standing there, in flat pixels: from their shoes, their middle or their hat.
+	var best := INF
+	for c in click_px:
+		best = minf(best, feet.distance_to(c))
+	return best
 
 
 # ================================================================ drawing
@@ -3442,7 +3442,7 @@ func present(delta: float) -> void:
 		"tannoy": Rect2(Tannoy.AREA.position, Vector2(Tannoy.AREA.size.x, 34)), "report": rect_of(report_panel), "report_next": rect_of(btn_next),
 		"speed": Rect2(rect_of(speed_buttons[0][1]).position, Vector2(177, 32))}
 	for k in ["deck", "gangway"]:
-		targets[k] = Rect2(targets[k].position + Vector2(0, view_shift), targets[k].size)
+		targets[k] = view.on_screen(targets[k])
 	for k in hud:
 		targets[k] = rect_of(hud[k])
 	targets.merge(menu.targets())

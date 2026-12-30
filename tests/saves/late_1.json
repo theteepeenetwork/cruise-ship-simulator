@@ -1,0 +1,3904 @@
+{
+	"applicants": [
+		{
+			"face": "nigel_haddock",
+			"job": "steward",
+			"name": "Nigel Haddock",
+			"pace": 3,
+			"quip": "Smells faintly of kippers. Denies owning any kippers.",
+			"trait": ""
+		},
+		{
+			"face": "winifred_strand",
+			"job": "steward",
+			"name": "Winifred Strand",
+			"pace": 3,
+			"quip": "Has excellent sea legs. Will not say whose.",
+			"trait": ""
+		},
+		{
+			"face": "colin_bathgate",
+			"job": "steward",
+			"name": "Colin Bathgate",
+			"pace": 4,
+			"quip": "Gets seasick in the bath.",
+			"trait": "lingerer"
+		},
+		{
+			"face": "priya_nair",
+			"job": "steward",
+			"name": "Priya Nair",
+			"pace": 2,
+			"quip": "Left the last ship in a hurry, and in its lifeboat.",
+			"trait": "lingerer"
+		},
+		{
+			"face": "edmund_stray",
+			"job": "steward",
+			"name": "Edmund Stray",
+			"pace": 2,
+			"quip": "Has been marooned twice. Once by request.",
+			"trait": ""
+		},
+		{
+			"face": "beryl_gullick",
+			"job": "steward",
+			"name": "Beryl Gullick",
+			"pace": 3,
+			"quip": "Salutes every seagull. They have begun saluting back.",
+			"trait": "napper"
+		},
+		{
+			"face": "rosalind_swann",
+			"job": "steward",
+			"name": "Rosalind Swann",
+			"pace": 3,
+			"quip": "Folds a towel swan that looks disappointed in you.",
+			"trait": "grump"
+		},
+		{
+			"face": "trevor_corke",
+			"job": "steward",
+			"name": "Trevor Corke",
+			"pace": 3,
+			"quip": "Lists \"floating\" under qualifications.",
+			"trait": ""
+		},
+		{
+			"face": "marguerite_lightbody",
+			"job": "steward",
+			"name": "Marguerite Lightbody",
+			"pace": 1,
+			"quip": "Three glowing references, all from the same lighthouse.",
+			"trait": ""
+		},
+		{
+			"face": "idris_penhallow",
+			"job": "steward",
+			"name": "Idris Penhallow",
+			"pace": 3,
+			"quip": "Believes the horizon is getting closer. Is keeping notes.",
+			"trait": "grump"
+		},
+		{
+			"face": "sunita_rao",
+			"job": "steward",
+			"name": "Sunita Rao",
+			"pace": 3,
+			"quip": "Rang the dinner gong at a funeral. Was asked back.",
+			"trait": ""
+		},
+		{
+			"face": "gordon_bellweather",
+			"job": "steward",
+			"name": "Gordon Bellweather",
+			"pace": 2,
+			"quip": "Calls everyone Captain, except the captain.",
+			"trait": ""
+		},
+		{
+			"face": "constance_dore",
+			"job": "steward",
+			"name": "Constance Dore",
+			"pace": 3,
+			"quip": "Asked at the interview whether the ship comes back.",
+			"trait": "tireless"
+		},
+		{
+			"face": "percival_frost",
+			"job": "steward",
+			"name": "Percival Frost",
+			"pace": 3,
+			"quip": "Has never seen an iceberg. Says this a little too quickly.",
+			"trait": "charmer"
+		},
+		{
+			"face": "kwame_mensah",
+			"job": "steward",
+			"name": "Kwame Mensah",
+			"pace": 1,
+			"quip": "Previous ship is now a very popular reef.",
+			"trait": ""
+		},
+		{
+			"face": "olive_tranter",
+			"job": "steward",
+			"name": "Olive Tranter",
+			"pace": 3,
+			"quip": "Always knows where the exits are. Keeps looking at them.",
+			"trait": "napper"
+		},
+		{
+			"face": "hamish_dunnock",
+			"job": "steward",
+			"name": "Hamish Dunnock",
+			"pace": 3,
+			"quip": "Learned to wave from a leaflet. Has lost page two.",
+			"trait": "gulper"
+		},
+		{
+			"face": "leila_haddad",
+			"job": "steward",
+			"name": "Leila Haddad",
+			"pace": 4,
+			"quip": "Claims to have met the Bermuda Triangle socially.",
+			"trait": "grump"
+		},
+		{
+			"face": "bartholomew_winterbottom",
+			"job": "steward",
+			"name": "Bartholomew Winterbottom",
+			"pace": 3,
+			"quip": "Wears a lifejacket to bed. Wears two on Thursdays.",
+			"trait": "charmer"
+		},
+		{
+			"face": "doreen_marsh",
+			"job": "steward",
+			"name": "Doreen Marsh",
+			"pace": 3,
+			"quip": "Thinks port is a drink and starboard is a slightly worse one.",
+			"trait": "gulper"
+		},
+		{
+			"face": "stanley_thwaite",
+			"job": "steward",
+			"name": "Stanley Thwaite",
+			"pace": 5,
+			"quip": "Sacked from a submarine for airing the rooms.",
+			"trait": ""
+		},
+		{
+			"face": "philippa_quill",
+			"job": "steward",
+			"name": "Philippa Quill",
+			"pace": 3,
+			"quip": "Rehearsed \"do not panic\" in the mirror. The mirror panicked.",
+			"trait": ""
+		},
+		{
+			"face": "omar_siddiqui",
+			"job": "steward",
+			"name": "Omar Siddiqui",
+			"pace": 2,
+			"quip": "Can say \"nearly there\" in nine tones. None of them are true.",
+			"trait": "grump"
+		},
+		{
+			"face": "agnes_merriweather",
+			"job": "steward",
+			"name": "Agnes Merriweather",
+			"pace": 2,
+			"quip": "Brings a personal teaspoon. Counts it at night.",
+			"trait": "napper"
+		},
+		{
+			"face": "clive_spooner",
+			"job": "steward",
+			"name": "Clive Spooner",
+			"pace": 4,
+			"quip": "Carries a spare anchor in case the ship forgets.",
+			"trait": "lingerer"
+		},
+		{
+			"face": "enid_swabey",
+			"job": "cleaner",
+			"name": "Enid Swabey",
+			"pace": 3,
+			"quip": "Swabs the deck in one direction only. Will not discuss the other.",
+			"trait": ""
+		},
+		{
+			"face": "walter_finch",
+			"job": "cleaner",
+			"name": "Walter Finch",
+			"pace": 1,
+			"quip": "Once lost a mop overboard. Still writes to it.",
+			"trait": "lingerer"
+		},
+		{
+			"face": "hilda_grimshaw",
+			"job": "cleaner",
+			"name": "Hilda Grimshaw",
+			"pace": 4,
+			"quip": "Speaks fondly of a stain in Cabin 12. It was the one that got away.",
+			"trait": ""
+		},
+		{
+			"face": "tomasz_zielinski",
+			"job": "cleaner",
+			"name": "Tomasz Zielinski",
+			"pace": 3,
+			"quip": "Says a bucket is just a very small ship facing upwards.",
+			"trait": "tireless"
+		},
+		{
+			"face": "yvonne_dunster",
+			"job": "cleaner",
+			"name": "Yvonne Dunster",
+			"pace": 3,
+			"quip": "Sorts dust by ocean.",
+			"trait": "gulper"
+		},
+		{
+			"face": "ralph_handley",
+			"job": "cleaner",
+			"name": "Ralph Handley",
+			"pace": 3,
+			"quip": "Has polished one door handle since Dover. We have not been to Dover.",
+			"trait": "gulper"
+		},
+		{
+			"face": "mabel_tidey",
+			"job": "cleaner",
+			"name": "Mabel Tidey",
+			"pace": 4,
+			"quip": "Mistook a life raft for a bath mat. Would do it again.",
+			"trait": "tireless"
+		},
+		{
+			"face": "femi_adeyemi",
+			"job": "cleaner",
+			"name": "Femi Adeyemi",
+			"pace": 4,
+			"quip": "Puts out the Wet Floor signs facing the sea.",
+			"trait": "leaner"
+		},
+		{
+			"face": "horace_lumley",
+			"job": "cleaner",
+			"name": "Horace Lumley",
+			"pace": 4,
+			"quip": "Hoovers at night, in the dark, without the hoover.",
+			"trait": "scrubber"
+		},
+		{
+			"face": "sandy_shawcross",
+			"job": "cleaner",
+			"name": "Sandy Shawcross",
+			"pace": 3,
+			"quip": "Once tried to sweep a beach. Felt it was going well.",
+			"trait": "scrubber"
+		},
+		{
+			"face": "gladys_spong",
+			"job": "cleaner",
+			"name": "Gladys Spong",
+			"pace": 2,
+			"quip": "Names every sponge. Is not speaking to Gerald.",
+			"trait": "leaner"
+		},
+		{
+			"face": "kenji_mori",
+			"job": "cleaner",
+			"name": "Kenji Mori",
+			"pace": 4,
+			"quip": "Bleached a pirate flag on the last ship. They surrendered by lunch.",
+			"trait": "gulper"
+		},
+		{
+			"face": "dilys_stairmand",
+			"job": "cleaner",
+			"name": "Dilys Stairmand",
+			"pace": 3,
+			"quip": "Takes the lift to clean the stairs, and the stairs to clean the lift.",
+			"trait": "scrubber"
+		},
+		{
+			"face": "norman_matlock",
+			"job": "cleaner",
+			"name": "Norman Matlock",
+			"pace": 3,
+			"quip": "Wipes both feet on the way out, to protect the sea.",
+			"trait": "tireless"
+		},
+		{
+			"face": "cuthbert_smallbone",
+			"job": "cleaner",
+			"name": "Cuthbert Smallbone",
+			"pace": 4,
+			"quip": "Asked where the dirt goes. Nobody knew. Has not slept since.",
+			"trait": "tireless"
+		},
+		{
+			"face": "",
+			"job": "engineer",
+			"name": "Mavis Sprocket",
+			"pace": 3,
+			"quip": "Mended a lighthouse once. It now also picks up Radio 2.",
+			"trait": "napper"
+		},
+		{
+			"face": "",
+			"job": "engineer",
+			"name": "Gareth Flange",
+			"pace": 2,
+			"quip": "Calls every machine 'she'. Including the toaster. Especially the toaster.",
+			"trait": "gulper"
+		},
+		{
+			"face": "",
+			"job": "engineer",
+			"name": "Olwen Grommet",
+			"pace": 3,
+			"quip": "Has never lost a spanner. Has lost three apprentices.",
+			"trait": ""
+		},
+		{
+			"face": "",
+			"job": "engineer",
+			"name": "Sidney Bodge",
+			"pace": 3,
+			"quip": "His repairs are temporary. Some are older than the ship.",
+			"trait": "lingerer"
+		},
+		{
+			"face": "",
+			"job": "engineer",
+			"name": "Delyth Cogwell",
+			"pace": 1,
+			"quip": "Can hear a loose bolt two decks away. Cannot hear the dinner gong.",
+			"trait": "lingerer"
+		},
+		{
+			"face": "",
+			"job": "engineer",
+			"name": "Barry Lagging",
+			"pace": 3,
+			"quip": "Sucks his teeth before every job. It is the only part that is free.",
+			"trait": "manual"
+		},
+		{
+			"face": "",
+			"job": "engineer",
+			"name": "Fraser McWhirr",
+			"pace": 2,
+			"quip": "Says she cannae take any more. She usually can.",
+			"trait": "napper"
+		},
+		{
+			"face": "",
+			"job": "engineer",
+			"name": "Nadia Welder",
+			"pace": 3,
+			"quip": "Owns eleven kinds of tape and trusts two of them.",
+			"trait": "tireless"
+		},
+		{
+			"face": "",
+			"job": "officer",
+			"name": "Constance Belay",
+			"pace": 3,
+			"quip": "Twenty years on the door of a Bridlington ballroom. Has heard all the songs.",
+			"trait": "napper"
+		},
+		{
+			"face": "",
+			"job": "officer",
+			"name": "Hamish Brigg",
+			"pace": 4,
+			"quip": "Can clear a bar by clearing his throat.",
+			"trait": "blind"
+		},
+		{
+			"face": "",
+			"job": "officer",
+			"name": "Winifred Stern",
+			"pace": 2,
+			"quip": "Confiscated a trombone in 1998. Still has it.",
+			"trait": "firm"
+		},
+		{
+			"face": "",
+			"job": "officer",
+			"name": "Clive Bulwark",
+			"pace": 4,
+			"quip": "Says 'Now then' and means all of it.",
+			"trait": "napper"
+		},
+		{
+			"face": "",
+			"job": "officer",
+			"name": "Dilys Ironside",
+			"pace": 4,
+			"quip": "Has escorted an entire stag party to bed. Twice. The same one.",
+			"trait": "gulper"
+		},
+		{
+			"face": "",
+			"job": "officer",
+			"name": "Obadiah Truncheon",
+			"pace": 2,
+			"quip": "The surname is a coincidence. He would like that understood.",
+			"trait": ""
+		},
+		{
+			"face": "",
+			"job": "officer",
+			"name": "Maud Halyard",
+			"pace": 4,
+			"quip": "Walks so quietly that the rowdy sober up out of fright.",
+			"trait": "firm"
+		},
+		{
+			"face": "",
+			"job": "officer",
+			"name": "Percy Lightfoot",
+			"pace": 3,
+			"quip": "Believes in second chances. Keeps a list of who has had theirs.",
+			"trait": "lingerer"
+		}
+	],
+	"career": {
+		"best": {},
+		"cruises": 0,
+		"done": [
+			"mod_cons",
+			"first_refit",
+			"grease_monkey"
+		],
+		"last": {},
+		"ports": [],
+		"s_golden": 0,
+		"s_profit": 0,
+		"t_covers": 0,
+		"t_pax": 0,
+		"t_profit": 0.0,
+		"t_spa": 0,
+		"t_swells": 0,
+		"t_tours": 0,
+		"version": 1
+	},
+	"carpets": [
+		[
+			2,
+			9
+		],
+		[
+			2,
+			10
+		],
+		[
+			2,
+			31
+		],
+		[
+			2,
+			32
+		],
+		[
+			3,
+			9
+		],
+		[
+			3,
+			10
+		],
+		[
+			3,
+			31
+		],
+		[
+			3,
+			32
+		],
+		[
+			4,
+			9
+		],
+		[
+			4,
+			10
+		],
+		[
+			4,
+			31
+		],
+		[
+			4,
+			32
+		],
+		[
+			5,
+			9
+		],
+		[
+			5,
+			10
+		],
+		[
+			5,
+			31
+		],
+		[
+			5,
+			32
+		],
+		[
+			6,
+			9
+		],
+		[
+			6,
+			10
+		],
+		[
+			6,
+			31
+		],
+		[
+			6,
+			32
+		],
+		[
+			7,
+			9
+		],
+		[
+			7,
+			10
+		],
+		[
+			7,
+			31
+		],
+		[
+			7,
+			32
+		],
+		[
+			8,
+			9
+		],
+		[
+			8,
+			10
+		],
+		[
+			8,
+			31
+		],
+		[
+			8,
+			32
+		],
+		[
+			9,
+			9
+		],
+		[
+			9,
+			10
+		],
+		[
+			9,
+			31
+		],
+		[
+			9,
+			32
+		],
+		[
+			10,
+			9
+		],
+		[
+			10,
+			10
+		],
+		[
+			10,
+			31
+		],
+		[
+			10,
+			32
+		],
+		[
+			11,
+			9
+		],
+		[
+			11,
+			10
+		],
+		[
+			11,
+			31
+		],
+		[
+			11,
+			32
+		],
+		[
+			12,
+			9
+		],
+		[
+			12,
+			10
+		],
+		[
+			12,
+			31
+		],
+		[
+			12,
+			32
+		],
+		[
+			13,
+			9
+		],
+		[
+			13,
+			10
+		],
+		[
+			13,
+			31
+		],
+		[
+			13,
+			32
+		],
+		[
+			14,
+			9
+		],
+		[
+			14,
+			10
+		],
+		[
+			14,
+			31
+		],
+		[
+			14,
+			32
+		],
+		[
+			15,
+			9
+		],
+		[
+			15,
+			10
+		],
+		[
+			15,
+			31
+		],
+		[
+			15,
+			32
+		],
+		[
+			16,
+			9
+		],
+		[
+			16,
+			10
+		],
+		[
+			16,
+			31
+		],
+		[
+			16,
+			32
+		],
+		[
+			17,
+			9
+		],
+		[
+			17,
+			10
+		],
+		[
+			17,
+			31
+		],
+		[
+			17,
+			32
+		],
+		[
+			18,
+			9
+		],
+		[
+			18,
+			10
+		],
+		[
+			18,
+			31
+		],
+		[
+			18,
+			32
+		],
+		[
+			19,
+			9
+		],
+		[
+			19,
+			10
+		],
+		[
+			19,
+			31
+		],
+		[
+			19,
+			32
+		],
+		[
+			20,
+			9
+		],
+		[
+			20,
+			10
+		],
+		[
+			20,
+			31
+		],
+		[
+			20,
+			32
+		],
+		[
+			21,
+			9
+		],
+		[
+			21,
+			10
+		],
+		[
+			21,
+			31
+		],
+		[
+			21,
+			32
+		],
+		[
+			22,
+			9
+		],
+		[
+			22,
+			10
+		],
+		[
+			22,
+			31
+		],
+		[
+			22,
+			32
+		],
+		[
+			23,
+			9
+		],
+		[
+			23,
+			10
+		],
+		[
+			23,
+			31
+		],
+		[
+			23,
+			32
+		],
+		[
+			24,
+			9
+		],
+		[
+			24,
+			10
+		],
+		[
+			24,
+			31
+		],
+		[
+			24,
+			32
+		],
+		[
+			25,
+			9
+		],
+		[
+			25,
+			10
+		],
+		[
+			25,
+			31
+		],
+		[
+			25,
+			32
+		],
+		[
+			26,
+			9
+		],
+		[
+			26,
+			10
+		],
+		[
+			26,
+			31
+		],
+		[
+			26,
+			32
+		],
+		[
+			27,
+			9
+		],
+		[
+			27,
+			10
+		],
+		[
+			27,
+			31
+		],
+		[
+			27,
+			32
+		],
+		[
+			28,
+			9
+		],
+		[
+			28,
+			10
+		],
+		[
+			28,
+			31
+		],
+		[
+			28,
+			32
+		],
+		[
+			29,
+			9
+		],
+		[
+			29,
+			10
+		],
+		[
+			29,
+			31
+		],
+		[
+			29,
+			32
+		],
+		[
+			30,
+			9
+		],
+		[
+			30,
+			10
+		],
+		[
+			30,
+			31
+		],
+		[
+			30,
+			32
+		],
+		[
+			31,
+			9
+		],
+		[
+			31,
+			10
+		],
+		[
+			31,
+			31
+		],
+		[
+			31,
+			32
+		],
+		[
+			32,
+			9
+		],
+		[
+			32,
+			10
+		],
+		[
+			32,
+			31
+		],
+		[
+			32,
+			32
+		],
+		[
+			33,
+			9
+		],
+		[
+			33,
+			10
+		],
+		[
+			33,
+			31
+		],
+		[
+			33,
+			32
+		],
+		[
+			2,
+			2
+		],
+		[
+			2,
+			17
+		],
+		[
+			3,
+			2
+		],
+		[
+			3,
+			17
+		],
+		[
+			4,
+			2
+		],
+		[
+			4,
+			17
+		],
+		[
+			5,
+			2
+		],
+		[
+			5,
+			17
+		],
+		[
+			6,
+			2
+		],
+		[
+			6,
+			17
+		],
+		[
+			7,
+			2
+		],
+		[
+			7,
+			17
+		],
+		[
+			8,
+			2
+		],
+		[
+			8,
+			17
+		],
+		[
+			9,
+			2
+		],
+		[
+			9,
+			17
+		],
+		[
+			10,
+			2
+		],
+		[
+			10,
+			17
+		],
+		[
+			11,
+			2
+		],
+		[
+			11,
+			17
+		],
+		[
+			12,
+			2
+		],
+		[
+			12,
+			17
+		],
+		[
+			13,
+			2
+		],
+		[
+			13,
+			17
+		],
+		[
+			14,
+			2
+		],
+		[
+			14,
+			17
+		],
+		[
+			15,
+			2
+		],
+		[
+			15,
+			17
+		],
+		[
+			16,
+			2
+		],
+		[
+			16,
+			17
+		],
+		[
+			17,
+			2
+		],
+		[
+			17,
+			17
+		],
+		[
+			18,
+			2
+		],
+		[
+			18,
+			17
+		],
+		[
+			19,
+			2
+		],
+		[
+			19,
+			17
+		],
+		[
+			20,
+			2
+		],
+		[
+			20,
+			17
+		],
+		[
+			21,
+			2
+		],
+		[
+			21,
+			17
+		],
+		[
+			22,
+			2
+		],
+		[
+			22,
+			17
+		],
+		[
+			23,
+			2
+		],
+		[
+			23,
+			17
+		],
+		[
+			24,
+			2
+		],
+		[
+			24,
+			17
+		],
+		[
+			25,
+			2
+		],
+		[
+			25,
+			17
+		],
+		[
+			26,
+			2
+		],
+		[
+			26,
+			17
+		],
+		[
+			27,
+			2
+		],
+		[
+			27,
+			17
+		],
+		[
+			28,
+			2
+		],
+		[
+			28,
+			17
+		],
+		[
+			29,
+			2
+		],
+		[
+			29,
+			17
+		],
+		[
+			30,
+			2
+		],
+		[
+			30,
+			17
+		],
+		[
+			31,
+			2
+		],
+		[
+			31,
+			17
+		],
+		[
+			32,
+			2
+		],
+		[
+			32,
+			17
+		],
+		[
+			33,
+			2
+		],
+		[
+			33,
+			17
+		],
+		[
+			34,
+			2
+		],
+		[
+			34,
+			17
+		],
+		[
+			35,
+			2
+		],
+		[
+			35,
+			17
+		],
+		[
+			36,
+			9
+		],
+		[
+			36,
+			10
+		],
+		[
+			37,
+			9
+		],
+		[
+			37,
+			10
+		],
+		[
+			38,
+			9
+		],
+		[
+			38,
+			10
+		],
+		[
+			9,
+			3
+		],
+		[
+			9,
+			4
+		],
+		[
+			9,
+			5
+		],
+		[
+			9,
+			6
+		],
+		[
+			9,
+			7
+		],
+		[
+			9,
+			8
+		],
+		[
+			9,
+			11
+		],
+		[
+			9,
+			12
+		],
+		[
+			9,
+			13
+		],
+		[
+			9,
+			14
+		],
+		[
+			9,
+			15
+		],
+		[
+			9,
+			16
+		],
+		[
+			21,
+			3
+		],
+		[
+			21,
+			4
+		],
+		[
+			21,
+			5
+		],
+		[
+			21,
+			6
+		],
+		[
+			21,
+			11
+		],
+		[
+			21,
+			12
+		],
+		[
+			21,
+			13
+		],
+		[
+			21,
+			14
+		],
+		[
+			21,
+			15
+		],
+		[
+			21,
+			16
+		],
+		[
+			26,
+			5
+		],
+		[
+			26,
+			7
+		],
+		[
+			26,
+			8
+		],
+		[
+			26,
+			11
+		],
+		[
+			26,
+			12
+		],
+		[
+			26,
+			13
+		],
+		[
+			26,
+			14
+		],
+		[
+			26,
+			15
+		],
+		[
+			26,
+			16
+		],
+		[
+			33,
+			3
+		],
+		[
+			33,
+			4
+		],
+		[
+			33,
+			5
+		],
+		[
+			33,
+			6
+		],
+		[
+			33,
+			7
+		],
+		[
+			33,
+			8
+		],
+		[
+			33,
+			11
+		],
+		[
+			33,
+			12
+		],
+		[
+			33,
+			14
+		],
+		[
+			33,
+			15
+		],
+		[
+			33,
+			16
+		],
+		[
+			2,
+			24
+		],
+		[
+			2,
+			39
+		],
+		[
+			3,
+			24
+		],
+		[
+			3,
+			39
+		],
+		[
+			4,
+			24
+		],
+		[
+			4,
+			39
+		],
+		[
+			5,
+			24
+		],
+		[
+			5,
+			39
+		],
+		[
+			6,
+			24
+		],
+		[
+			6,
+			39
+		],
+		[
+			7,
+			24
+		],
+		[
+			7,
+			39
+		],
+		[
+			8,
+			24
+		],
+		[
+			8,
+			39
+		],
+		[
+			9,
+			24
+		],
+		[
+			9,
+			39
+		],
+		[
+			10,
+			24
+		],
+		[
+			10,
+			39
+		],
+		[
+			11,
+			24
+		],
+		[
+			11,
+			39
+		],
+		[
+			12,
+			24
+		],
+		[
+			12,
+			39
+		],
+		[
+			13,
+			24
+		],
+		[
+			13,
+			39
+		],
+		[
+			14,
+			24
+		],
+		[
+			14,
+			39
+		],
+		[
+			15,
+			24
+		],
+		[
+			15,
+			39
+		],
+		[
+			16,
+			24
+		],
+		[
+			16,
+			39
+		],
+		[
+			17,
+			24
+		],
+		[
+			17,
+			39
+		],
+		[
+			18,
+			24
+		],
+		[
+			18,
+			39
+		],
+		[
+			19,
+			24
+		],
+		[
+			19,
+			39
+		],
+		[
+			20,
+			24
+		],
+		[
+			20,
+			39
+		],
+		[
+			21,
+			24
+		],
+		[
+			21,
+			39
+		],
+		[
+			22,
+			24
+		],
+		[
+			22,
+			39
+		],
+		[
+			23,
+			24
+		],
+		[
+			23,
+			39
+		],
+		[
+			24,
+			24
+		],
+		[
+			24,
+			39
+		],
+		[
+			25,
+			24
+		],
+		[
+			25,
+			39
+		],
+		[
+			26,
+			24
+		],
+		[
+			26,
+			39
+		],
+		[
+			27,
+			24
+		],
+		[
+			27,
+			39
+		],
+		[
+			28,
+			24
+		],
+		[
+			28,
+			39
+		],
+		[
+			29,
+			24
+		],
+		[
+			29,
+			39
+		],
+		[
+			30,
+			24
+		],
+		[
+			30,
+			39
+		],
+		[
+			31,
+			24
+		],
+		[
+			31,
+			39
+		],
+		[
+			32,
+			24
+		],
+		[
+			32,
+			39
+		],
+		[
+			33,
+			24
+		],
+		[
+			33,
+			39
+		],
+		[
+			34,
+			24
+		],
+		[
+			34,
+			39
+		],
+		[
+			35,
+			24
+		],
+		[
+			35,
+			39
+		],
+		[
+			36,
+			31
+		],
+		[
+			36,
+			32
+		],
+		[
+			37,
+			31
+		],
+		[
+			37,
+			32
+		],
+		[
+			38,
+			31
+		],
+		[
+			38,
+			32
+		],
+		[
+			9,
+			25
+		],
+		[
+			9,
+			26
+		],
+		[
+			9,
+			27
+		],
+		[
+			9,
+			28
+		],
+		[
+			9,
+			29
+		],
+		[
+			9,
+			30
+		],
+		[
+			9,
+			33
+		],
+		[
+			9,
+			34
+		],
+		[
+			9,
+			35
+		],
+		[
+			9,
+			36
+		],
+		[
+			9,
+			37
+		],
+		[
+			9,
+			38
+		],
+		[
+			21,
+			25
+		],
+		[
+			21,
+			26
+		],
+		[
+			21,
+			27
+		],
+		[
+			21,
+			28
+		],
+		[
+			21,
+			33
+		],
+		[
+			21,
+			34
+		],
+		[
+			21,
+			35
+		],
+		[
+			21,
+			36
+		],
+		[
+			21,
+			37
+		],
+		[
+			21,
+			38
+		],
+		[
+			26,
+			27
+		],
+		[
+			26,
+			29
+		],
+		[
+			26,
+			30
+		],
+		[
+			26,
+			33
+		],
+		[
+			26,
+			34
+		],
+		[
+			26,
+			35
+		],
+		[
+			26,
+			36
+		],
+		[
+			26,
+			37
+		],
+		[
+			26,
+			38
+		],
+		[
+			33,
+			25
+		],
+		[
+			33,
+			26
+		],
+		[
+			33,
+			27
+		],
+		[
+			33,
+			28
+		],
+		[
+			33,
+			29
+		],
+		[
+			33,
+			30
+		],
+		[
+			33,
+			33
+		],
+		[
+			33,
+			34
+		],
+		[
+			33,
+			36
+		],
+		[
+			33,
+			37
+		],
+		[
+			33,
+			38
+		]
+	],
+	"charters": {
+		"earned": 0.0,
+		"fare": 2,
+		"last": "",
+		"lost": 0,
+		"offer": "",
+		"size": 0,
+		"taken": false,
+		"won": 0
+	},
+	"cleaners": 11,
+	"crew": [
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "steward",
+			"name": "Ida Blenkinsop",
+			"pace": 4,
+			"put_off": false,
+			"quip": "",
+			"speed": 77.7684412178789,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "steward",
+			"name": "Rupert Vane",
+			"pace": 4,
+			"put_off": false,
+			"quip": "",
+			"speed": 76.2283192907724,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "steward",
+			"name": "Shanice Okoro",
+			"pace": 2,
+			"put_off": false,
+			"quip": "",
+			"speed": 68.1149907456579,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "steward",
+			"name": "Fergus Tate",
+			"pace": 3,
+			"put_off": false,
+			"quip": "",
+			"speed": 73.6191363798792,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "steward",
+			"name": "Lin Zhao",
+			"pace": 3,
+			"put_off": false,
+			"quip": "",
+			"speed": 75.0292078466316,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "steward",
+			"name": "Brenda Hartle",
+			"pace": 3,
+			"put_off": false,
+			"quip": "",
+			"speed": 74.2250978745914,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "steward",
+			"name": "Amit Desai",
+			"pace": 3,
+			"put_off": false,
+			"quip": "",
+			"speed": 70.4312746489592,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "steward",
+			"name": "Ken Sowerby",
+			"pace": 3,
+			"put_off": false,
+			"quip": "",
+			"speed": 71.515008250229,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "steward",
+			"name": "Alma Ashby",
+			"pace": 3,
+			"put_off": false,
+			"quip": "",
+			"speed": 71.8200601591712,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "steward",
+			"name": "Desmond Crump",
+			"pace": 3,
+			"put_off": false,
+			"quip": "",
+			"speed": 75.3975766346689,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "steward",
+			"name": "Maureen Pettifer",
+			"pace": 2,
+			"put_off": false,
+			"quip": "",
+			"speed": 68.0326945775719,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "steward",
+			"name": "Tariq Oyelaran",
+			"pace": 3,
+			"put_off": false,
+			"quip": "",
+			"speed": 74.5328713623479,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "steward",
+			"name": "Edna Wragg",
+			"pace": 4,
+			"put_off": false,
+			"quip": "",
+			"speed": 75.8568703721354,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "steward",
+			"name": "Lionel Gosling",
+			"pace": 3,
+			"put_off": false,
+			"quip": "",
+			"speed": 74.2535217366017,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "steward",
+			"name": "Chidi Nkemelu",
+			"pace": 3,
+			"put_off": false,
+			"quip": "",
+			"speed": 75.3055656099008,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "steward",
+			"name": "Pauline Truscott",
+			"pace": 3,
+			"put_off": false,
+			"quip": "",
+			"speed": 72.6728573058332,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "steward",
+			"name": "Arthur Bagley",
+			"pace": 3,
+			"put_off": false,
+			"quip": "",
+			"speed": 68.6210218221006,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "steward",
+			"name": "Mei Huang",
+			"pace": 2,
+			"put_off": false,
+			"quip": "",
+			"speed": 67.9694374908008,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "steward",
+			"name": "Derek Mould",
+			"pace": 3,
+			"put_off": false,
+			"quip": "",
+			"speed": 75.0927800917044,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "steward",
+			"name": "Nora Ferriby",
+			"pace": 3,
+			"put_off": false,
+			"quip": "",
+			"speed": 74.3477079090193,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "steward",
+			"name": "Sanjay Chowdhury",
+			"pace": 4,
+			"put_off": false,
+			"quip": "",
+			"speed": 76.8136832885224,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "steward",
+			"name": "Betty Sprott",
+			"pace": 3,
+			"put_off": false,
+			"quip": "",
+			"speed": 70.4806892895272,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "steward",
+			"name": "Oswald Kettle",
+			"pace": 3,
+			"put_off": false,
+			"quip": "",
+			"speed": 74.4395270938079,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "steward",
+			"name": "Grace Onions",
+			"pace": 3,
+			"put_off": false,
+			"quip": "",
+			"speed": 73.1571401054654,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "steward",
+			"name": "Vernon Pargeter",
+			"pace": 3,
+			"put_off": false,
+			"quip": "",
+			"speed": 73.5838015524119,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "steward",
+			"name": "Joyce Dabbs",
+			"pace": 3,
+			"put_off": false,
+			"quip": "",
+			"speed": 75.1057458943895,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "steward",
+			"name": "Marek Nowak",
+			"pace": 3,
+			"put_off": false,
+			"quip": "",
+			"speed": 69.7832586067811,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "steward",
+			"name": "Hazel Tibbs",
+			"pace": 3,
+			"put_off": false,
+			"quip": "",
+			"speed": 71.8005110566131,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "steward",
+			"name": "Cyril Ollerenshaw",
+			"pace": 3,
+			"put_off": false,
+			"quip": "",
+			"speed": 69.770069146937,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "steward",
+			"name": "Rita Raikes",
+			"pace": 2,
+			"put_off": false,
+			"quip": "",
+			"speed": 67.5674176761413,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "steward",
+			"name": "Emeka Fawcett",
+			"pace": 3,
+			"put_off": false,
+			"quip": "",
+			"speed": 72.3416414139543,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "steward",
+			"name": "Dot Binns",
+			"pace": 3,
+			"put_off": false,
+			"quip": "",
+			"speed": 71.8940259215371,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "steward",
+			"name": "Alan Loomes",
+			"pace": 3,
+			"put_off": false,
+			"quip": "",
+			"speed": 68.6155073157589,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "steward",
+			"name": "Vera Stott",
+			"pace": 4,
+			"put_off": false,
+			"quip": "",
+			"speed": 76.3682109485375,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "steward",
+			"name": "Hugo Hobday",
+			"pace": 4,
+			"put_off": false,
+			"quip": "",
+			"speed": 76.0936069404761,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "steward",
+			"name": "Peggy Mudge",
+			"pace": 2,
+			"put_off": false,
+			"quip": "",
+			"speed": 66.0346267589266,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "steward",
+			"name": "Ravi Clegg",
+			"pace": 4,
+			"put_off": false,
+			"quip": "",
+			"speed": 76.5053592762485,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "steward",
+			"name": "Elsie Blenkinsop",
+			"pace": 4,
+			"put_off": false,
+			"quip": "",
+			"speed": 76.9091167928442,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "cleaner",
+			"name": "Monty Vane",
+			"pace": 3,
+			"put_off": false,
+			"quip": "",
+			"speed": 69.5173374679476,
+			"trait": "",
+			"trips": 0,
+			"wage": 45.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "cleaner",
+			"name": "June Okoro",
+			"pace": 3,
+			"put_off": false,
+			"quip": "",
+			"speed": 71.0489972945359,
+			"trait": "",
+			"trips": 0,
+			"wage": 45.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "cleaner",
+			"name": "Ida Pettifer",
+			"pace": 3,
+			"put_off": false,
+			"quip": "",
+			"speed": 72.5395344126273,
+			"trait": "",
+			"trips": 0,
+			"wage": 45.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "cleaner",
+			"name": "Rupert Oyelaran",
+			"pace": 3,
+			"put_off": false,
+			"quip": "",
+			"speed": 72.6903561563768,
+			"trait": "",
+			"trips": 0,
+			"wage": 45.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "cleaner",
+			"name": "Shanice Wragg",
+			"pace": 3,
+			"put_off": false,
+			"quip": "",
+			"speed": 71.3921677550235,
+			"trait": "",
+			"trips": 0,
+			"wage": 45.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "cleaner",
+			"name": "Fergus Gosling",
+			"pace": 3,
+			"put_off": false,
+			"quip": "",
+			"speed": 73.5307483044459,
+			"trait": "",
+			"trips": 0,
+			"wage": 45.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "cleaner",
+			"name": "Lin Nkemelu",
+			"pace": 3,
+			"put_off": false,
+			"quip": "",
+			"speed": 74.4354146149157,
+			"trait": "",
+			"trips": 0,
+			"wage": 45.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "cleaner",
+			"name": "Brenda Truscott",
+			"pace": 2,
+			"put_off": false,
+			"quip": "",
+			"speed": 66.0573164341647,
+			"trait": "",
+			"trips": 0,
+			"wage": 45.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "cleaner",
+			"name": "Amit Bagley",
+			"pace": 2,
+			"put_off": false,
+			"quip": "",
+			"speed": 66.437411106429,
+			"trait": "",
+			"trips": 0,
+			"wage": 45.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "cleaner",
+			"name": "Ken Huang",
+			"pace": 3,
+			"put_off": false,
+			"quip": "",
+			"speed": 71.9142342059174,
+			"trait": "",
+			"trips": 0,
+			"wage": 45.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "cleaner",
+			"name": "Alma Mould",
+			"pace": 3,
+			"put_off": false,
+			"quip": "",
+			"speed": 69.2171022173603,
+			"trait": "",
+			"trips": 0,
+			"wage": 45.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "engineer",
+			"name": "Desmond Ferriby",
+			"pace": 3,
+			"put_off": false,
+			"quip": "",
+			"speed": 74.1255426100837,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "engineer",
+			"name": "Maureen Chowdhury",
+			"pace": 3,
+			"put_off": false,
+			"quip": "",
+			"speed": 70.9098317532825,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "engineer",
+			"name": "Tariq Sprott",
+			"pace": 3,
+			"put_off": false,
+			"quip": "",
+			"speed": 69.4947420111877,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "engineer",
+			"name": "Edna Kettle",
+			"pace": 4,
+			"put_off": false,
+			"quip": "",
+			"speed": 77.0327494121794,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "engineer",
+			"name": "Lionel Onions",
+			"pace": 3,
+			"put_off": false,
+			"quip": "",
+			"speed": 68.8275718773492,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "engineer",
+			"name": "Chidi Pargeter",
+			"pace": 4,
+			"put_off": false,
+			"quip": "",
+			"speed": 76.5464014471445,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "officer",
+			"name": "Pauline Dabbs",
+			"pace": 3,
+			"put_off": false,
+			"quip": "",
+			"speed": 74.4461417865155,
+			"trait": "",
+			"trips": 0,
+			"wage": 55.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "officer",
+			"name": "Arthur Nowak",
+			"pace": 2,
+			"put_off": false,
+			"quip": "",
+			"speed": 68.1954294886001,
+			"trait": "",
+			"trips": 0,
+			"wage": 55.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "officer",
+			"name": "Mei Tibbs",
+			"pace": 4,
+			"put_off": false,
+			"quip": "",
+			"speed": 76.2478169163086,
+			"trait": "",
+			"trips": 0,
+			"wage": 55.0,
+			"waited": 0
+		}
+	],
+	"demand": 0.8,
+	"engineers": 6,
+	"ent": {
+		"days": 0,
+		"kinds": [],
+		"sheet": []
+	},
+	"exc": {
+		"plan": {}
+	},
+	"follies": {
+		"lit": false,
+		"owned": [
+			"funnel"
+		]
+	},
+	"gazette": {
+		"history": [],
+		"stars": 1
+	},
+	"last_rowdy": 0,
+	"learned_rate": {},
+	"lifts": [
+		[
+			14,
+			12
+		],
+		[
+			32,
+			12
+		]
+	],
+	"money": 88000.0,
+	"newcomer_serial": 0,
+	"officers": 3,
+	"pay": 2,
+	"prices": {
+		"levels": {
+			"bar": 2,
+			"buffet": 2,
+			"casino": 2,
+			"fare": 2,
+			"pool": 2,
+			"shop": 2,
+			"theatre": 2
+		}
+	},
+	"prov": {
+		"capacity": 2000,
+		"stock": {
+			"drink": {
+				"standard": 0
+			},
+			"food": {
+				"decent": 0,
+				"fancy": 0,
+				"slop": 0
+			},
+			"gifts": {
+				"standard": 0
+			}
+		}
+	},
+	"rating": -1.0,
+	"refit": {
+		"levels": {
+			"engines": 0,
+			"gangway": 0,
+			"hold": 5,
+			"hull": 2,
+			"lifeboats": 5,
+			"livery": 0,
+			"pilot": 0,
+			"quarters": 0,
+			"sanitation": 0,
+			"stabilisers": 0,
+			"tenders": 0
+		},
+		"paid": 0.0
+	},
+	"reputation": 78.0,
+	"rooms": [
+		{
+			"cell": [
+				3,
+				7
+			],
+			"door": 1,
+			"type": "checkin",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				3,
+				11
+			],
+			"door": 1,
+			"type": "checkin",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				10,
+				6
+			],
+			"door": 0,
+			"type": "buffet",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				4,
+				3
+			],
+			"door": 0,
+			"type": "buffet",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				12,
+				14
+			],
+			"door": 2,
+			"type": "buffet",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				15,
+				7
+			],
+			"door": 0,
+			"type": "toilet",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				18,
+				7
+			],
+			"door": 0,
+			"type": "toilet",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				24,
+				7
+			],
+			"door": 0,
+			"type": "toilet",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				10,
+				11
+			],
+			"door": 2,
+			"type": "toilet",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				12,
+				11
+			],
+			"door": 2,
+			"type": "toilet",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				16,
+				11
+			],
+			"door": 2,
+			"type": "toilet",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				18,
+				11
+			],
+			"door": 2,
+			"type": "toilet",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				21,
+				7
+			],
+			"door": 0,
+			"type": "bar",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				22,
+				14
+			],
+			"door": 2,
+			"type": "bar",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				28,
+				5
+			],
+			"door": 0,
+			"type": "theatre",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				22,
+				11
+			],
+			"door": 2,
+			"type": "shop",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				27,
+				11
+			],
+			"door": 2,
+			"type": "pool",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				5,
+				14
+			],
+			"door": 2,
+			"type": "casino",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				22,
+				3
+			],
+			"door": 0,
+			"type": "mess",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				15,
+				4
+			],
+			"door": 0,
+			"type": "desk",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				10,
+				28
+			],
+			"door": 0,
+			"type": "buffet",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				4,
+				25
+			],
+			"door": 0,
+			"type": "buffet",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				5,
+				36
+			],
+			"door": 2,
+			"type": "buffet",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				15,
+				29
+			],
+			"door": 0,
+			"type": "toilet",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				18,
+				29
+			],
+			"door": 0,
+			"type": "toilet",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				24,
+				29
+			],
+			"door": 0,
+			"type": "toilet",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				10,
+				33
+			],
+			"door": 2,
+			"type": "toilet",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				12,
+				33
+			],
+			"door": 2,
+			"type": "toilet",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				16,
+				33
+			],
+			"door": 2,
+			"type": "toilet",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				18,
+				33
+			],
+			"door": 2,
+			"type": "toilet",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				21,
+				29
+			],
+			"door": 0,
+			"type": "bar",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				22,
+				33
+			],
+			"door": 2,
+			"type": "bar",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				28,
+				27
+			],
+			"door": 0,
+			"type": "theatre",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				22,
+				36
+			],
+			"door": 2,
+			"type": "shop",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				27,
+				33
+			],
+			"door": 2,
+			"type": "pool",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				22,
+				25
+			],
+			"door": 0,
+			"type": "mess",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				2,
+				0
+			],
+			"door": 0,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				2,
+				18
+			],
+			"door": 2,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				2,
+				22
+			],
+			"door": 0,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				2,
+				40
+			],
+			"door": 2,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				5,
+				0
+			],
+			"door": 0,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				5,
+				18
+			],
+			"door": 2,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				5,
+				22
+			],
+			"door": 0,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				5,
+				40
+			],
+			"door": 2,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				8,
+				0
+			],
+			"door": 0,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				8,
+				18
+			],
+			"door": 2,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				8,
+				22
+			],
+			"door": 0,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				8,
+				40
+			],
+			"door": 2,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				11,
+				0
+			],
+			"door": 0,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				11,
+				18
+			],
+			"door": 2,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				11,
+				22
+			],
+			"door": 0,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				11,
+				40
+			],
+			"door": 2,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				14,
+				0
+			],
+			"door": 0,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				14,
+				18
+			],
+			"door": 2,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				14,
+				22
+			],
+			"door": 0,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				14,
+				40
+			],
+			"door": 2,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				17,
+				0
+			],
+			"door": 0,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				17,
+				18
+			],
+			"door": 2,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				17,
+				22
+			],
+			"door": 0,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				17,
+				40
+			],
+			"door": 2,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				20,
+				0
+			],
+			"door": 0,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				20,
+				18
+			],
+			"door": 2,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				20,
+				22
+			],
+			"door": 0,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				20,
+				40
+			],
+			"door": 2,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				23,
+				0
+			],
+			"door": 0,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				23,
+				18
+			],
+			"door": 2,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				23,
+				22
+			],
+			"door": 0,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				23,
+				40
+			],
+			"door": 2,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				26,
+				0
+			],
+			"door": 0,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				26,
+				18
+			],
+			"door": 2,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				26,
+				22
+			],
+			"door": 0,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				26,
+				40
+			],
+			"door": 2,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				29,
+				0
+			],
+			"door": 0,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				29,
+				18
+			],
+			"door": 2,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				29,
+				22
+			],
+			"door": 0,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				29,
+				40
+			],
+			"door": 2,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				32,
+				0
+			],
+			"door": 0,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				32,
+				18
+			],
+			"door": 2,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				32,
+				22
+			],
+			"door": 0,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				32,
+				40
+			],
+			"door": 2,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				10,
+				25
+			],
+			"door": 0,
+			"type": "suite",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				12,
+				37
+			],
+			"door": 2,
+			"type": "suite",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				13,
+				25
+			],
+			"door": 0,
+			"type": "suite",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				15,
+				37
+			],
+			"door": 2,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				16,
+				25
+			],
+			"door": 0,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				18,
+				37
+			],
+			"door": 2,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				10,
+				3
+			],
+			"door": 0,
+			"type": "shop",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				18,
+				3
+			],
+			"door": 0,
+			"type": "desk",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				26,
+				3
+			],
+			"door": 0,
+			"type": "shop",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				30,
+				3
+			],
+			"door": 3,
+			"type": "shop",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				34,
+				11
+			],
+			"door": 2,
+			"type": "bar",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				34,
+				13
+			],
+			"door": 3,
+			"type": "pool",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				17,
+				14
+			],
+			"door": 2,
+			"type": "sickbay",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				28,
+				15
+			],
+			"door": 3,
+			"type": "desk",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				10,
+				15
+			],
+			"door": 2,
+			"type": "desk",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				1,
+				14
+			],
+			"door": 2,
+			"type": "buffet",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				1,
+				28
+			],
+			"door": 0,
+			"type": "casino",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				6,
+				33
+			],
+			"door": 2,
+			"type": "desk",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				26,
+				25
+			],
+			"door": 0,
+			"type": "shop",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				30,
+				25
+			],
+			"door": 3,
+			"type": "shop",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				34,
+				27
+			],
+			"door": 0,
+			"type": "sickbay",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				34,
+				33
+			],
+			"door": 2,
+			"type": "bar",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				34,
+				36
+			],
+			"door": 2,
+			"type": "shop",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				1,
+				36
+			],
+			"door": 2,
+			"type": "buffet",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				38,
+				7
+			],
+			"door": 0,
+			"type": "toilet",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				38,
+				11
+			],
+			"door": 2,
+			"type": "toilet",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				31,
+				15
+			],
+			"door": 2,
+			"type": "toilet",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				38,
+				29
+			],
+			"door": 0,
+			"type": "toilet",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				31,
+				37
+			],
+			"door": 2,
+			"type": "toilet",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				28,
+				37
+			],
+			"door": 1,
+			"type": "toilet",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				37,
+				33
+			],
+			"door": 2,
+			"type": "buffet",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				34,
+				4
+			],
+			"door": 0,
+			"type": "table",
+			"wear": 0.0
+		}
+	],
+	"saved_at": "2026-12-30 21:55:08",
+	"season": {
+		"asked": 0,
+		"begun": false,
+		"card": "",
+		"last": "",
+		"log": [],
+		"offers": [],
+		"past": [],
+		"pennants": [],
+		"sailed": 0,
+		"size": 0
+	},
+	"signed_acts": [],
+	"stairs": [
+		[
+			8,
+			6
+		],
+		[
+			20,
+			12
+		],
+		[
+			26,
+			6
+		],
+		[
+			5,
+			12
+		],
+		[
+			33,
+			13
+		]
+	],
+	"stewards": 38,
+	"stops": [
+		"toga_major"
+	],
+	"ticket_price": 192.0,
+	"unlocked": [
+		"port_sunburn",
+		"flipflop_cay",
+		"sangria_sands",
+		"toga_major"
+	],
+	"upper_deck": true,
+	"v_prov": 0.0,
+	"version": 1,
+	"voyage": 31,
+	"walls": [
+		[
+			1,
+			6
+		],
+		[
+			1,
+			13
+		],
+		[
+			2,
+			6
+		],
+		[
+			2,
+			13
+		]
+	],
+	"weather": {
+		"prev": 0,
+		"roll": 0.384409844875336,
+		"round": false
+	}
+}

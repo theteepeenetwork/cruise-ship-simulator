@@ -1,0 +1,752 @@
+{
+	"applicants": [
+		{
+			"face": "nigel_haddock",
+			"job": "steward",
+			"name": "Nigel Haddock",
+			"pace": 3,
+			"quip": "Smells faintly of kippers. Denies owning any kippers.",
+			"trait": ""
+		},
+		{
+			"face": "winifred_strand",
+			"job": "steward",
+			"name": "Winifred Strand",
+			"pace": 3,
+			"quip": "Has excellent sea legs. Will not say whose.",
+			"trait": ""
+		},
+		{
+			"face": "colin_bathgate",
+			"job": "steward",
+			"name": "Colin Bathgate",
+			"pace": 4,
+			"quip": "Gets seasick in the bath.",
+			"trait": "lingerer"
+		},
+		{
+			"face": "priya_nair",
+			"job": "steward",
+			"name": "Priya Nair",
+			"pace": 2,
+			"quip": "Left the last ship in a hurry, and in its lifeboat.",
+			"trait": "lingerer"
+		},
+		{
+			"face": "edmund_stray",
+			"job": "steward",
+			"name": "Edmund Stray",
+			"pace": 2,
+			"quip": "Has been marooned twice. Once by request.",
+			"trait": ""
+		},
+		{
+			"face": "beryl_gullick",
+			"job": "steward",
+			"name": "Beryl Gullick",
+			"pace": 3,
+			"quip": "Salutes every seagull. They have begun saluting back.",
+			"trait": "napper"
+		},
+		{
+			"face": "rosalind_swann",
+			"job": "steward",
+			"name": "Rosalind Swann",
+			"pace": 3,
+			"quip": "Folds a towel swan that looks disappointed in you.",
+			"trait": "grump"
+		},
+		{
+			"face": "trevor_corke",
+			"job": "steward",
+			"name": "Trevor Corke",
+			"pace": 3,
+			"quip": "Lists \"floating\" under qualifications.",
+			"trait": ""
+		},
+		{
+			"face": "marguerite_lightbody",
+			"job": "steward",
+			"name": "Marguerite Lightbody",
+			"pace": 1,
+			"quip": "Three glowing references, all from the same lighthouse.",
+			"trait": ""
+		},
+		{
+			"face": "idris_penhallow",
+			"job": "steward",
+			"name": "Idris Penhallow",
+			"pace": 3,
+			"quip": "Believes the horizon is getting closer. Is keeping notes.",
+			"trait": "grump"
+		},
+		{
+			"face": "sunita_rao",
+			"job": "steward",
+			"name": "Sunita Rao",
+			"pace": 3,
+			"quip": "Rang the dinner gong at a funeral. Was asked back.",
+			"trait": ""
+		},
+		{
+			"face": "gordon_bellweather",
+			"job": "steward",
+			"name": "Gordon Bellweather",
+			"pace": 2,
+			"quip": "Calls everyone Captain, except the captain.",
+			"trait": ""
+		},
+		{
+			"face": "constance_dore",
+			"job": "steward",
+			"name": "Constance Dore",
+			"pace": 3,
+			"quip": "Asked at the interview whether the ship comes back.",
+			"trait": "tireless"
+		},
+		{
+			"face": "percival_frost",
+			"job": "steward",
+			"name": "Percival Frost",
+			"pace": 3,
+			"quip": "Has never seen an iceberg. Says this a little too quickly.",
+			"trait": "charmer"
+		},
+		{
+			"face": "kwame_mensah",
+			"job": "steward",
+			"name": "Kwame Mensah",
+			"pace": 1,
+			"quip": "Previous ship is now a very popular reef.",
+			"trait": ""
+		},
+		{
+			"face": "olive_tranter",
+			"job": "steward",
+			"name": "Olive Tranter",
+			"pace": 3,
+			"quip": "Always knows where the exits are. Keeps looking at them.",
+			"trait": "napper"
+		},
+		{
+			"face": "hamish_dunnock",
+			"job": "steward",
+			"name": "Hamish Dunnock",
+			"pace": 3,
+			"quip": "Learned to wave from a leaflet. Has lost page two.",
+			"trait": "gulper"
+		},
+		{
+			"face": "leila_haddad",
+			"job": "steward",
+			"name": "Leila Haddad",
+			"pace": 4,
+			"quip": "Claims to have met the Bermuda Triangle socially.",
+			"trait": "grump"
+		},
+		{
+			"face": "bartholomew_winterbottom",
+			"job": "steward",
+			"name": "Bartholomew Winterbottom",
+			"pace": 3,
+			"quip": "Wears a lifejacket to bed. Wears two on Thursdays.",
+			"trait": "charmer"
+		},
+		{
+			"face": "doreen_marsh",
+			"job": "steward",
+			"name": "Doreen Marsh",
+			"pace": 3,
+			"quip": "Thinks port is a drink and starboard is a slightly worse one.",
+			"trait": "gulper"
+		},
+		{
+			"face": "stanley_thwaite",
+			"job": "steward",
+			"name": "Stanley Thwaite",
+			"pace": 5,
+			"quip": "Sacked from a submarine for airing the rooms.",
+			"trait": ""
+		},
+		{
+			"face": "philippa_quill",
+			"job": "steward",
+			"name": "Philippa Quill",
+			"pace": 3,
+			"quip": "Rehearsed \"do not panic\" in the mirror. The mirror panicked.",
+			"trait": ""
+		},
+		{
+			"face": "omar_siddiqui",
+			"job": "steward",
+			"name": "Omar Siddiqui",
+			"pace": 2,
+			"quip": "Can say \"nearly there\" in nine tones. None of them are true.",
+			"trait": "grump"
+		},
+		{
+			"face": "agnes_merriweather",
+			"job": "steward",
+			"name": "Agnes Merriweather",
+			"pace": 2,
+			"quip": "Brings a personal teaspoon. Counts it at night.",
+			"trait": "napper"
+		},
+		{
+			"face": "clive_spooner",
+			"job": "steward",
+			"name": "Clive Spooner",
+			"pace": 4,
+			"quip": "Carries a spare anchor in case the ship forgets.",
+			"trait": "lingerer"
+		},
+		{
+			"face": "enid_swabey",
+			"job": "cleaner",
+			"name": "Enid Swabey",
+			"pace": 3,
+			"quip": "Swabs the deck in one direction only. Will not discuss the other.",
+			"trait": ""
+		},
+		{
+			"face": "walter_finch",
+			"job": "cleaner",
+			"name": "Walter Finch",
+			"pace": 1,
+			"quip": "Once lost a mop overboard. Still writes to it.",
+			"trait": "lingerer"
+		},
+		{
+			"face": "hilda_grimshaw",
+			"job": "cleaner",
+			"name": "Hilda Grimshaw",
+			"pace": 4,
+			"quip": "Speaks fondly of a stain in Cabin 12. It was the one that got away.",
+			"trait": ""
+		},
+		{
+			"face": "tomasz_zielinski",
+			"job": "cleaner",
+			"name": "Tomasz Zielinski",
+			"pace": 3,
+			"quip": "Says a bucket is just a very small ship facing upwards.",
+			"trait": "tireless"
+		},
+		{
+			"face": "yvonne_dunster",
+			"job": "cleaner",
+			"name": "Yvonne Dunster",
+			"pace": 3,
+			"quip": "Sorts dust by ocean.",
+			"trait": "gulper"
+		},
+		{
+			"face": "ralph_handley",
+			"job": "cleaner",
+			"name": "Ralph Handley",
+			"pace": 3,
+			"quip": "Has polished one door handle since Dover. We have not been to Dover.",
+			"trait": "gulper"
+		},
+		{
+			"face": "mabel_tidey",
+			"job": "cleaner",
+			"name": "Mabel Tidey",
+			"pace": 4,
+			"quip": "Mistook a life raft for a bath mat. Would do it again.",
+			"trait": "tireless"
+		},
+		{
+			"face": "femi_adeyemi",
+			"job": "cleaner",
+			"name": "Femi Adeyemi",
+			"pace": 4,
+			"quip": "Puts out the Wet Floor signs facing the sea.",
+			"trait": "leaner"
+		},
+		{
+			"face": "horace_lumley",
+			"job": "cleaner",
+			"name": "Horace Lumley",
+			"pace": 4,
+			"quip": "Hoovers at night, in the dark, without the hoover.",
+			"trait": "scrubber"
+		},
+		{
+			"face": "sandy_shawcross",
+			"job": "cleaner",
+			"name": "Sandy Shawcross",
+			"pace": 3,
+			"quip": "Once tried to sweep a beach. Felt it was going well.",
+			"trait": "scrubber"
+		},
+		{
+			"face": "gladys_spong",
+			"job": "cleaner",
+			"name": "Gladys Spong",
+			"pace": 2,
+			"quip": "Names every sponge. Is not speaking to Gerald.",
+			"trait": "leaner"
+		},
+		{
+			"face": "kenji_mori",
+			"job": "cleaner",
+			"name": "Kenji Mori",
+			"pace": 4,
+			"quip": "Bleached a pirate flag on the last ship. They surrendered by lunch.",
+			"trait": "gulper"
+		},
+		{
+			"face": "dilys_stairmand",
+			"job": "cleaner",
+			"name": "Dilys Stairmand",
+			"pace": 3,
+			"quip": "Takes the lift to clean the stairs, and the stairs to clean the lift.",
+			"trait": "scrubber"
+		},
+		{
+			"face": "norman_matlock",
+			"job": "cleaner",
+			"name": "Norman Matlock",
+			"pace": 3,
+			"quip": "Wipes both feet on the way out, to protect the sea.",
+			"trait": "tireless"
+		},
+		{
+			"face": "cuthbert_smallbone",
+			"job": "cleaner",
+			"name": "Cuthbert Smallbone",
+			"pace": 4,
+			"quip": "Asked where the dirt goes. Nobody knew. Has not slept since.",
+			"trait": "tireless"
+		},
+		{
+			"face": "",
+			"job": "engineer",
+			"name": "Mavis Sprocket",
+			"pace": 3,
+			"quip": "Mended a lighthouse once. It now also picks up Radio 2.",
+			"trait": "napper"
+		},
+		{
+			"face": "",
+			"job": "engineer",
+			"name": "Gareth Flange",
+			"pace": 2,
+			"quip": "Calls every machine 'she'. Including the toaster. Especially the toaster.",
+			"trait": "gulper"
+		},
+		{
+			"face": "",
+			"job": "engineer",
+			"name": "Olwen Grommet",
+			"pace": 3,
+			"quip": "Has never lost a spanner. Has lost three apprentices.",
+			"trait": ""
+		},
+		{
+			"face": "",
+			"job": "engineer",
+			"name": "Sidney Bodge",
+			"pace": 3,
+			"quip": "His repairs are temporary. Some are older than the ship.",
+			"trait": "lingerer"
+		},
+		{
+			"face": "",
+			"job": "engineer",
+			"name": "Delyth Cogwell",
+			"pace": 1,
+			"quip": "Can hear a loose bolt two decks away. Cannot hear the dinner gong.",
+			"trait": "lingerer"
+		},
+		{
+			"face": "",
+			"job": "engineer",
+			"name": "Barry Lagging",
+			"pace": 3,
+			"quip": "Sucks his teeth before every job. It is the only part that is free.",
+			"trait": "manual"
+		},
+		{
+			"face": "",
+			"job": "engineer",
+			"name": "Fraser McWhirr",
+			"pace": 2,
+			"quip": "Says she cannae take any more. She usually can.",
+			"trait": "napper"
+		},
+		{
+			"face": "",
+			"job": "engineer",
+			"name": "Nadia Welder",
+			"pace": 3,
+			"quip": "Owns eleven kinds of tape and trusts two of them.",
+			"trait": "tireless"
+		},
+		{
+			"face": "",
+			"job": "officer",
+			"name": "Constance Belay",
+			"pace": 3,
+			"quip": "Twenty years on the door of a Bridlington ballroom. Has heard all the songs.",
+			"trait": "napper"
+		},
+		{
+			"face": "",
+			"job": "officer",
+			"name": "Hamish Brigg",
+			"pace": 4,
+			"quip": "Can clear a bar by clearing his throat.",
+			"trait": "blind"
+		},
+		{
+			"face": "",
+			"job": "officer",
+			"name": "Winifred Stern",
+			"pace": 2,
+			"quip": "Confiscated a trombone in 1998. Still has it.",
+			"trait": "firm"
+		},
+		{
+			"face": "",
+			"job": "officer",
+			"name": "Clive Bulwark",
+			"pace": 4,
+			"quip": "Says 'Now then' and means all of it.",
+			"trait": "napper"
+		},
+		{
+			"face": "",
+			"job": "officer",
+			"name": "Dilys Ironside",
+			"pace": 4,
+			"quip": "Has escorted an entire stag party to bed. Twice. The same one.",
+			"trait": "gulper"
+		},
+		{
+			"face": "",
+			"job": "officer",
+			"name": "Obadiah Truncheon",
+			"pace": 2,
+			"quip": "The surname is a coincidence. He would like that understood.",
+			"trait": ""
+		},
+		{
+			"face": "",
+			"job": "officer",
+			"name": "Maud Halyard",
+			"pace": 4,
+			"quip": "Walks so quietly that the rowdy sober up out of fright.",
+			"trait": "firm"
+		},
+		{
+			"face": "",
+			"job": "officer",
+			"name": "Percy Lightfoot",
+			"pace": 3,
+			"quip": "Believes in second chances. Keeps a list of who has had theirs.",
+			"trait": "lingerer"
+		}
+	],
+	"career": {
+		"best": {},
+		"cruises": 0,
+		"done": [
+			"mod_cons",
+			"first_refit"
+		],
+		"last": {},
+		"ports": [],
+		"s_golden": 0,
+		"s_profit": 0,
+		"t_covers": 0,
+		"t_pax": 0,
+		"t_profit": 0.0,
+		"t_spa": 0,
+		"t_swells": 0,
+		"t_tours": 0,
+		"version": 1
+	},
+	"carpets": [],
+	"charters": {
+		"earned": 0.0,
+		"fare": 2,
+		"last": "",
+		"lost": 0,
+		"offer": "",
+		"size": 0,
+		"taken": false,
+		"won": 0
+	},
+	"cleaners": 1,
+	"crew": [
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "steward",
+			"name": "Ida Blenkinsop",
+			"pace": 4,
+			"put_off": false,
+			"quip": "",
+			"speed": 77.7684412178789,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "steward",
+			"name": "Rupert Vane",
+			"pace": 4,
+			"put_off": false,
+			"quip": "",
+			"speed": 76.2283192907724,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "steward",
+			"name": "Shanice Okoro",
+			"pace": 2,
+			"put_off": false,
+			"quip": "",
+			"speed": 68.1149907456579,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "cleaner",
+			"name": "Fergus Tate",
+			"pace": 3,
+			"put_off": false,
+			"quip": "",
+			"speed": 73.6191363798792,
+			"trait": "",
+			"trips": 0,
+			"wage": 45.0,
+			"waited": 0
+		},
+		{
+			"ask": 0.0,
+			"face": "",
+			"job": "steward",
+			"name": "Lin Zhao",
+			"pace": 3,
+			"put_off": false,
+			"quip": "",
+			"speed": 75.0292078466316,
+			"trait": "",
+			"trips": 0,
+			"wage": 60.0,
+			"waited": 0
+		}
+	],
+	"demand": 0.8,
+	"engineers": 0,
+	"ent": {
+		"days": 0,
+		"kinds": [],
+		"sheet": []
+	},
+	"exc": {
+		"plan": {}
+	},
+	"follies": {
+		"lit": false,
+		"owned": []
+	},
+	"gazette": {
+		"history": [],
+		"stars": 1
+	},
+	"last_rowdy": 0,
+	"learned_rate": {},
+	"lifts": [],
+	"money": 7300.0,
+	"newcomer_serial": 0,
+	"officers": 0,
+	"pay": 2,
+	"prices": {
+		"levels": {
+			"bar": 2,
+			"buffet": 2,
+			"casino": 2,
+			"fare": 2,
+			"pool": 2,
+			"shop": 2,
+			"theatre": 2
+		}
+	},
+	"prov": {
+		"capacity": 360,
+		"stock": {
+			"drink": {
+				"standard": 0
+			},
+			"food": {
+				"decent": 0,
+				"fancy": 0,
+				"slop": 0
+			},
+			"gifts": {
+				"standard": 0
+			}
+		}
+	},
+	"rating": -1.0,
+	"refit": {
+		"levels": {
+			"engines": 0,
+			"gangway": 0,
+			"hold": 0,
+			"hull": 0,
+			"lifeboats": 0,
+			"livery": 0,
+			"pilot": 1,
+			"quarters": 0,
+			"sanitation": 1,
+			"stabilisers": 0,
+			"tenders": 0
+		},
+		"paid": 1900.0
+	},
+	"reputation": 60.0,
+	"rooms": [
+		{
+			"cell": [
+				3,
+				7
+			],
+			"door": 1,
+			"type": "checkin",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				10,
+				8
+			],
+			"door": 0,
+			"type": "buffet",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				17,
+				5
+			],
+			"door": 0,
+			"type": "toilet",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				22,
+				8
+			],
+			"door": 1,
+			"type": "bar",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				16,
+				13
+			],
+			"door": 2,
+			"type": "mess",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				2,
+				0
+			],
+			"door": 0,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				5,
+				0
+			],
+			"door": 0,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				8,
+				0
+			],
+			"door": 0,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				11,
+				0
+			],
+			"door": 0,
+			"type": "cabins",
+			"wear": 0.0
+		},
+		{
+			"cell": [
+				22,
+				14
+			],
+			"door": 2,
+			"type": "bar",
+			"wear": 0.0
+		}
+	],
+	"saved_at": "2026-12-30 21:55:06",
+	"season": {
+		"asked": 0,
+		"begun": false,
+		"card": "",
+		"last": "",
+		"log": [],
+		"offers": [],
+		"past": [],
+		"pennants": [],
+		"sailed": 0,
+		"size": 0
+	},
+	"signed_acts": [],
+	"stairs": [],
+	"stewards": 4,
+	"stops": [
+		"sangria_sands"
+	],
+	"ticket_price": 192.0,
+	"unlocked": [
+		"port_sunburn",
+		"flipflop_cay",
+		"sangria_sands"
+	],
+	"upper_deck": false,
+	"v_prov": 0.0,
+	"version": 1,
+	"voyage": 2,
+	"walls": [],
+	"weather": {
+		"prev": 0,
+		"roll": 0.384409844875336,
+		"round": false
+	}
+}

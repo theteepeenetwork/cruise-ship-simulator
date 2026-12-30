@@ -37,7 +37,10 @@ func setup(game) -> void:
 	g = game
 
 
-func fake_click(pos: Vector2) -> void:
+func fake_click(flat: Vector2) -> void:
+	# A click on a place on deck, turned into the spot on the screen where the player would see it.
+	g.view.look(0.0)
+	var pos: Vector2 = g.view.iso.to_view(flat)
 	var ev := InputEventMouseButton.new()
 	ev.button_index = MOUSE_BUTTON_LEFT
 	ev.pressed = true
@@ -45,7 +48,8 @@ func fake_click(pos: Vector2) -> void:
 	g._unhandled_input(ev)
 
 
-func fake_drag(pos: Vector2) -> void:
+func fake_drag(flat: Vector2) -> void:
+	var pos: Vector2 = g.view.iso.to_view(flat)
 	var ev := InputEventMouseMotion.new()
 	ev.button_mask = MOUSE_BUTTON_MASK_LEFT
 	ev.position = pos
@@ -95,6 +99,47 @@ func input_self_test() -> void:
 	g.unlocked = keep_unlocked
 	g.money = keep_money
 	print("INPUT SELF-TEST: ", "PASS" if ok else "FAIL")
+
+
+func click_test() -> void:
+	# At every zoom, from the whole ship to as close as it goes, on each deck: the middle and the four corners of each square, turned into a
+	# place on the screen and back, must come out as the square it was. Walls do not come into it: what is picked is always the deck itself.
+	var view = g.view
+	var deck_was: int = g.view_deck
+	var bad := 0
+	var tried := 0
+	view.look(0.0)
+	for d in (2 if g.upper_deck else 1):
+		g.view_deck = d
+		view.whole = true
+		view.look(1.0)
+		var z: float = view.iso.zoom
+		while z <= view.NEAREST:
+			for x in g.GW:
+				for y in g.GH:
+					var c := Vector2i(x, y + d * g.DECK_OFF)
+					if not g.is_deck(c):
+						continue
+					for off in [Vector2.ZERO, Vector2(-13, -13), Vector2(13, -13), Vector2(-13, 13), Vector2(13, 13)]:
+						tried += 1
+						if g.mouse_tile(view.iso.to_view(g.centre(c) + off)) != c:
+							bad += 1
+			view.zoom_by(1.12, Vector2(500 + d * 90, 300))
+			if is_equal_approx(view.iso.zoom, z):
+				break
+			z = view.iso.zoom
+	# People are clicked where they are seen: by the shoes, the middle or the hat.
+	var missed := 0
+	for up in [0.05, 0.5, 1.0]:
+		var feet: Vector2 = g.centre(Vector2i(15, 9 + g.view_deck * g.DECK_OFF))
+		var at: Vector2 = view.iso.to_view(feet, up)
+		g.click_px = [0.1, 0.4, 0.7, 1.0].map(func(h): return view.iso.from_view(at, g.view_deck, h))
+		if g.click_reach(feet) > 11.0:
+			missed += 1
+	view.whole = true
+	g.view_deck = deck_was
+	view.look(1.0)
+	print("CLICK TEST: %s  (%d places on deck, %d picked wrong; %d of 3 people missed)" % ["PASS" if bad == 0 and missed == 0 and tried > 5000 else "FAIL", tried, bad, missed])
 
 
 func old_saves(dirs: PackedStringArray) -> void:
@@ -194,6 +239,7 @@ func old_saves(dirs: PackedStringArray) -> void:
 
 
 func save_self_test() -> void:
+	click_test()
 	# Save the demo ship, wreck it, load it back and compare.
 	g.prices.set_level("bar", 3)
 	g.refit.set_level("engines", 2)

@@ -4,7 +4,8 @@ Branch `decks`, cut from `main` at b61abe2. Owner's brief: turn the flat, straig
 ship seen at an angle, that grows deck by deck and then by moving to a bigger ship. One planned stop, at the end of
 stage 1. Push the branch and open a pull request at the end; the owner merges.
 
-**Where it stands (30 December 2026):** stage 1 done. Waiting for the owner to choose the look. No game code changed yet.
+**Where it stands (30 December 2026):** stages 1 and 2 done. The owner chose 3D. Stage 3 is next.
+The owner then asked for **modular rooms**: see "Stage 6" for what must be settled with them first.
 
 ## The picture
 
@@ -23,8 +24,8 @@ Five cartoon mock-ups of a cruise game from the owner. They are not in the repo;
 
 ## Stage 1: the look
 
-`prototypes/look/` holds one scene made two ways from one layout (`layout.gd`) and one pair of view functions (`iso.gd`).
-All of the art is made in code. Run it with:
+`prototypes/look/` (removed in stage 2; see commit 935462a) held one scene made two ways from one layout (`layout.gd`) and one pair of view functions (`iso.gd`).
+All of the art is made in code. It was run with:
 
     godot --path . res://prototypes/look/look.tscn -- --look=3d      (or --look=2d; --people=200; --simple; --time; --check)
 
@@ -72,6 +73,13 @@ pixel, at three zoom levels and two heights (`--check`).
 6. Simple detail: no outlines, shadows or smoothing.
 7. Proof: `seed_check` IDENTICAL for all three ships, all suites, a click test at every zoom level. Delete `prototypes/`.
 
+**Done.** `seed_check` IDENTICAL for all three; 19 suites and both self-tests pass; `CLICK TEST` (in `--savetest`) picks
+50,700 places right out of 50,700; same speed run as below: 7.73 ms average, 99 in 100 under 8.3 ms, none of 6,000 over 16 ms.
+`tests/seed_check.sh` itself had to be mended for the Mac's `grep`; the baselines did not change.
+How it is built: `ship3d.gd` draws the ship in batches (one per piece of furniture, shape of room, kind of person and pose);
+`ship_view.gd` is the flat layer on top and the camera; `pieces3d.gd` has each piece of furniture on its own, with its seats,
+and a recipe of pieces for each room, which is what modular rooms will need; `iso.gd` is the only way there and back.
+
 ## Stage 3: decks
 
 1. Replace "upper or not" with a deck number everywhere: `deck_of`, `upper_deck`, stairs, lifts, `find_path` over any number of flights.
@@ -101,6 +109,19 @@ careers: decks before the medium ship, 200 seats in 20 to 30 cruises, no step lo
 Tour, Purser's Advice, Dry Dock, goals, tannoy, README, new layouts for the career captain, test ships and the five
 mouse playtests. Then play it by mouse, fix what confuses, take the final pictures, open the pull request.
 
+## Stage 6: modular rooms (asked for on 30 December, after stage 1)
+
+The owner, in their words: "Modular rooms like theme hospital with furniture on a pre-defined shape, rather than premade
+ploppable rooms." So: drag out a room's shape, choose its door, then place the furniture inside it. This replaces the
+brief's "every room keeps its current size in squares". Stages 3 to 5 go first; furniture is already separate pieces.
+
+To settle with the owner before building it:
+- How many a room serves: by its furniture (each table seats two, each bed sleeps one)? That changes the balance.
+- What is paid for: floor by the square plus each piece, or only the pieces?
+- The smallest size and the must-have pieces for each room, and whether a room short of one stays shut.
+- Old saves: load each room as today's shape with today's furniture (suggested), or refund it?
+- Is there still a one-click "standard room" for players who do not want to furnish (suggested: yes)?
+
 ## Saves
 
 The owner's save folder is copied to `~/cruise-shipulator-saves-backup-2026-12-30` and, after they played on,
@@ -110,3 +131,4 @@ The owner's save folder is copied to `~/cruise-shipulator-saves-backup-2026-12-3
 ## Log
 
 - **30 Dec 2026:** branch cut. Nothing uncommitted needed saving: the working copy was clean, and the older copy in Documents holds only work already on `main`. Stage 1 built, timed and compared.
+- **30 Dec 2026:** the owner chose 3D, and asked for modular rooms. Stage 2 built. Careers on the unchanged game reach 200 seats at cruise 17, 20, 21, 19, 19 and 19 (seeds 1 to 6), not the 20 to 25 the brief remembers.

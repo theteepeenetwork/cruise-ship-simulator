@@ -5,7 +5,7 @@ G="${GODOT:-godot}"
 cd "$(dirname "$0")/.."
 ok=0
 run() { # name, flags
-  "$G" --headless --path . -- --autotest --seed=7 $2 2>&1 | grep -v "^Godot Engine\|^$\|^OpenGL\|^Vulkan" > "tests/baseline/$1.new" &
+  "$G" --headless --path . -- --autotest --seed=7 $2 2>&1 | grep -vE "^Godot Engine|^$|^OpenGL|^Vulkan" > "tests/baseline/$1.new" &
 }
 run default ""; run starter "--starter"; run upper "--upper --upperextra --stairs=1 --lifts=1"; wait
 for n in default starter upper; do

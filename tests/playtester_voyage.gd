@@ -374,7 +374,7 @@ func crew_of(role: String) -> Array:
 
 # ---------------------------------------------------------------- the deck
 func tile_px(c: Vector2i) -> Vector2:
-	return g.tile_rect(c).get_center() + Vector2(0, g.view_shift - g.view_deck * g.DECK_OFF * g.TILE)
+	return g.view.iso.to_view(g.centre(c))
 
 
 func quiet_spot(r) -> Vector2:

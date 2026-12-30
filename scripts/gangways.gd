@@ -88,15 +88,9 @@ func gate(g, p) -> Vector2i:
 	return all[p.gate % all.size()]
 
 
-# ---------------------------------------------------------------- the drawing, on the main deck
+# ---------------------------------------------------------------- their names, on the main deck. The gangways themselves are in scripts/ship3d.gd
 func draw(ci: CanvasItem, g, view) -> void:
 	var all: Array = gates(g)
 	for k in all.size():
-		var r: Rect2 = g.tile_rect(all[k])
-		ci.draw_rect(Rect2(r.position - Vector2(14, 0), Vector2(r.size.x + 14, r.size.y)), Color(0.24, 0.26, 0.3))
-		for i in 4:
-			ci.draw_rect(Rect2(r.position + Vector2(-10 + i * 10, 2), Vector2(5, r.size.y - 4)), Color(0.95, 0.78, 0.25))
-		for y in [0.0, r.size.y - 2.0]:
-			ci.draw_rect(Rect2(r.position + Vector2(-14, y), Vector2(r.size.x + 14, 2)), view.BRASS)
-	for k in all.size():      # the names last, so that no gangway is laid over its neighbour's
-		view.label(ci, g.tile_rect(all[k]).position + Vector2(2, -3), "GANGWAY" if k == 0 else "No. %d" % (k + 1), 9)
+		var at: Vector2 = view.iso.to_view(g.tile_rect(all[k]).position + Vector2(-20, 15), 0.95)
+		view.label(ci, at - Vector2(26 if k == 0 else 12, 0), "GANGWAY" if k == 0 else "No. %d" % (k + 1), 10)

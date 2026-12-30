@@ -1,8 +1,8 @@
 extends Node2D
 # Cruise Shipulator - the pennants won in the Gazette's Season (scripts/season.gd), flying on the ship.
 #
-# A child of the ship's view, like the follies: a dressing line from the bow down the starboard side, over the water,
-# between the Helipad's side and the Fireworks Barge. One little swallow-tailed flag for each card won, each with its own
+# A child of the ship's view, like the follies: a dressing line from the flagstaff on the foredeck back
+# to the near rail. One little swallow-tailed flag for each card won, each with its own
 # colour and badge. The drawing is all static, so Goals and the Season's own panel hang the same flags. Redrawn only while
 # there are pennants to fly, and nothing here touches the game's random numbers.
 
@@ -30,9 +30,9 @@ func _process(_delta: float) -> void:
 
 
 func ends() -> Array:
-	# Off the starboard bow, where the hull steps in: from the bow rail aft and down towards the barge.
-	var x: float = g.ORIGIN.x + g.hull_w * g.TILE
-	return [Vector2(x - 6.0, g.ORIGIN.y + 12.9 * g.TILE), Vector2(x - 134.0, g.ORIGIN.y + 18.2 * g.TILE)]
+	# A dressing line from the flagstaff on the foredeck back to the near rail.
+	var up: float = g.view_deck * 1.5
+	return [g.view.iso.see(Vector3(g.hull_w + 3.5, up + 1.5, 10)), g.view.iso.see(Vector3(g.hull_w - 7.0, up + 1.5, 20.4))]
 
 
 func _draw() -> void:

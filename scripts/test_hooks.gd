@@ -28,6 +28,9 @@ var perf_frames := 900       # --perf=long: 6000 frames, which is two and a half
 var perf_all: Array = []
 var shot_t := 0.0
 var shot_sel := ""           # --select=forecast, pax, crew or room:<type>, for screenshots of the details panel
+var closeup := PackedFloat64Array()
+var shot_deck := -1            # --deck=N: which deck a picture is of
+var shot_hover := Vector2i(-1, -1)
 
 
 func begin(game) -> void:
@@ -72,6 +75,16 @@ func begin(game) -> void:
 			g.menu.set_open.call_deferred(a.substr(8))
 		elif a.begins_with("--tool="):
 			g.set_deferred("tool", a.substr(7))
+		elif a.begins_with("--closeup="):      # --closeup=zoom,x,y: the camera on one square
+			closeup = a.substr(10).split_floats(",")
+		elif a.begins_with("--hover="):      # --hover=x,y: the pointer on one square, for a picture of the build ghost
+			shot_hover = Vector2i(int(a.get_slice("=", 1).get_slice(",", 0)), int(a.get_slice(",", 1)))
+		elif a.begins_with("--deck="):
+			shot_deck = int(a.substr(7))
+		elif a == "--jam":
+			g.set_deferred("show_heat", true)
+		elif a.begins_with("--saves="):      # where --shot=loaded looks: the start of the path, without the slot number
+			SaveGame.stem = a.substr(8)
 		elif a.begins_with("--select="):
 			shot_sel = a.substr(9)
 		elif a.begins_with("--cash="):
@@ -109,7 +122,7 @@ func begin(game) -> void:
 			g.get_tree().root.add_child.call_deferred(pilot)
 		pilot.g = g
 		return
-	if g.shot_kind == "loaded":
+	if g.shot_kind == "loaded" or g.shot_kind == "atsea":
 		# A picture of a saved game: --shot=loaded --slot=N
 		var slot := 0
 		for a in args:
@@ -117,6 +130,12 @@ func begin(game) -> void:
 				slot = int(a.get_slice("=", 1))
 		var ok: bool = g.load_game(slot)
 		print("LOADED slot %d: %s. Cruise %d, $%d, %d rooms, %d beds, %d crew, %d ports open, upper deck %s, tour showing %s" % [slot, "ok" if ok else "FAILED", g.voyage + 1, int(g.money), g.rooms.size(), g.total_beds(), g.crew.size(), g.unlocked.size(), g.upper_deck, g.guide.is_active()])
+		if g.shot_kind == "atsea" and ok:      # the same ship out on her next cruise: --shot=atsea --slot=N, with --storm for a rough one
+			g.autotest = true      # nothing it does is to be saved
+			for i in 3:
+				g.start_voyage()
+			g.autotest = false
+			g.set_speed(4)
 		return
 	if g.shot_kind == "fresh":
 		return      # a picture of a brand new game
@@ -302,6 +321,13 @@ func frame(delta: float) -> void:
 									break
 					break
 		shot_t += delta
+		if shot_hover.x >= 0:
+			g.hover = shot_hover
+		if closeup.size() == 3:
+			g.view.whole = false
+			g.view.iso.zoom = closeup[0]
+			g.view.iso.origin = Vector2.ZERO
+			g.view.iso.origin = Vector2(640, 380) - g.view.iso.see(Vector3(closeup[1], g.view_deck * g.view.iso.STOREY, closeup[2]))
 		if shot_t > 1.5 and not (shot_sel == "pax:swell" and g.sel_pax == null):
 			var img: Image = g.get_viewport().get_texture().get_image()
 			img.save_png(ProjectSettings.globalize_path("res://shot_%s.png" % g.shot_kind))
@@ -329,6 +355,14 @@ func shot_ready() -> bool:
 		return g.phase == g.PH_REPORT
 	if g.shot_kind == "port":
 		return not g.port_today.is_empty() and g.day_t > 9.0
+	if g.shot_kind == "atsea":
+		if shot_deck >= 0:
+			g.view_deck = shot_deck
+		if g.event_popup.visible:
+			g.event_popup.hide()
+		if OS.get_cmdline_user_args().has("--storm") and g.phase == g.PH_SEA:
+			g.weather.today = 2
+		return g.phase == g.PH_SEA and g.day_t > 30.0
 	if g.shot_kind == "play" or g.shot_kind == "upper":
 		g.view_deck = 1 if g.shot_kind == "upper" else 0
 		return g.phase == g.PH_SEA and g.day_t > 30.0
