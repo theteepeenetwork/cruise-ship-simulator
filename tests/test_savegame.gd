@@ -182,7 +182,7 @@ func test_refit() -> void:
 	check(typeof(s.levels["lifeboats"]) == TYPE_INT, "refit: levels come back as ints")
 	check(s.is_maxed("gangway") and near(s.buy("gangway"), 0.0) and near(s.buy("lifeboats"), 9000.0), "refit: buying carries on from the loaded level")
 	check(near(s.spent(), bill + 9000.0), "refit: the money spent so far is restored")
-	check(s.summary().begins_with("Refits: Lifeboats 3/5, Hull Extension 1/2"), "refit: summary() reads the loaded levels")
+	check(s.summary().begins_with("Refits: Lifeboats 3/5, New Ship 1/2"), "refit: summary() reads the loaded levels")
 
 	var t = Refit.new()
 	t.buy("pilot")

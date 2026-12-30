@@ -14,7 +14,7 @@ const GOLD := Color("ffd23f")
 
 var g = null
 var swap := {}
-var shift_was := 0.0
+var seen_from := []
 var card: PanelContainer
 var lbl_title: Label
 var lbl_what: Label
@@ -101,10 +101,8 @@ func show_swap(s: Dictionary) -> void:
 
 
 func site(rect: Rect2i) -> Rect2:
-	# Where a stretch of deck is on the screen: the upper deck is drawn over the lower.
-	var px: Rect2 = g.room_px(rect)
-	px.position.y -= g.view_deck * g.DECK_OFF * g.TILE - g.view_shift
-	return px
+	# Where a stretch of deck is on the screen.
+	return g.view.on_screen(g.room_px(rect))
 
 
 func both() -> Rect2:
@@ -146,28 +144,40 @@ func _gui_input(e: InputEvent) -> void:
 func _draw() -> void:
 	if swap.is_empty():
 		return
-	var old: Rect2 = site(swap["room"].rect)
-	var new_px: Rect2 = site(Rect2i(swap["cell"], g.DEFS[swap["type"]]["size"]))
 	var hole: Rect2 = both().grow(16)      # the rest of the ship steps back a little
 	var shade := Color(UITheme.INK, 0.5)
 	draw_rect(Rect2(0, 0, SCREEN.x, hole.position.y), shade)
 	draw_rect(Rect2(0, hole.end.y, SCREEN.x, SCREEN.y - hole.end.y), shade)
 	draw_rect(Rect2(0, hole.position.y, hole.position.x, hole.size.y), shade)
 	draw_rect(Rect2(hole.end.x, hole.position.y, SCREEN.x - hole.end.x, hole.size.y), shade)
-	draw_rect(new_px, Color(GOLD, 0.3))
-	draw_rect(new_px.grow(2), UITheme.INK, false, 9.0)
-	draw_rect(new_px.grow(2), GOLD, false, 5.0)
-	draw_rect(old.grow(-4), UITheme.INK, false, 5.0)
-	ShelfButton.dashed(self, old.grow(-4), Color("ff7a66"), 3.0, 0.0)
+	var new_quad: PackedVector2Array = quad(Rect2i(swap["cell"], g.DEFS[swap["type"]]["size"]), 2.0)
+	draw_colored_polygon(new_quad, Color(GOLD, 0.3))
+	edge(new_quad, UITheme.INK, 9.0)
+	edge(new_quad, GOLD, 5.0)
+	var old_quad: PackedVector2Array = quad(swap["room"].rect, -4.0)
+	edge(old_quad, UITheme.INK, 5.0)
+	for i in 4:
+		draw_dashed_line(old_quad[i], old_quad[(i + 1) % 4], Color("ff7a66"), 3.0, 9.0)
 	var e: Array = g.entry_for(Rect2i(swap["cell"], g.DEFS[swap["type"]]["size"]), int(swap["door"]))      # and the way in
 	var dir := Vector2(e[1])
-	var mid: Vector2 = site(Rect2i(e[0], Vector2i(1, 1))).get_center() - dir * 13.0
+	var mid: Vector2 = g.centre(e[0]) - dir * 13.0
 	var across := Vector2(-dir.y, dir.x)
-	draw_colored_polygon(PackedVector2Array([mid + across * 10.0, mid - across * 10.0, mid + dir * 13.0]), GOLD)
+	var arrow := PackedVector2Array()
+	for p in [mid + across * 10.0, mid - across * 10.0, mid + dir * 13.0]:
+		arrow.append(g.view.iso.to_view(p))
+	draw_colored_polygon(arrow, GOLD)
+
+
+func quad(rect: Rect2i, grow: float) -> PackedVector2Array:
+	return g.view.iso.quad(g.room_px(rect).grow(grow), 0.0)
+
+
+func edge(q: PackedVector2Array, col: Color, w: float) -> void:
+	draw_polyline(PackedVector2Array([q[0], q[1], q[2], q[3], q[0]]), col, w, true)
 
 
 func _process(_delta: float) -> void:
-	if visible and not swap.is_empty() and g.view_shift != shift_was:      # the ship slides back down as the Build shelf shuts: the outlines go with her
-		shift_was = g.view_shift
+	if visible and not swap.is_empty() and [g.view.iso.zoom, g.view.iso.origin] != seen_from:      # the ship moves as the Build shelf shuts: the outlines go with her
+		seen_from = [g.view.iso.zoom, g.view.iso.origin]
 		place_card()
 		queue_redraw()

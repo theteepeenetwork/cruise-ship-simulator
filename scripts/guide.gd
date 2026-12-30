@@ -74,9 +74,9 @@ const STEPS := [
 const COPY := {
 	"welcome": "BING BONG. Welcome aboard, Captain. One empty ship, one full bank account. Your job: fill the first without emptying the second.",
 	"checkin_pick": "Nobody boards without paperwork. Click Check-in, down here.",
-	"checkin_place": "Now click the deck near the gangway. R turns the door. Right-click cancels.",
+	"checkin_place": "Now click the tiled deck, just indoors from the gangway. R turns the door. Right-click cancels.",
 	"cabins_pick": "Passengers insist on beds. Build FOUR Cabin Blocks: with fewer, this ship cannot pay its way.",
-	"cabins_place": "Click the deck for each one. Four blocks is sixteen beds, and beds are what you sell.",
+	"cabins_place": "Click indoors for each one: the open deck is for sun and pools. Four blocks is sixteen beds, and beds are what you sell.",
 	"buffet_pick": "People eat. Constantly. Build a Buffet before they start eyeing the lifeboat rations.",
 	"buffet_place": "Somewhere central. It will be busy. It is always busy.",
 	"toilet_pick": "People eat; consequences follow. Build Toilets.",
@@ -99,7 +99,7 @@ const COPY := {
 	"report_stars": "The cruise report. Stars are how happy they went home. Happier ships sell more beds, at dearer tickets.",
 	"report_money": "Profit is tickets and spending, less everything else. Top complaints tell you what to fix first.",
 	"report_wear": "One warning. Busy rooms wear out, and by the third cruise something will say OUT OF ORDER. An engineer from the Purser's Office prevents it.",
-	"report_decks": "One for later. When this deck is full, View sells an upper deck. Stairs or a lift from Build join the two, and the Tab key swaps between them.",
+	"report_decks": "When she is full, View adds another deck on top, reached by Stairs or a lift. When she can carry no more, Dry Dock sells a bigger ship.",
 	"farewell": "That's the tour. The ship is yours, Captain.",
 }
 

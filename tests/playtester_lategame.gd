@@ -4,7 +4,7 @@ extends "res://tests/playtester_weather.gd"
 # Run in a real window:
 #   godot --path . -- --playtest=lategame --silent
 #
-# It starts where a long game ends up: the big two-deck test ship (the careless one, which
+# It starts where a long game ends up: the big five-deck test ship (the careless one, which
 # has deck to spare), Lifeboats at their largest, and $90,000. With real mouse events, the
 # way tests/playtester_voyage.gd plays the rest, it builds Cabin Blocks past the lifeboat
 # seats and reads the build card and the tannoy; tries the padlocked Spa and Captain's Table
@@ -147,7 +147,7 @@ func run() -> void:
 	await sleep(1.5)
 	step = 1
 	if not check(g.phase == g.PH_PORT and g.upper_deck and g.total_beds() == 200 and g.refit.is_maxed("lifeboats") and g.refit.is_maxed("hull") and g.pax_limit() == 200,
-			"started in port on the big two-deck test ship (--bigship=careless): %d beds, %d lifeboat seats, hull and Lifeboats at their largest" % [g.total_beds(), g.pax_limit()]):
+			"started in port on the big five-deck test ship (--bigship=careless): %d beds, %d lifeboat seats, hull and Lifeboats at their largest" % [g.total_beds(), g.pax_limit()]):
 		finish()
 		return
 	g.money = PURSE
@@ -382,7 +382,8 @@ func follies_page() -> void:
 func fireworks_switch() -> void:
 	# The switch on the Cruise shelf, thrown off and on again with the mouse; and the barge on the sea.
 	var fo = g.follies
-	check(fo.view.is_visible_in_tree() and SCREEN.has_point(fo.view.barge_at()) and fo.view.barge_at().y < g.menu.BAR_Y - 20.0, "the barge is drawn off the bow, at (%d, %d)" % [int(fo.view.barge_at().x), int(fo.view.barge_at().y)])
+	var barge: Vector2 = g.view.iso.see(g.view.ship.barge_at())
+	check(fo.view.is_visible_in_tree() and SCREEN.has_point(barge) and barge.y < g.menu.BAR_Y - 20.0, "the barge is drawn off the bow, at (%d, %d)" % [int(barge.x), int(barge.y)])
 	await open_shelf()
 	var sw = g.menu.cruise["fireworks"]
 	check(sw.is_visible_in_tree() and SCREEN.encloses(Rect2(sw.global_position, sw.size)) and not sw.locked and sw.active, "Fireworks is on the Cruise shelf, on screen, and lit (\"%s\")" % sw.sub)

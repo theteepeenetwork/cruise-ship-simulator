@@ -1,98 +1,98 @@
 SHIP: 16 beds, 3 stewards, 1 cleaners, money $8600
    Forecast: 13 passengers, about $3738 in, $3049 out, $339 set aside = +$350.
+   EVENT day 1: Gone Viral -> choice 0
 CRUISE 1 REPORT
-Passengers: 13      Rating: **** (80%)
+Passengers: 13      Rating: **** (85%)
 Ticket sales:   $2452
-Onboard spend:  $1121
-Excursions:     $0
+Onboard spend:  $1208
+Excursions:     $36
 Events:         $0
 Provisions:    -$425
 Show fees:     -$0
 Port fees:     -$350
 Running costs: -$1470
-Crew wages:    -$835
+Crew wages:    -$856
 Refunds:       -$0  (0 furious)
-Profit:         $492
+Profit:         $594
 Shelves: 0 customers found them empty, 6 units of food went off
+Excursions: 2 sold, $36 profit. Best seller: Authentic Market (Fridge Magnets) (1).
 Top complaints:
-  11x  Desperate for fun
-  5x  Desperate for toilets
+  8x  Desperate for fun
+  3x  Desperate for toilets
   2x  Check-in is a shambles
-  2x  Disgusting state of the Toilets
+  1x  Desperate for a lie down
 Longest queue: Check-in (6 people, 0 gave up)
 Goals met: Maiden Voyage, Mustn't Grumble, Nobody Stormed Off. Bonus $1850.
 PROMOTED to Deckchair Attendant.
-Reputation 80%. Next cruise: 100% full at $250 a ticket
+Reputation 90%. Next cruise: 100% full at $275 a ticket
    Aboard: Party 5  Pinchers 4  Families 2  Pensioners 1  High Rollers 1
    Check-in       served  13  income $   0  maxq  6  gaveup  0
-   Buffet         served  28  income $ 384  maxq  1  gaveup  0
+   Buffet         served  32  income $ 443  maxq  1  gaveup  0
    Toilets        served  43  income $   0  maxq  1  gaveup  0
-   Bar            served  75  income $ 736  maxq  3  gaveup  0
+   Bar            served  77  income $ 765  maxq  2  gaveup  0
    Crew Mess      served   0  income $   0  maxq  0  gaveup  0
-   money now $10942
-   Forecast: 16 passengers, about $5359 in, $3130 out, $475 set aside = +$1754.
+   money now $11044
+   Forecast: 16 passengers, about $5749 in, $3130 out, $488 set aside = +$2131.
+   EVENT day 3: A Sudden Wedding -> choice 0
 CRUISE 2 REPORT
-Passengers: 16      Rating: **** (76%)
-Ticket sales:   $3701
-Onboard spend:  $1457
-Excursions:     $64
-Events:         $0
-Provisions:    -$332
+Passengers: 16      Rating: **** (80%)
+Ticket sales:   $4248
+Onboard spend:  $1514
+Excursions:     $0
+Events:         -$520
+Provisions:    -$382
 Show fees:     -$0
 Port fees:     -$350
 Running costs: -$1470
-Crew wages:    -$862
+Crew wages:    -$884
 Refunds:       -$0  (0 furious)
-Profit:         $2207
-Shelves: 0 customers found them empty, 4 units of food went off
-Excursions: 3 sold, $64 profit. Best seller: Bottomless Bucket Brunch (2).
-2 passengers came back late on broken-down coaches. Worst: Bottomless Bucket Brunch (2).
+Profit:         $2156
+Shelves: 0 customers found them empty, 6 units of food went off
 Top complaints:
-  11x  Desperate for fun
-  6x  The Buffet is closed!
+  9x  Desperate for fun
+  8x  The Buffet is closed!
   5x  Check-in is a shambles
   5x  Desperate for toilets
 Longest queue: Check-in (8 people, 0 gave up)
 Goals met: In the Black, Not a Fluke. Bonus $1500.
-Reputation 78%. Next cruise: 100% full at $245 a ticket
-   Aboard: Party 6  Pinchers 5  Families 3  Pensioners 1  High Rollers 1
+Reputation 88%. Next cruise: 100% full at $271 a ticket
+   Aboard: Party 6  Pinchers 3  Pensioners 2  Families 2  High Rollers 2  Culture 1
    Check-in       served  16  income $   0  maxq  8  gaveup  0
-   Buffet         served  36  income $ 496  maxq  1  gaveup  0
-   Toilets        served  52  income $   0  maxq  2  gaveup  0
-   Bar            served  99  income $ 960  maxq  3  gaveup  0
+   Buffet         served  34  income $ 508  maxq  3  gaveup  0
+   Toilets        served  54  income $   0  maxq  2  gaveup  0
+   Bar            served  98  income $1006  maxq  3  gaveup  0
    Crew Mess      served   0  income $   0  maxq  0  gaveup  0
-   money now $14650
-   Forecast: 16 passengers, about $5277 in, $3130 out, $472 set aside = +$1675.
-   EVENT day 1: Unexpected Item in the Lifeboat -> choice 0
-   EVENT day 3: Scorchio -> choice 0
+   money now $14701
+   Forecast: 16 passengers, about $5682 in, $3130 out, $486 set aside = +$2066.
+   EVENT day 1: Scorchio -> choice 0
 CRUISE 3 REPORT
-Passengers: 16      Rating: **** (85%)
-Ticket sales:   $3699
-Onboard spend:  $1500
-Excursions:     $69
+Passengers: 16      Rating: **** (77%)
+Ticket sales:   $4061
+Onboard spend:  $1397
+Excursions:     $100
 Events:         -$720
-Provisions:    -$421
+Provisions:    -$387
 Show fees:     -$0
 Port fees:     -$350
 Running costs: -$1470
-Crew wages:    -$850
+Crew wages:    -$883
 Refunds:       -$0  (0 furious)
-Profit:         $1457
-Shelves: 0 customers found them empty, 4 units of food went off
-Excursions: 3 sold, $69 profit. Best seller: Bottomless Bucket Brunch (3).
+Profit:         $1747
+Shelves: 0 customers found them empty, 5 units of food went off
+Excursions: 5 sold, $100 profit. Best seller: Donkey Selfie Trek (3).
 Top complaints:
-  7x  Desperate for fun
-  6x  Desperate for toilets
-  4x  Check-in is a shambles
+  17x  Desperate for fun
+  9x  Desperate for toilets
+  6x  Check-in is a shambles
   1x  Desperate for food
-Longest queue: Check-in (7 people, 0 gave up)
+Longest queue: Check-in (8 people, 0 gave up)
 Goals met: Two Score and Seasick, Hat Trick. Bonus $2750.
 PROMOTED to Ferry Botherer.
-Reputation 82%. Next cruise: 100% full at $256 a ticket
-   Aboard: Party 6  Pinchers 4  Families 3  High Rollers 2  Pensioners 1
-   Check-in       served  16  income $   0  maxq  7  gaveup  0
-   Buffet         served  39  income $ 564  maxq  1  gaveup  0
-   Toilets        served  54  income $   0  maxq  1  gaveup  0
-   Bar            served  92  income $ 936  maxq  3  gaveup  0
+Reputation 82%. Next cruise: 100% full at $255 a ticket
+   Aboard: Party 6  Pinchers 4  Families 3  Pensioners 1  High Rollers 1  Culture 1
+   Check-in       served  16  income $   0  maxq  8  gaveup  0
+   Buffet         served  34  income $ 480  maxq  3  gaveup  0
+   Toilets        served  51  income $   0  maxq  2  gaveup  0
+   Bar            served  93  income $ 916  maxq  2  gaveup  0
    Crew Mess      served   0  income $   0  maxq  0  gaveup  0
-   money now $18858
+   money now $19199

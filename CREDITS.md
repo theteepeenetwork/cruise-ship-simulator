@@ -9,7 +9,9 @@ ship, the sea, the rooms and their furniture, the passengers and crew, the
 icons on the buttons, the voyage chart and the panels. There are no image
 files in the project.
 
-- `scripts/ship_view.gd`, `scripts/room_art.gd`: the ship, rooms and people (the Spa's couches, hot tub and cucumber, and the Captain's Table with the Captain at the head of it, among them)
+- `scripts/ship3d.gd`, `scripts/pieces3d.gd`, `scripts/people3d.gd`, `scripts/kit3d.gd` and the `.gdshader` files beside them: the ship, the sea, the rooms, the furniture and the people, modelled in code from boxes, balls and tubes
+- `scripts/ship_view.gd`: the icon bubbles, signs and labels over the ship
+- `scripts/room_art.gd`: the flat pictures of the rooms on the build cards (the Spa's couches, hot tub and cucumber, and the Captain's Table with the Captain at the head of it, among them)
 - `scripts/follies_view.gd`: the five follies as they sit on the ship (the Fireworks Barge and its man in a tin hat, gold taps, the Helipad and its plum helicopter, the orchestra on the Theatre's stage, the Solid Gold Funnel) and the fireworks display; `scripts/follies_panel.gd` draws the same pictures in the Dry Dock
 - `scripts/pennants.gd`: the eight pennants of the Gazette's Season and the line they fly on
 - `scripts/stars.gd`: the Shipping Gazette's five stars in the top bar and the Dry Dock
@@ -47,3 +49,7 @@ The white pixel icons in `assets/ui/` (build, crew, cruise, view, padlock, shoes
 
 - **Special Elite** typeface by Astigmatic, in `assets/fonts/`, under the Apache License 2.0 (`assets/fonts/LICENSE.txt`). Source: Google Fonts, https://fonts.google.com/specimen/Special+Elite
 - The 40 applicant portraits in `assets/portraits/` and the applicant list in `assets/candidates.json` came with the project owner's own design handover. No third-party source.
+
+## The angled view (prototype)
+
+The ship, rooms, people, plants and sea in `prototypes/look/` are original, built from simple shapes in code for this game. No models, textures or pictures from elsewhere.

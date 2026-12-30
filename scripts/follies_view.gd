@@ -51,55 +51,31 @@ func _process(delta: float) -> void:
 		queue_redraw()
 
 
-# ---------------------------------------------------------------- where things are
-func funnel_at() -> Vector2:
-	return Vector2(19, 72)      # the notch in the port quarter, by the stern rail
-
-
-func pad_at() -> Vector2:
-	return Vector2(g.ORIGIN.x + (g.hull_w - 2.25) * g.TILE, g.ORIGIN.y + 2.3 * g.TILE)      # off the bow, where the hull narrows
-
-
-func barge_at() -> Vector2:
-	return Vector2(g.ORIGIN.x + (g.hull_w - 1.9) * g.TILE, g.ORIGIN.y + 18.55 * g.TILE)      # and the same on the other side
-
-
 func _draw() -> void:
+	# The follies themselves are models (scripts/ship3d.gd). Here are their names, the smoke, and the display.
 	drawn = false
-	if g == null:
+	if g == null or g.view.ship == null:
 		return
 	var f = g.follies
 	var t: float = g.view.t
+	var ship = g.view.ship
+	var iso = g.view.iso
+	var up: float = g.view_deck * iso.STOREY
 	if f.count() > 0:
 		drawn = true
 		if f.has("funnel"):
-			casing(self, funnel_at())
-			funnel(self, funnel_at(), t)
-			tag(self, funnel_at() + Vector2(-13, 37), "GOLD", 8)
-		if f.has("helipad"):
-			var pad: Vector2 = pad_at()
-			var busy: bool = g.phase == g.PH_BOARDING or g.phase == g.PH_DISEMBARK
-			var parked: bool = g.count_rooms("suite") > 0 and g.phase != g.PH_SEA      # it waits in port for the Suites, and goes home when she sails
-			helipad(self, pad, t, parked, pad + Vector2(-30, 46), busy)
-			tag(self, pad + Vector2(-22, -40), "HELIPAD", 8)
+			var top: Vector2 = iso.see(Vector3(0.95, 2.3, 0.7))
+			for i in 4:      # what little smoke there is goes up politely, and aft
+				var ph: float = fmod(t * 0.28 + i * 0.25, 1.0)
+				draw_circle(top + Vector2(-ph * 22.0 + sin(t * 1.1 + i * 2.0) * 2.0, -ph * 26.0), 3.0 + ph * 8.0, Color(1, 1, 1, 0.45 * (1.0 - ph)))
+			twinkle(self, top + Vector2(-8, 16), 6.0 * maxf(0.0, sin(t * 2.3)))
 		if f.has("barge"):
-			var b: Vector2 = barge_at()
-			barge(self, b, t, f.lit and not f.fired, b + Vector2(-78, -40))
-			tag(self, b + Vector2(-38, 30), "FIREWORKS", 8)
-		if f.has("taps") or f.has("orchestra"):
-			draw_set_transform(g.view.off())
-			var playing: bool = g.phase == g.PH_SEA
-			for r in g.rooms:
-				if not g.seen(r.rect.position):
-					continue
-				if r.type == "toilet" and f.has("taps"):
-					taps(self, g.room_px(r.rect).position, t + r.rect.position.x)
-				elif r.type == "theatre" and f.has("orchestra"):
-					orchestra(self, g.room_px(r.rect).position, g.view.at, playing and g.room_open(r))
-			draw_set_transform(Vector2.ZERO)
+			tag(self, iso.see(ship.barge_at()) + Vector2(-24, 30), "FIREWORKS", 9)
+			if f.lit and not f.fired:
+				twinkle(self, iso.see(ship.barge_at() + Vector3(0.9, 0.8, 0)), 6.0 + 2.0 * sin(t * 17.0), Color(1.0, 0.9, 0.5))
 	if f.showing():
 		drawn = true
-		fireworks(self, f.show_t, f.SHOW_SECS, barge_at() + Vector2(0, -8), Rect2(150, 90, 900, 430))
+		fireworks(self, f.show_t, f.SHOW_SECS, iso.see(ship.barge_at() + Vector3(0, 0.6, 0)), Rect2(150, 90, 900, 430))
 
 
 # ---------------------------------------------------------------- small helpers

@@ -117,9 +117,9 @@ func run(game) -> void:
 	var fare3: float = g.quote_ticket()
 	star_ok = note(gz.fare_mult() == 1.0 and is_equal_approx(fare3, fare0), "three stars move no fare") and star_ok
 	# a Spa, and four: the fare goes up 3%. Then a bad cruise, and one is taken away.
-	var spa = g.place_room("spa", Vector2i(33, 4), 0, true)
-	var table = g.place_room("table", Vector2i(32, 13), 2, true)
-	var suite = g.place_room("suite", Vector2i(17, 0), 0, true)
+	var spa = g.place_room("spa", Vector2i(27, 3), 0, true)
+	var table = g.place_room("table", Vector2i(31, 12), 2, true)
+	var suite = g.place_room("suite", Vector2i(25, 0), 0, true)
 	var built: bool = note(spa != null and table != null and suite != null, "no room on the test ship for a Spa, a Captain's Table and a Suite")
 	var top_ok := built
 	var fare_ok := built
@@ -138,7 +138,7 @@ func run(game) -> void:
 		star_ok = note(gz.stars == 3 and gz.moved == -1 and gz.report_line(g).begins_with("Shipping Gazette: three stars, one fewer than before. Next star wants: ") and gz.next_wants(g).contains("no more than 5 in 100 furious (now 8)"), "furious: %d, %s" % [gz.stars, gz.report_line(g)]) and star_ok
 		# ---- five: both rooms, a Suite, 88%, and nothing out of order when she ties up
 		if table == null:
-			table = g.place_room("table", Vector2i(32, 13), 2, true)
+			table = g.place_room("table", Vector2i(31, 12), 2, true)
 		else:
 			table.dead = false
 		gz.history.clear()

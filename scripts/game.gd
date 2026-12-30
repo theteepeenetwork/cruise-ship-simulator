@@ -30,6 +30,7 @@ const BuildButton = preload("res://scripts/build_button.gd")
 const ReportView = preload("res://scripts/report_view.gd")
 const Guide = preload("res://scripts/guide.gd")
 const ShelfMenu = preload("res://scripts/menu_bar.gd")
+const ViewButtons = preload("res://scripts/view_buttons.gd")
 const DetailsPanel = preload("res://scripts/details_panel.gd")
 const Roster = preload("res://scripts/roster.gd")
 const PurserOffice = preload("res://scripts/purser_office.gd")
@@ -57,6 +58,8 @@ const SwapPanel = preload("res://scripts/swap_panel.gd")
 const Season = preload("res://scripts/season.gd")
 const SeasonPanel = preload("res://scripts/season_panel.gd")
 const Pennants = preload("res://scripts/pennants.gd")
+const Ships = preload("res://scripts/ships.gd")
+const Decks = preload("res://scripts/decks.gd")
 
 # ---------------------------------------------------------------- layout
 const TILE := 30
@@ -64,8 +67,8 @@ const GW := 42
 const GH := 20
 const ORIGIN := Vector2(10, 44)
 const GANGWAY := Vector2i(0, 10)
-const DECK_OFF := 22          # the upper deck lives this many rows further down the same grid
-const GT := DECK_OFF + GH     # rows in the whole grid, both decks
+const DECK_OFF := 22          # each deck is the same grid this many rows further down than the one below it
+const GT := DECK_OFF * (Ships.MOST - 1) + GH     # rows in the whole grid, all the decks there could be
 const STAIR_COST := 300.0
 const STAIR_TIME := 2.0       # seconds to climb a flight with nobody in the way
 const STAIR_GAP := 1.2        # stairs are single file: one person may set off each way this often
@@ -75,7 +78,6 @@ const LIFT_CAP := 8           # people in the car
 const LIFT_TIME := 1.2        # seconds between decks
 const LIFT_DWELL := 0.6       # seconds the doors stay open
 const STAIR_WALK := 8.0       # a flight counts as this many tiles when people choose where to go
-const UPPER_COST := 6000.0
 
 # ---------------------------------------------------------------- states
 const ST_IDLE := 0
@@ -227,10 +229,13 @@ var fc_sailed := {}          # the forecast as it stood when the ship sailed, to
 var loading := false
 var menu_bg: ColorRect
 var v_gone := {"walkouts": 0, "casino": 0.0, "shop": 0.0}   # figures from rooms bulldozed mid-cruise
-var upper_deck := false      # bought once, in port
-var view_deck := 0           # which deck is on screen: 0 main, 1 upper
-var stairs := {}             # Vector2i -> the tile at the other end of the flight (both ends are keys)
-var lifts := {}              # main-deck tile -> {deck, t, moving, riders, carried}; the shaft is in stairs too
+var decks := 1               # how many she has. Bought one at a time, in port
+var upper_deck: bool:        # more than one
+	get: return decks > 1
+var view_deck := 0           # which deck is being worked on: 0 is the lowest
+var levels = Decks.new()     # decks.gd: the wall, the stairs, and the way from one deck to another
+var stairs := {}             # tile with stairs or a lift on it -> the tiles on other decks it leads to
+var lifts := {}              # the tile as it would be on the lowest deck -> {deck, to, up, t, moving, riders, carried}; the shaft is in stairs too
 var stair_wait := {}         # tile -> who is queueing at the foot of the stairs there this tick
 var v_lift_trips := 0
 var lift_wait := {}          # tile -> who stood waiting for the lift there this tick
@@ -332,6 +337,7 @@ var astar := AStarGrid2D.new()
 var crew_drain := 1.0         # what the Crew Quarters do for tired feet, as of this step
 var occ := {}                # Vector2i -> people standing there right now
 var heat := {}               # Vector2i -> accumulated crowding this voyage
+var nav_rows := GT            # how far down the grid the last survey went
 var weighted: Array = []
 var weight_t := 0.0
 
@@ -372,7 +378,7 @@ var office                   # purser_office.gd: hiring, the crew list and dismi
 var applicants: Array = Roster.candidates()   # who is waiting on the quay: {name, job, quip, pace, face}
 var name_serial := 0         # next name for crew taken on without papers (tests, old saves)
 var newcomer_serial := 0     # how many fresh applicants have ever turned up
-var click_px := Vector2()
+var click_px := Vector2()       # where on the screen the click was
 var font: Font
 
 var lbl_status: Label
@@ -380,7 +386,6 @@ var lbl_tannoy: Label
 var lbl_info: Label
 var btn_board: BaseButton
 var menu                     # menu_bar.gd: the bottom bar and its shelves
-var view_shift := 0.0        # the ship slides up this far while the Build shelf is open
 var report_panel: Panel
 var lbl_report: Label
 var speed_buttons: Array = []
@@ -411,6 +416,7 @@ func _ready() -> void:
 	astar.cell_size = Vector2(1, 1)
 	astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	astar.update()
+	levels.setup(self)
 	rebuild_nav()
 	view = ShipView.new()
 	add_child(view)
@@ -424,18 +430,6 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	detail.frame(delta, get_window().has_focus())
-	var slide_to := 0.0
-	if menu.open == "build":
-		# Slide the ship up so the last rows of deck are not under the shelf.
-		var my: float = get_viewport().get_mouse_position().y
-		slide_to = view_shift
-		if my > 480.0:
-			slide_to = -50.0
-		elif my < 150.0:
-			slide_to = 0.0
-	if view_shift != slide_to:
-		view_shift = move_toward(view_shift, slide_to, delta * 360.0)
-		view.position.y = view_shift
 	hover = mouse_tile(get_global_mouse_position())
 	if autotest or shot_mode and not hooks.shot_ready():
 		hooks.hurry()
@@ -451,14 +445,14 @@ func _process(delta: float) -> void:
 
 # ================================================================ grid
 func deck_of(c: Vector2i) -> int:
-	return 1 if c.y >= DECK_OFF else 0
+	return clampi(int(c.y / float(DECK_OFF)), 0, Ships.MOST - 1)
 
 
 func is_deck(c: Vector2i) -> bool:
 	if c.x < 0 or c.y < 0 or c.x >= GW or c.y >= GT:
 		return false
 	var dk: int = deck_of(c)
-	if dk == 1 and not upper_deck:
+	if dk >= decks or c.x < Ships.starts(dk):
 		return false
 	var y: int = c.y - dk * DECK_OFF      # row within its own deck
 	if y >= GH:
@@ -470,29 +464,23 @@ func is_deck(c: Vector2i) -> bool:
 		var inset: int = int(bow * 1.1)
 		if y < inset or y >= GH - inset:
 			return false
-	if c.x == 0 and (y < 2 or y >= GH - 2):
+	if dk == 0 and c.x == 0 and (y < 2 or y >= GH - 2):
 		return false
 	return true
 
 
 func mouse_tile(p: Vector2) -> Vector2i:
 	# The tile under a screen position on the deck being looked at.
-	var c: Vector2i = tile_of(p - Vector2(0, view_shift))
-	if c.y < 0 or c.y >= GH:
-		return Vector2i(c.x, -5)
-	return c + Vector2i(0, view_deck * DECK_OFF)
+	var c := Vector2i(-1, -5)
+	for d in range(view_deck, -1, -1):      # and where there is none, the open decks below that can be seen from it
+		c = tile_of(view.iso.from_view(p, d))
+		if is_deck(c) and deck_of(c) == d and levels.in_view(c):
+			return c
+	return Vector2i(c.x, -5) if c.y < 0 or c.y >= GH else c
 
 
 func walk_dist(a: Vector2i, b: Vector2i) -> float:
-	# Rough walking distance. Another deck means going by the handiest stairs.
-	if deck_of(a) == deck_of(b):
-		return absf(a.x - b.x) + absf(a.y - b.y)
-	var best := INF
-	for s in stairs:
-		if deck_of(s) == deck_of(a):
-			var o: Vector2i = stairs[s]
-			best = minf(best, absf(a.x - s.x) + absf(a.y - s.y) + absf(o.x - b.x) + absf(o.y - b.y) + STAIR_WALK)
-	return best
+	return levels.walk_dist(a, b)
 
 
 func tile_of(p: Vector2) -> Vector2i:
@@ -505,12 +493,14 @@ func centre(c: Vector2i) -> Vector2:
 
 
 func walkable(c: Vector2i) -> bool:
-	return is_deck(c) and not grid_room.has(c) and not walls.has(c)
+	return is_deck(c) and not grid_room.has(c) and not walls.has(c) and (loading or not levels.is_wall(c))
 
 
 func base_weight(c: Vector2i) -> float:
 	if stairs.has(c):
 		return 2.5
+	if levels.scenery.has(c):
+		return Decks.LOUNGER_WEIGHT
 	return 1.0 if carpets.has(c) else DECK_WEIGHT
 
 
@@ -524,8 +514,13 @@ func nearest_walkable(c: Vector2i) -> Vector2i:
 
 
 func rebuild_nav() -> void:
+	if loading:
+		return      # once, at the end
 	layout_rev += 1      # tells the view the deck needs repainting
-	for y in GT:
+	levels.scenery.clear()
+	var rows: int = maxi(nav_rows, decks * DECK_OFF)      # the decks there are, and any there were a moment ago
+	nav_rows = decks * DECK_OFF
+	for y in mini(rows, GT):
 		for x in GW:
 			var c := Vector2i(x, y)
 			astar.set_point_solid(c, not walkable(c))
@@ -534,42 +529,13 @@ func rebuild_nav() -> void:
 	entries.clear()
 	for r in rooms:
 		entries[r.entry] = true
+	for r in rooms:
+		compute_spots(r)
+	levels.furnish()
 
 
 func find_path(from: Vector2i, to: Vector2i) -> Array:
-	if not walkable(from) or not walkable(to):
-		return []
-	if deck_of(from) == deck_of(to):
-		return astar.get_id_path(from, to)
-	# Another deck: walk to a flight of stairs, climb, carry on. Try the handiest flight first,
-	# and count a crowd on the steps against it.
-	var cands: Array = []
-	for s in stairs:
-		if deck_of(s) == deck_of(from):
-			var o: Vector2i = stairs[s]
-			var cost: float = absf(from.x - s.x) + absf(from.y - s.y) + absf(o.x - to.x) + absf(o.y - to.y)
-			cost += 2.5 * float(int(occ.get(s, 0)) + int(occ.get(o, 0)))
-			if is_lift(s):
-				var L: Dictionary = lifts[lift_foot(s)]
-				if L["moving"] or int(L["deck"]) != deck_of(s):
-					cost += 3.0
-			else:
-				cost += 2.0      # nobody takes the stairs for fun
-			cands.append([cost, s])
-	cands.sort_custom(func(x, y): return float(x[0]) < float(y[0]))
-	for cnd in cands:
-		var st: Vector2i = cnd[1]
-		var a: Array = astar.get_id_path(from, st)
-		if a.is_empty():
-			continue
-		var b: Array = astar.get_id_path(stairs[st], to)
-		if b.is_empty():
-			continue
-		var out: Array = []
-		out.append_array(a)
-		out.append_array(b)
-		return out
-	return []
+	return levels.find_path(from, to)
 
 
 func lift_foot(c: Vector2i) -> Vector2i:
@@ -581,14 +547,16 @@ func is_lift(c: Vector2i) -> bool:
 
 
 func new_lift() -> Dictionary:
-	return {"deck": 0, "t": 0.0, "moving": false, "riders": [], "carried": 0}
+	return {"deck": 0, "to": 0, "up": true, "t": 0.0, "moving": false, "riders": [], "carried": 0}
 
 
 func reset_lifts() -> void:
 	for lo in lifts:
 		for p in lifts[lo]["riders"]:
 			p.riding = false
+		var stops: Array = levels.lift_stops(lo)
 		lifts[lo] = new_lift()
+		lifts[lo]["deck"] = 0 if stops.is_empty() else stops[0]
 	for c in crew:
 		c.riding = false
 		c.lift_t = 0.0
@@ -616,19 +584,25 @@ func update_lifts(dt: float) -> void:
 			first.lift_t = 0.0
 			stair_next[foot] = clock + STAIR_GAP
 	stair_wait.clear()
-	# Each lift is one car: doors open, up to LIFT_CAP step in, it travels, they step out.
+	# Each lift is one car: doors open, up to LIFT_CAP step in, it travels, they step out. It carries on the way it was
+	# going, stopping wherever somebody wants to get in or out, and turns round when there is nobody further on.
 	for lo in lifts:
 		var L: Dictionary = lifts[lo]
 		var riders: Array = L["riders"]
 		var here: Vector2i = lo + Vector2i(0, int(L["deck"]) * DECK_OFF)
-		var there: Vector2i = lo + Vector2i(0, (1 - int(L["deck"])) * DECK_OFF)
 		if L["moving"]:
 			L["t"] = float(L["t"]) - dt
 			if float(L["t"]) <= 0.0:
 				L["moving"] = false
-				L["deck"] = 1 - int(L["deck"])
+				L["deck"] = int(L["to"])
 				L["t"] = LIFT_DWELL
-				for p in riders:
+				var there: Vector2i = lo + Vector2i(0, int(L["to"]) * DECK_OFF)
+				var out := 0
+				for p in riders.duplicate():
+					if ride_to(p, lo) != int(L["to"]) and ride_to(p, lo) >= 0:
+						continue      # not my deck
+					riders.erase(p)
+					out += 1
 					p.riding = false
 					p.climb = 0.0
 					p.lift_t = 0.0
@@ -639,10 +613,9 @@ func update_lifts(dt: float) -> void:
 						p.path_i += 1
 					elif p.state == ST_WALK:
 						p.repath_t = 0.0
-				L["carried"] = int(L["carried"]) + riders.size()
-				if not riders.is_empty():
+				L["carried"] = int(L["carried"]) + out
+				if out > 0:
 					sfx("lift", 0.6)
-				riders.clear()
 			continue
 		var was_empty: bool = riders.is_empty()
 		var waiting: Array = lift_wait.get(here, [])
@@ -657,11 +630,43 @@ func update_lifts(dt: float) -> void:
 		L["t"] = float(L["t"]) - dt
 		if was_empty and not riders.is_empty() and float(L["t"]) <= 0.0:
 			L["t"] = 0.5      # hold the doors a moment for whoever is right behind
-		var called: bool = not (lift_wait.get(there, []) as Array).is_empty()
-		if riders.size() >= LIFT_CAP or (float(L["t"]) <= 0.0 and (not riders.is_empty() or called)):
+		if riders.size() < LIFT_CAP and float(L["t"]) > 0.0:
+			continue
+		var next: int = next_stop(lo, L)
+		if next >= 0:
+			L["to"] = next
+			L["up"] = next > int(L["deck"])
 			L["moving"] = true
-			L["t"] = LIFT_TIME
+			L["t"] = LIFT_TIME * absi(next - int(L["deck"]))
 	lift_wait.clear()
+
+
+func ride_to(p, lo: Vector2i) -> int:
+	# The deck somebody in the lift is going to, or -1 if they have forgotten.
+	if p.state != ST_WALK or p.path_i >= p.path.size() or lift_foot(p.path[p.path_i]) != lo:
+		return -1
+	return deck_of(p.path[p.path_i])
+
+
+func next_stop(lo: Vector2i, L: Dictionary) -> int:
+	# The nearest deck that somebody aboard wants, or is waiting on, the way the car is going; failing that, the other way.
+	var here: int = L["deck"]
+	var wanted := {}
+	for p in L["riders"]:
+		var d: int = ride_to(p, lo)
+		wanted[d if d >= 0 else (here + 1 if here + 1 < decks and stairs.has(lo + Vector2i(0, (here + 1) * DECK_OFF)) else here - 1)] = true
+	if (L["riders"] as Array).size() < LIFT_CAP:
+		for d in levels.lift_stops(lo):
+			if d != here and not (lift_wait.get(lo + Vector2i(0, d * DECK_OFF), []) as Array).is_empty():
+				wanted[d] = true
+	var best := -1
+	for way in ([1, -1] if L["up"] else [-1, 1]):
+		for d in wanted:
+			if (d - here) * way > 0 and (best < 0 or absi(d - here) < absi(best - here)):
+				best = d
+		if best >= 0:
+			break
+	return best
 
 
 func rebuild_occ() -> void:
@@ -705,17 +710,14 @@ func entry_for(rect: Rect2i, d: int) -> Array:
 
 
 func reserved(c: Vector2i) -> bool:
-	if c == GANGWAY or c == GANGWAY + Vector2i(1, 0) or stairs.has(c):
-		return true
-	for r in rooms:
-		if r.entry == c:
-			return true
-	return false
+	return c == GANGWAY or c == GANGWAY + Vector2i(1, 0) or stairs.has(c) or entries.has(c) or (not loading and levels.keeps_clear(c))
 
 
 func can_place(type: String, cell: Vector2i, d: int) -> bool:
 	var size: Vector2i = DEFS[type]["size"]
 	var rect := Rect2i(cell, size)
+	if not loading and not Ships.welcome(type, rect, deck_of(cell)):      # an old ship keeps what she has, wherever it is
+		return false
 	for y in range(rect.position.y, rect.end.y):
 		for x in range(rect.position.x, rect.end.x):
 			var c := Vector2i(x, y)
@@ -749,9 +751,8 @@ func place_room(type: String, cell: Vector2i, d: int, free: bool = false):
 		for x in range(r.rect.position.x, r.rect.end.x):
 			grid_room[Vector2i(x, y)] = r
 			carpets.erase(Vector2i(x, y))
+	entries[r.entry] = true
 	rebuild_nav()
-	for other in rooms:
-		compute_spots(other)
 	# Anyone standing where the room just appeared gets shoved out of the door.
 	for p in pax:
 		if p.state != ST_INSIDE and p.state != ST_GONE and r.rect.has_point(tile_of(p.pos)):
@@ -812,8 +813,6 @@ func demolish(r) -> void:
 	if selected == r:
 		selected = null
 	rebuild_nav()
-	for other in rooms:
-		compute_spots(other)
 
 
 func paint(c: Vector2i) -> void:
@@ -821,40 +820,38 @@ func paint(c: Vector2i) -> void:
 	if tool == "stairs" or tool == "lift":
 		var link_cost: float = LIFT_COST if tool == "lift" else STAIR_COST
 		if not upper_deck:
-			announce_text("%s to where? Build the upper deck first (the Deck button)." % ("A lift" if tool == "lift" else "Stairs"))
+			announce_text("%s to where? Add a deck first, from View." % ("A lift" if tool == "lift" else "Stairs"))
 			return
-		var lo := Vector2i(c.x, c.y - deck_of(c) * DECK_OFF)
-		var hi: Vector2i = lo + Vector2i(0, DECK_OFF)
-		if not walkable(lo) or not walkable(hi) or reserved(lo) or reserved(hi):
-			announce_text("Stairs and lifts need a clear tile in the same spot on both decks.")
+		var ends: Array = levels.shaft(c) if tool == "lift" else levels.flight(c)
+		if ends.is_empty():
+			announce_text("Stairs and lifts need a clear tile in the same spot on both decks, and a deck above it.")
 			return
 		if money < link_cost:
 			announce_text("The accountant says no. (Not enough money.)")
 			return
 		money -= link_cost
-		carpets.erase(lo)
-		carpets.erase(hi)
-		stairs[lo] = hi
-		stairs[hi] = lo
 		if tool == "lift":
-			lifts[lo] = new_lift()
+			levels.add_lift(lift_foot(c), ends[0], ends[1])
+		else:
+			levels.link(ends[0], ends[1])
+		for s in stairs:
+			carpets.erase(s)
 	elif tool == "bulldoze":
 		if stairs.has(c):
-			if stairs.size() <= 2 and upper_in_use():
-				announce_text("That is the only way up, and the upper deck is in use. Build another first.")
+			if levels.cut_off_without(c):
+				announce_text("That is the only way up to a deck that is in use. Build another first.")
 				return
-			var other: Vector2i = stairs[c]
-			stairs.erase(c)
-			stairs.erase(other)
 			if is_lift(c):
 				for p in lifts[lift_foot(c)]["riders"]:
 					p.lift_t = 0.0
 					p.riding = false      # everybody out
 					p.repath_t = 0.0
+				for s in stairs[c].duplicate():
+					levels.unlink(s)
 				lifts.erase(lift_foot(c))
 				money += LIFT_COST * 0.5
 			else:
-				money += STAIR_COST * 0.5
+				money += STAIR_COST * 0.5 * levels.unlink(c)
 		elif walls.has(c):
 			walls.erase(c)
 			money += WALL_COST * 0.5
@@ -878,45 +875,50 @@ func paint(c: Vector2i) -> void:
 		return
 	sfx("bulldoze" if tool == "bulldoze" else ("paint" if tool == "wall" or tool == "carpet" else "build"))
 	rebuild_nav()
-	for r in rooms:
-		compute_spots(r)
 
 
-func upper_in_use() -> bool:
-	for r in rooms:
-		if deck_of(r.rect.position) == 1:
-			return true
-	for p in pax:
-		if p.state != ST_GONE and p.state != ST_ASHORE and deck_of(tile_of(p.pos)) == 1:
-			return true
-	for c in crew:
-		if deck_of(tile_of(c.pos)) == 1:
-			return true
-	return false
+func most_decks() -> int:
+	return int(Ships.get_ship(refit.level("hull"))["decks"])
+
+
+func deck_price() -> float:
+	return Ships.deck_cost(decks)
+
+
+func deck_name(d: int) -> String:
+	return "Deck %d" % (d + 1)
 
 
 func deck_button() -> void:
-	if upper_deck:
-		view_deck = 1 - view_deck
-		tool = tool if (tool == "stairs" or tool == "lift") else ""
-		selected = null
+	# One more deck on top. The first press says what it costs, the second builds it.
+	if decks >= most_decks():
+		announce_text("She has all the decks she can carry. Any more and she would fall over.")
 		return
 	if phase != PH_PORT:
 		announce_text("A whole new deck is a job for the shipyard. Ask again in port.")
 		return
-	if money < UPPER_COST:
-		announce_text("An upper deck costs %s. The accountant is shaking his head." % cash(UPPER_COST))
+	if money < deck_price():
+		announce_text("Another deck costs %s. The accountant is shaking his head." % cash(deck_price()))
 		return
 	if not deck_ask:
 		deck_ask = true
-		announce_text("An upper deck costs %s and doubles your floor space. Press Deck again to build it." % cash(UPPER_COST))
+		announce_text("%s costs %s, and stands on the inside part of the one below. Press Add deck again to build it." % [deck_name(decks), cash(deck_price())])
 		return
-	money -= UPPER_COST
-	upper_deck = true
-	view_deck = 1
-	rebuild_nav()
-	announce_text("The upper deck is open. It needs a way up: build Stairs (cheap, single file, tiring) or a Lift (dear, carries eight).")
+	deck_ask = false
+	money -= deck_price()
+	add_deck()
+	var way_up: bool = levels.reached(decks - 1)
+	announce_text("%s is open.%s" % [deck_name(decks - 1), " The lift goes up to it already." if way_up else " It needs a way up: build Stairs (cheap, single file, tiring) or a Lift (dear, carries eight)."])
 	career_check()
+
+
+func add_deck() -> void:
+	decks += 1
+	levels.raise_lifts()
+	yard_rules()
+	view_deck = decks - 1
+	selected = null
+	rebuild_nav()
 
 
 func count_rooms(type: String) -> int:
@@ -961,9 +963,9 @@ func start_voyage() -> void:
 		warns.append("You have %d kinds of room that need a steward and only %d stewards: some will stay closed." % [kinds, count_crew("steward")])
 	if not (autotest or shot_mode) and not stairs_warned and stairs.is_empty():
 		for r in rooms:
-			if deck_of(r.rect.position) == 1:
+			if deck_of(r.rect.position) > 0:
 				stairs_warned = true
-				warns.append("There are rooms on the upper deck and no stairs to reach them.")
+				warns.append("There are rooms upstairs and no stairs to reach them.")
 				break
 	if not (autotest or shot_mode) and not loss_warned and float(forecast()["net"]) < 0.0:
 		# A ship that cannot pay its way: say so before sailing.
@@ -1813,7 +1815,7 @@ func step_crew(c, dt: float) -> void:
 				return
 			c.path = np
 			c.path_i = 1 if np.size() > 1 else 0
-			if not (np.size() > 1 and stairs.get(np[0]) == np[1]):
+			if not (np.size() > 1 and levels.linked(np[0], np[1])):
 				c.lift_t = 0.0
 		if not move_along(c, dt):
 			return
@@ -2179,7 +2181,7 @@ func rowdy_decide(p) -> void:
 			return
 	for i in 4:
 		var c: Vector2i = here + Vector2i(randi_range(-Order.ROAM, Order.ROAM), randi_range(-Order.ROAM, Order.ROAM))
-		if c != here and walkable(c) and deck_of(c) == deck_of(here) and not grid_room.has(c) and start_walk(p, c, "wander"):
+		if c != here and walkable(c) and deck_of(c) == deck_of(here) and not levels.scenery.has(c) and start_walk(p, c, "wander"):
 			return
 	p.timer = randf_range(1.0, 2.0)
 
@@ -2272,7 +2274,7 @@ func step_officer(c, dt: float) -> void:
 				return
 			c.path = np
 			c.path_i = 1 if np.size() > 1 else 0
-			if not (np.size() > 1 and stairs.get(np[0]) == np[1]):
+			if not (np.size() > 1 and levels.linked(np[0], np[1])):
 				c.lift_t = 0.0
 		move_along(c, dt)
 		return
@@ -2286,7 +2288,7 @@ func step_officer(c, dt: float) -> void:
 			return
 		c.path = np2
 		c.path_i = 1 if np2.size() > 1 else 0
-		if not (np2.size() > 1 and stairs.get(np2[0]) == np2[1]):
+		if not (np2.size() > 1 and levels.linked(np2[0], np2[1])):
 			c.lift_t = 0.0
 	var own_pace: float = c.speed
 	c.speed = own_pace * Order.MARCH * c.march_mult
@@ -2339,7 +2341,7 @@ func move_along(p, dt: float) -> bool:
 		budget *= CARPET_SPEED
 	while p.path_i < p.path.size():
 		if p.path_i > 0 and deck_of(p.path[p.path_i]) != deck_of(p.path[p.path_i - 1]):
-			if stairs.get(p.path[p.path_i - 1]) != p.path[p.path_i]:
+			if not levels.linked(p.path[p.path_i - 1], p.path[p.path_i]):
 				p.repath_t = 0.0      # the flight has gone: think again
 				p.climb = 0.0
 				return false
@@ -2531,7 +2533,7 @@ func decide(p) -> void:
 	# Nothing urgent: amble about getting in everyone's way.
 	var here: Vector2i = tile_of(p.pos)
 	var c := here + Vector2i(randi_range(-6, 6), randi_range(-6, 6))
-	if not (walkable(c) and deck_of(c) == deck_of(here) and start_walk(p, c, "wander")):
+	if not (walkable(c) and deck_of(c) == deck_of(here) and not levels.scenery.has(c) and start_walk(p, c, "wander")):
 		p.timer = randf_range(1.0, 3.0)
 
 
@@ -2691,7 +2693,7 @@ func step_walk(p, dt: float) -> void:
 		else:
 			p.path = np
 			p.path_i = 1 if np.size() > 1 else 0
-			if not (np.size() > 1 and stairs.get(np[0]) == np[1]):
+			if not (np.size() > 1 and levels.linked(np[0], np[1])):
 				p.lift_t = 0.0      # gave up on that queue
 	if not move_along(p, dt):
 		return
@@ -2972,6 +2974,10 @@ func build_hud() -> void:
 	layer.add_child(menu)
 	menu.setup(self)
 	btn_board = menu.btn["board"]
+	var vb := ViewButtons.new()
+	vb.theme = th
+	layer.add_child(vb)
+	vb.setup(self)
 	details = DetailsPanel.new()
 	details.theme = th
 	layer.add_child(details)
@@ -3073,7 +3079,7 @@ func pax_line(p) -> String:
 		if p.state == ST_WALK:
 			doing = "walking to the %s" % rn
 			if deck_of(p.room.entry) != deck_of(tile_of(p.pos)):
-				doing += " (other deck)"
+				doing += " on %s" % deck_name(deck_of(p.room.entry)).to_lower()
 		elif p.state == ST_QUEUE:
 			doing = "queueing for the %s, %ds so far" % [rn, int(p.wait)]
 		elif p.state == ST_INSIDE:
@@ -3168,12 +3174,12 @@ func update_hud() -> void:
 	elif tool == "wall":
 		lbl_info.text = "Wall: drag to paint. Nobody can walk through it, and queues stop at it. Right-click to cancel."
 	elif tool == "stairs":
-		lbl_info.text = "Stairs: click a tile that is clear on both decks. Single file each way, and every flight tires passengers out. Cheap, so build several. Tab swaps decks."
+		lbl_info.text = "Stairs: click a tile that is clear here and on the deck above. Single file each way, and every flight tires passengers out. Cheap, so build several. Tab changes deck."
 	elif tool == "lift":
-		lbl_info.text = "Lift: click a tile that is clear on both decks. One car carrying %d at a time; people queue at the doors, so leave them room. Nobody gets tired. Tab swaps decks." % LIFT_CAP
+		lbl_info.text = "Lift: click a tile that is clear on two decks or more, and one shaft serves them all. One car carrying %d at a time; people queue at the doors, so leave them room. Nobody gets tired." % LIFT_CAP
 	elif tool == "" and is_lift(hover):
 		var HL: Dictionary = lifts[lift_foot(hover)]
-		lbl_info.text = "Lift: car is %s, %d aboard, carried %d this cruise. Holds %d." % ["between decks" if HL["moving"] else ("on the upper deck" if int(HL["deck"]) == 1 else "on the main deck"), (HL["riders"] as Array).size(), int(HL["carried"]), LIFT_CAP]
+		lbl_info.text = "Lift: car is %s, %d aboard, carried %d this cruise. Holds %d." % ["between decks" if HL["moving"] else ("on " + deck_name(int(HL["deck"])).to_lower()), (HL["riders"] as Array).size(), int(HL["carried"]), LIFT_CAP]
 	elif tool == "carpet":
 		lbl_info.text = "Corridor: drag to paint. Passengers walk 35% faster on it and go out of their way to use it. Right-click to cancel."
 	elif tool != "":
@@ -3200,16 +3206,19 @@ func _input(e: InputEvent) -> void:
 		office.visible = false
 		get_viewport().set_input_as_handled()
 		return
-	# Tab swaps decks, as it always has, unless the keyboard is walking the menu.
-	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_TAB and not e.shift_pressed and upper_deck and get_viewport().gui_get_focus_owner() == null and not modal_open() and open_panel_name() == "":
-		show_deck(1 - view_deck)
+	# Tab goes up a deck and from the top back to the bottom (Shift+Tab goes down), as do Page Up and Page Down, unless the keyboard is walking the menu.
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode in [KEY_TAB, KEY_PAGEUP, KEY_PAGEDOWN] and upper_deck and get_viewport().gui_get_focus_owner() == null and not modal_open() and open_panel_name() == "":
+		var down: bool = e.keycode == KEY_PAGEDOWN or (e.keycode == KEY_TAB and e.shift_pressed)
+		if e.keycode == KEY_TAB:
+			show_deck(posmod(view_deck + (-1 if down else 1), decks))
+		else:
+			show_deck(clampi(view_deck + (-1 if down else 1), 0, decks - 1))
 		get_viewport().set_input_as_handled()
 
 
 func show_deck(n: int) -> void:
-	if upper_deck and view_deck != n:
+	if n >= 0 and n < decks and view_deck != n:
 		view_deck = n
-		tool = tool if (tool == "stairs" or tool == "lift") else ""
 		selected = null
 
 
@@ -3228,7 +3237,7 @@ func _unhandled_input(e: InputEvent) -> void:
 				return
 			if guide.is_active() and guide.is_showing() and guide.bubble_rect().has_point(e.position):
 				return      # reading the prompt, not building under it
-			click_px = e.position + Vector2(0, view_deck * DECK_OFF * TILE - view_shift)
+			click_px = e.position
 			last_paint = mouse_tile(e.position)
 			click(build_cell(last_paint))
 	elif e is InputEventMouseMotion and (e.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
@@ -3244,7 +3253,7 @@ func _unhandled_input(e: InputEvent) -> void:
 				last_paint = c
 			for i in range(1, steps + 1):
 				var f: Vector2 = Vector2(last_paint).lerp(Vector2(c), float(i) / steps)
-				if deck_of(Vector2i(roundi(f.x), roundi(f.y))) == view_deck:
+				if deck_of(Vector2i(roundi(f.x), roundi(f.y))) == deck_of(c) and deck_of(last_paint) == deck_of(c):
 					paint(Vector2i(roundi(f.x), roundi(f.y)))
 			last_paint = c
 	elif e is InputEventKey and e.pressed and not e.echo:
@@ -3278,21 +3287,29 @@ func click(c: Vector2i) -> void:
 		menu.show_forecast = false
 		var best_d := 11.0
 		for p in pax:
-			if p.state == ST_GONE or p.state == ST_ASHORE or p.state == ST_INSIDE:
+			if p.state == ST_GONE or p.state == ST_ASHORE or p.state == ST_INSIDE or p.riding or not levels.in_view(tile_of(p.pos)):
 				continue
-			var pd: float = p.pos.distance_to(click_px)
+			var pd: float = click_reach(p.pos)
 			if pd < best_d:
 				best_d = pd
 				sel_pax = p
 		for cm in crew:
-			if cm.state == ST_INSIDE or cm.riding or not seen(tile_of(cm.pos)):
+			if cm.state == ST_INSIDE or cm.riding or not levels.in_view(tile_of(cm.pos)):
 				continue
-			var cd: float = cm.pos.distance_to(click_px)
+			var cd: float = click_reach(cm.pos)
 			if cd < best_d:
 				best_d = cd
 				sel_crew = cm
 				sel_pax = null
 		selected = null if (sel_pax != null or sel_crew != null) else grid_room.get(c, null)
+
+
+func click_reach(feet: Vector2) -> float:
+	# How far the click was from somebody standing there, in flat pixels: from their shoes, their middle or their hat.
+	var best := INF
+	for up in [0.1, 0.4, 0.7, 1.0]:
+		best = minf(best, feet.distance_to(view.iso.from_view(click_px, deck_of(tile_of(feet)), up)))
+	return best
 
 
 # ================================================================ drawing
@@ -3305,7 +3322,7 @@ func room_px(r: Rect2i) -> Rect2:
 
 
 func seen(c: Vector2i) -> bool:
-	return deck_of(c) == view_deck
+	return levels.in_view(c)
 
 
 func settle_insiders() -> void:
@@ -3313,10 +3330,6 @@ func settle_insiders() -> void:
 	# the furniture, but the positions the rules see are set here, as they always were.
 	for r in rooms:
 		var px: Rect2 = room_px(r.rect)
-		if not seen(r.rect.position):
-			for i in r.inside.size():
-				r.inside[i].pos = px.position + Vector2(9, 22)
-			continue
 		var cols: int = maxi(1, int((px.size.x - 10) / 11.0))
 		for i in r.inside.size():
 			r.inside[i].pos = px.position + Vector2(9 + (i % cols) * 11, 22 + int(i / float(cols)) * 11)
@@ -3438,11 +3451,11 @@ func present(delta: float) -> void:
 		"cleaners": count_crew("cleaner"), "money": money, "tool": tool, "forecast_net": float(forecast_net()) if total_beds() > 0 and phase == PH_PORT else -1.0,
 		"stocked": int(short["total"]) <= 20, "panel": open_panel_name(), "voyage": voyage, "speed": speed, "day": day}
 	tour_spot = Rect2i()
-	var targets := {"deck": suggest_spot(tool) if DEFS.has(tool) and view_deck == 0 else Rect2(ORIGIN + Vector2(2, 6) * TILE, Vector2(6, 8) * TILE), "gangway": tile_rect(GANGWAY),
+	var targets := {"deck": suggest_spot(tool) if DEFS.has(tool) and view_deck == 0 else Rect2(ORIGIN + Vector2(11, 6) * TILE, Vector2(6, 8) * TILE), "gangway": tile_rect(GANGWAY),
 		"tannoy": Rect2(Tannoy.AREA.position, Vector2(Tannoy.AREA.size.x, 34)), "report": rect_of(report_panel), "report_next": rect_of(btn_next),
 		"speed": Rect2(rect_of(speed_buttons[0][1]).position, Vector2(177, 32))}
 	for k in ["deck", "gangway"]:
-		targets[k] = Rect2(targets[k].position + Vector2(0, view_shift), targets[k].size)
+		targets[k] = view.on_screen(targets[k])
 	for k in hud:
 		targets[k] = rect_of(hud[k])
 	targets.merge(menu.targets())
@@ -3467,8 +3480,8 @@ func build_cell(c: Vector2i) -> Vector2i:
 
 func suggest_spot(type: String) -> Rect2:
 	# A sensible, valid place for the room in hand, for the tour to point at.
-	var anchors := {"checkin": Vector2i(3, 8), "cabins": Vector2i(2 + 4 * count_rooms("cabins"), 1), "buffet": Vector2i(10, 7), "toilet": Vector2i(16, 7), "bar": Vector2i(21, 7)}
-	var a: Vector2i = anchors.get(type, Vector2i(8, 8))
+	var anchors := {"checkin": Vector2i(14, 7), "cabins": Vector2i(11 + 4 * count_rooms("cabins"), 0), "buffet": Vector2i(13, 12), "toilet": Vector2i(18, 6), "bar": Vector2i(4, 4)}
+	var a: Vector2i = anchors.get(type, Vector2i(14, 8))
 	var sz: Vector2i = DEFS[type]["size"]
 	var best := Vector2i(-1, -1)
 	var best_d := 1e9
@@ -3489,7 +3502,7 @@ func suggest_spot(type: String) -> Rect2:
 				best_d = dist
 	if best.x < 0:
 		tour_spot = Rect2i()
-		return Rect2(ORIGIN + Vector2(2, 6) * TILE, Vector2(6, 8) * TILE)
+		return Rect2(ORIGIN + Vector2(11, 6) * TILE, Vector2(6, 8) * TILE)
 	tour_spot = Rect2i(best, sz)
 	return room_px(tour_spot)
 
@@ -3985,10 +3998,16 @@ func bookings() -> int:
 
 func apply_refit() -> void:
 	hull_w = clampi(int(refit.value("hull_cols")), 20, GW)
+	yard_rules()
 	prov.capacity = Provisions.DEFAULT_CAPACITY + int(refit.value("hold_bonus"))
 	rebuild_nav()
-	for r in rooms:
-		compute_spots(r)
+
+
+func yard_rules() -> void:
+	# The yard sells the next ship once this one has every deck she can carry.
+	refit.held.clear()
+	if decks < most_decks() and not refit.is_maxed("hull"):
+		refit.held["hull"] = "Add deck %d first" % (decks + 1)
 
 
 func open_refit() -> void:
@@ -3996,6 +4015,7 @@ func open_refit() -> void:
 		announce_text("The dry dock is, by definition, not at sea. Wait until we are back in port.")
 		return
 	tool = ""
+	yard_rules()
 	refit_panel.open(refit, money)
 
 
@@ -4006,7 +4026,22 @@ func _on_refit_buy(id: String) -> void:
 	apply_refit()
 	refit_panel.refresh(money)
 	career_check()
+	if id == "hull":
+		new_ship()
+		return
 	announce_text("Refit complete: %s. The shipyard sends its regards and its invoice." % str(refit.get_upgrade(id)["name"]))
+
+
+func new_ship() -> void:
+	# Everybody and everything comes across to the same squares: a bigger hull only ever grows at the bow.
+	var ship: Dictionary = Ships.get_ship(refit.level("hull"))
+	refit_panel.close()
+	menu.set_open("")
+	selected = null
+	view_deck = decks - 1
+	view.launch()
+	sfx("horn")
+	announce_text("I name this ship %s. Everything has come across, down to the last deckchair, and she can carry %d decks." % [ship["name"], ship["decks"]])
 
 
 func open_prices() -> void:
@@ -4199,7 +4234,8 @@ func save_data() -> Dictionary:
 		"walls": SaveGame.cells_to(walls.keys()), "carpets": SaveGame.cells_to(carpets.keys()),
 		"stewards": count_crew("steward"), "cleaners": count_crew("cleaner"), "engineers": count_crew("engineer"), "officers": count_crew("officer"), "last_rowdy": last_rowdy,
 		"crew": who, "applicants": applicants, "newcomer_serial": newcomer_serial, "pay": 2,
-		"upper_deck": upper_deck, "stairs": SaveGame.cells_to(stair_feet()), "lifts": SaveGame.cells_to(lifts.keys()),
+		"decks": decks, "upper_deck": upper_deck, "stairs": SaveGame.cells_to(stair_feet()), "lifts": SaveGame.cells_to(lifts.keys()),
+		"lift_stops": lifts.keys().map(func(foot): return levels.lift_stops(foot)),
 		"signed_acts": signed_acts, "learned_rate": learned_rate, "v_prov": v_prov,
 		"exc": exc.save_state(), "prices": prices.save_state(), "refit": refit.save_state(),
 		"prov": prov.save_state(), "ent": ent.save_state(), "career": career.save_state(), "weather": weather.save_state(), "charters": charters.save_state(), "gazette": gazette.save_state(), "follies": follies.save_state(), "season": season.save_state()}
@@ -4208,7 +4244,7 @@ func save_data() -> Dictionary:
 func stair_feet() -> Array:
 	var out: Array = []
 	for s in stairs:
-		if deck_of(s) == 0 and not lifts.has(s):
+		if not is_lift(s) and levels.linked(s, s + Vector2i(0, DECK_OFF)):
 			out.append(s)
 	return out
 
@@ -4238,6 +4274,7 @@ func load_game(slot: int) -> bool:
 			panel.visible = false
 	var refund := 0.0
 	rooms.clear()
+	entries.clear()
 	grid_room.clear()
 	walls.clear()
 	carpets.clear()
@@ -4245,7 +4282,10 @@ func load_game(slot: int) -> bool:
 	lifts.clear()
 	lift_wait.clear()
 	stair_next.clear()
-	upper_deck = bool(d.get("upper_deck", false)) if d.get("upper_deck", false) is bool else false
+	decks = 2 if d.get("upper_deck", false) is bool and d.get("upper_deck", false) else 1      # a save from before there could be more than two
+	if d.has("decks"):
+		decks = clampi(int(save_num(d, "decks", 1.0)), 1, Ships.MOST)
+	levels.openings.clear()
 	view_deck = 0
 	deck_ask = false
 	stairs_warned = false
@@ -4311,31 +4351,42 @@ func load_game(slot: int) -> bool:
 			refund += float(DEFS[ty]["cost"])      # a room that no longer fits is refunded, not lost
 		elif Engineering.wears(ty):
 			placed.wear = clampf(save_num(it, "wear", 0.0), 0.0, Engineering.BROKEN)      # a save from before wear: good as new
-	if upper_deck:
-		for c in SaveGame.cells_from(save_arr(d, "stairs")):
-			var top: Vector2i = c + Vector2i(0, DECK_OFF)
-			if deck_of(c) == 0 and walkable(c) and walkable(top) and not reserved(c) and not reserved(top):
-				stairs[c] = top
-				stairs[top] = c
-			elif is_deck(c) and not stairs.has(c):
-				refund += STAIR_COST
-		for c in SaveGame.cells_from(save_arr(d, "lifts")):
-			var ltop: Vector2i = c + Vector2i(0, DECK_OFF)
-			if deck_of(c) == 0 and walkable(c) and walkable(ltop) and not reserved(c) and not reserved(ltop):
-				stairs[c] = ltop
-				stairs[ltop] = c
-				lifts[c] = new_lift()
-			elif is_deck(c) and not stairs.has(c):
-				refund += LIFT_COST
+	for c in SaveGame.cells_from(save_arr(d, "stairs")):
+		var top: Vector2i = c + Vector2i(0, DECK_OFF)
+		if is_deck(c) and is_deck(top) and [c, top].all(func(q): return levels.bare(q) or stairs.has(q)):
+			levels.link(c, top)
+		else:
+			refund += STAIR_COST
+	var reach: Array = save_arr(d, "lift_stops")
+	var feet: Array = SaveGame.cells_from(save_arr(d, "lifts"))
+	for i in feet.size():
+		var from := 0
+		var to := 1
+		if i < reach.size() and reach[i] is Array and reach[i].size() > 1:
+			from = int(reach[i][0])
+			to = int(reach[i][-1])
+		while from < to and not levels.bare(feet[i] + Vector2i(0, from * DECK_OFF)):
+			from += 1
+		while to > from and not levels.bare(feet[i] + Vector2i(0, to * DECK_OFF)):
+			to -= 1
+		if to > from and levels.bare(feet[i] + Vector2i(0, from * DECK_OFF)):
+			levels.add_lift(feet[i], from, to)
+		else:
+			refund += LIFT_COST
+	var corridors: Array = SaveGame.cells_from(save_arr(d, "carpets"))
+	levels.open_up(corridors)
+	loading = false      # from here on the wall is a wall
 	for c in SaveGame.cells_from(save_arr(d, "walls")):
 		if walkable(c) and not reserved(c):
 			walls[c] = true
-	for c in SaveGame.cells_from(save_arr(d, "carpets")):
+		elif not is_deck(c):
+			refund += WALL_COST
+	for c in corridors:
 		if walkable(c):
 			carpets[c] = true
+		elif not is_deck(c):
+			refund += CARPET_COST
 	rebuild_nav()
-	for r in rooms:
-		compute_spots(r)
 	applicants = Roster.candidates()
 	name_serial = 0
 	newcomer_serial = int(save_num(d, "newcomer_serial", 0.0))
@@ -4423,7 +4474,7 @@ func load_game(slot: int) -> bool:
 	btn_next.text = "Back to port"
 	menu_bg.visible = false
 	guide.stop()      # a loaded ship has a captain who knows the ropes
-	announce_text("Welcome back, Captain. Cruise %d awaits." % (voyage + 1))
+	announce_text("Welcome back, Captain. Cruise %d awaits." % (voyage + 1) if refund <= 0.0 else "Welcome back, Captain. The decks step back from the stern now, and what had nothing under it has been refunded in full: %s." % cash(refund))
 	return true
 
 

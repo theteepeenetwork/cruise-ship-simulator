@@ -22,12 +22,12 @@ const UPGRADES := [
 		],
 	},
 	{
-		"id": "hull", "name": "Hull Extension", "key": "hull_cols", "base": 28.0,
-		"blurb": "Saw the ship in half, weld in a new middle. More deck to build on.",
-		"base_text": "Deck 28 squares long",
+		"id": "hull", "name": "New Ship", "key": "hull_cols", "base": 28.0,
+		"blurb": "The next one up. Rooms, crew, decks and refits all come across.",
+		"base_text": "Plucky Duckling: 28 long, up to 3 decks",
 		"levels": [
-			{"cost": 5000.0, "value": 35.0, "text": "Deck 35 squares long"},
-			{"cost": 12000.0, "value": 42.0, "text": "Deck 42 squares long"},
+			{"cost": 10000.0, "value": 35.0, "text": "Duchess of Bilge: 35 long, up to 4 decks"},
+			{"cost": 24000.0, "value": 42.0, "text": "Queen Mildred the Second: 42 long, up to 5 decks"},
 		],
 	},
 	{
@@ -176,7 +176,13 @@ func next_cost(id: String) -> float:
 	return float(lv[level(id)]["cost"])
 
 
+# Why the yard will not sell this one yet, whatever is in the till: the game says so (a bigger ship, before this one has all her decks).
+var held := {}
+
+
 func can_buy(id: String, money: float) -> bool:
+	if held.has(id):
+		return false
 	var c: float = next_cost(id)
 	return c >= 0.0 and money >= c
 

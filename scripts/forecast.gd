@@ -259,7 +259,7 @@ static func net(g) -> int:
 static func line(g, rounded: bool = true) -> String:
 	# The test log keeps the old whole-dollar figures (rounded = false) so runs can be compared with earlier ones.
 	if g.total_beds() == 0:
-		return "Build a Check-in, some Cabin Blocks and hire a steward. Dry Dock has a longer hull and more lifeboats."
+		return "Build a Check-in, some Cabin Blocks and hire a steward. Dry Dock has more lifeboats, and View another deck."
 	var fc: Dictionary = sums(g)
 	var t := "Forecast: %d passengers, about $%d in, $%d out" % [int(fc["pax"]), roundi(float(fc["income"])) if rounded else int(fc["income"]), roundi(float(fc["costs"])) if rounded else int(fc["costs"])]
 	var extra: int = roundi(float(fc["refunds"])) + roundi(float(fc["events"])) + roundi(float(fc["yard"])) + roundi(float(fc["lurgy"])) + roundi(float(fc["rough"]))

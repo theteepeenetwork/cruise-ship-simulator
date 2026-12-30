@@ -14,24 +14,22 @@ const Advice = preload("res://scripts/advice.gd")
 const Ports = preload("res://scripts/ports.gd")
 const Seats = preload("res://scripts/seats.gd")
 const Swap = preload("res://scripts/swap.gd")
+const Berths = preload("res://scripts/berths.gd")
 
 const MARKS := [48, 80, 110, 150, 200]
 const CRUISES := 40
 const FLOAT := 100.0            # what he will not spend: the hold wants filling before the fares come in
 const FLOAT_A_HEAD := 25.0
-const STAIRS := [Vector2i(8, 6), Vector2i(20, 12), Vector2i(14, 12), Vector2i(26, 6), Vector2i(32, 12), Vector2i(5, 12), Vector2i(33, 13)]
 
 var g
-var plan: Array = []            # where the well-built ship of 200 keeps everything (scripts/test_ship.gd): he builds towards her
 var reached := {}               # seats -> the first cruise sailed with them
 var bad := {}                   # places that walled something in when he tried them
 var spent := 0.0
 var done := false
 
 
-func setup(game, big_plan: Array) -> void:
+func setup(game) -> void:
 	g = game
-	plan = big_plan
 	g.advice.spotter = spot
 	g.advice.order = g.advice.order.filter(func(id): return id != "stores")      # he stocks the hold as he sails, whatever was on the shelves last time
 	g.weather.captain = "round"      # he reads the forecast, and goes round a storm as it advises
@@ -43,19 +41,10 @@ func setup(game, big_plan: Array) -> void:
 		g.test_cruises = CRUISES
 
 
-func upstairs_open() -> bool:
-	return g.upper_deck and not g.stairs.is_empty()
-
-
 func spot(type: String) -> Array:
-	# Where the big ship keeps one, if that is free and can be reached; failing that, wherever there is deck.
-	for it in plan:
-		var c: Vector2i = it[1]
-		if str(it[0]) != type or bad.has(c) or (c.y >= g.DECK_OFF and not upstairs_open()):
-			continue
-		if g.can_place(type, c, int(it[2])):
-			return [c, int(it[2])]
-	return Advice.scan(g, type, bad)
+	# Where a sensible captain keeps one (scripts/berths.gd); failing that, wherever there is deck.
+	var s: Array = Berths.slot(g, type, bad)
+	return s if not s.is_empty() else Advice.scan(g, type, bad)
 
 
 func all_reached() -> bool:
@@ -83,32 +72,19 @@ func build(type: String) -> bool:
 	return false
 
 
-func stairs() -> bool:
-	var before: int = g.stairs.size()
-	for c in STAIRS:
-		var hi: Vector2i = c + Vector2i(0, g.DECK_OFF)
-		if g.stairs.has(c) or not g.walkable(c) or not g.walkable(hi) or g.reserved(c) or g.reserved(hi):
-			continue
-		g.tool = "stairs"
-		g.paint(c)
-		g.tool = ""
-		break
-	return g.stairs.size() > before
-
-
 func carpet(squares: int) -> bool:
-	# Where the well-built ship has hers: down the middle of both decks first, then along the cabin fronts and the ways across.
+	# Down the middle of every deck first, then along the cabin fronts and the ways across.
 	var before: int = g.carpets.size()
 	var where: Array = []
-	for deck in ([0, g.DECK_OFF] if g.upper_deck else [0]):
+	for d in g.decks:
 		for x in range(2, 39):
-			where.append_array([Vector2i(x, deck + 9), Vector2i(x, deck + 10)])
-	for deck in ([0, g.DECK_OFF] if g.upper_deck else [0]):
+			where.append_array([Vector2i(x, d * g.DECK_OFF + 9), Vector2i(x, d * g.DECK_OFF + 10)])
+	for d in g.decks:
 		for x in range(2, 36):
-			where.append_array([Vector2i(x, deck + 2), Vector2i(x, deck + 17)])
-		for x in [9, 21, 26, 33]:
+			where.append_array([Vector2i(x, d * g.DECK_OFF + 2), Vector2i(x, d * g.DECK_OFF + 17)])
+		for x in Berths.ACROSS:
 			for y in range(3, 17):
-				where.append(Vector2i(x, deck + y))
+				where.append(Vector2i(x, d * g.DECK_OFF + y))
 	g.tool = "carpet"
 	for c in where:
 		if g.carpets.size() < before + squares:
@@ -135,9 +111,9 @@ func act(a: Dictionary) -> bool:
 			g.deck_ask = true
 			g.deck_button()
 			g.view_deck = 0
-			ok = g.upper_deck
+			ok = true
 		"stairs":
-			ok = stairs()
+			ok = Berths.climb(g, "stairs", int(what[1]))
 		"carpet":
 			ok = carpet(int(what[1]))
 		"folly":
@@ -200,7 +176,7 @@ func home() -> void:
 		if g.pax_limit() >= m and not reached.has(m):
 			reached[m] = g.voyage + 1
 	print("   CAREER before cruise %d: %d seats, %d beds, carries %d, %d rooms, crew %d/%d/%d/%d, hull %d, %s, $%d. Bought: %s. Then: %s" % [g.voyage + 1, g.pax_limit(), g.total_beds(), g.ship_size(), g.rooms.size(),
-		g.count_crew("steward"), g.count_crew("cleaner"), g.count_crew("engineer"), g.count_crew("officer"), g.hull_w, "two decks" if g.upper_deck else "one deck", int(g.money),
+		g.count_crew("steward"), g.count_crew("cleaner"), g.count_crew("engineer"), g.count_crew("officer"), g.hull_w, "%d deck%s" % [g.decks, "" if g.decks == 1 else "s"], int(g.money),
 		"nothing" if bought.is_empty() else ", ".join(PackedStringArray(bought)), last])
 	print("   CLIMB: %s" % ", ".join(PackedStringArray(MARKS.map(func(m): return "%d seats %s" % [m, ("cruise %d" % int(reached[m])) if reached.has(m) else "not yet"]))))
 	if not OS.get_cmdline_user_args().has("--carryon"):
