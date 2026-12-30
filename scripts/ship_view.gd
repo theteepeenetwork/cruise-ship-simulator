@@ -106,7 +106,7 @@ func _process(delta: float) -> void:
 		live_t = fmod(live_t, 1.0 / 30.0)
 	if ship != null:
 		ship.simple(low)
-		var key := "%d|%d|%d|%s|%d|%s|%d|%s" % [g.refit.level("gangway") * 10 + g.refit.level("lifeboats"), g.layout_rev, g.view_deck, g.upper_deck, g.hull_w, at_quay(), g.rooms.size(), low]
+		var key := "%d|%d|%d|%s|%d|%s|%d|%s" % [g.refit.level("gangway") * 10 + g.refit.level("lifeboats"), g.layout_rev, g.view_deck, g.decks, g.hull_w, at_quay(), g.rooms.size(), low]
 		if key != layout_key:
 			layout_key = key
 			ship.rebuild()
@@ -258,8 +258,7 @@ func draw_names(ci: CanvasItem) -> void:
 		var c: Vector2 = iso.to_view(px.position + Vector2(px.size.x * 0.5, 0), 1.42)
 		RoomArt.box(ci, Rect2(c - Vector2(w * 0.5, size * 0.5 + 2.0), Vector2(w, size + 5.0)), Color(0.07, 0.1, 0.16, 0.78), 6)
 		ci.draw_string(font, c + Vector2(5.0 - w * 0.5, size * 0.5), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, size, CREAM)
-	if g.view_deck == 0:
-		g.gangs.draw(ci, g, self)      # one, or as many as Dry Dock has fitted
+	g.gangs.draw(ci, g, self)      # one, or as many as Dry Dock has fitted
 	for c in g.stairs:
 		if g.seen(c) and g.is_lift(c):
 			label(ci, iso.to_view(g.centre(c), 1.55) - Vector2(9, 0), "LIFT", 9)
@@ -300,10 +299,9 @@ func draw_live(ci: CanvasItem) -> void:
 func pill(ci: CanvasItem) -> void:
 	var elsewhere := 0
 	for p in g.pax:
-		if p.state != g.ST_GONE and p.state != g.ST_ASHORE and not g.seen(g.tile_of(p.pos)):
+		if p.state != g.ST_GONE and p.state != g.ST_ASHORE and g.deck_of(g.tile_of(p.pos)) != g.view_deck:
 			elsewhere += 1
-	var other_name: String = "upper" if g.view_deck == 0 else "main"
-	var txt: String = "%s DECK  ·  %d on the %s deck  ·  Tab swaps" % ["MAIN" if g.view_deck == 0 else "UPPER", elsewhere, other_name]
+	var txt: String = "DECK %d of %d  ·  %d on other decks  ·  Page Up, Page Down" % [g.view_deck + 1, g.decks, elsewhere]
 	var w: float = font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
 	deck_pill = Rect2(1268 - w - 16, 678, w + 16, 18)
 	if g.menu.open != "" and g.menu.shelves.has(g.menu.open):      # sit on top of the shelf instead
@@ -553,9 +551,7 @@ func ghosts(ci: CanvasItem) -> void:
 	var tool: String = g.tool
 	var hover: Vector2i = g.hover
 	if (tool == "stairs" or tool == "lift") and g.is_deck(hover):
-		var slo := Vector2i(hover.x, hover.y - g.deck_of(hover) * g.DECK_OFF)
-		var shi: Vector2i = slo + Vector2i(0, g.DECK_OFF)
-		wash(ci, g.tile_rect(hover), g.upper_deck and g.walkable(slo) and g.walkable(shi) and not g.reserved(slo) and not g.reserved(shi))
+		wash(ci, g.tile_rect(hover), not (g.levels.flight(hover) if tool == "stairs" else g.levels.shaft(hover)).is_empty())
 	elif tool == "bulldoze" and g.stairs.has(hover):
 		wash(ci, g.tile_rect(hover), false)
 	elif (tool == "wall" or tool == "carpet") and g.is_deck(hover):
@@ -571,7 +567,7 @@ func ghosts(ci: CanvasItem) -> void:
 		if short > 0.0:
 			tag = "$%s short" % ShelfButton.commas(ceili(short))
 		elif not ok:
-			tag = "Does not fit here"
+			tag = g.levels.refusal(tool, bc, g.door)
 		outline_flat(ci, gp, MINT if good else CORAL, 3.0)
 		var tw: float = font.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
 		var top: Vector2 = iso.to_view(gp.position + Vector2(gp.size.x, 0) * 0.5, 1.7)

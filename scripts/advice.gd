@@ -23,6 +23,8 @@ const Sickbay = preload("res://scripts/sickbay.gd")
 const Provisions = preload("res://scripts/provisions.gd")
 const Luxury = preload("res://scripts/luxury.gd")
 const Gangways = preload("res://scripts/gangways.gd")
+const Berths = preload("res://scripts/berths.gd")
+const Ships = preload("res://scripts/ships.gd")
 const Swap = preload("res://scripts/swap.gd")
 
 const TITLE := "Purser's advice"
@@ -288,20 +290,18 @@ static func scan(g, type: String, skip: Dictionary = {}) -> Array:
 	if not g.DEFS.has(type):
 		return []
 	var size: Vector2i = g.DEFS[type]["size"]
-	var decks: Array = [0, g.DECK_OFF] if g.upper_deck and not g.stairs.is_empty() else [0]
+	var decks: Array = Berths.open_decks(g).map(func(d): return d * g.DECK_OFF)
 	if g.BERTHS.has(type):
 		for deck in decks:
-			for packed in [true, false]:      # end to end from the stern, as most people lay them; then any gap along the rail that takes one
+			for inset in 3:      # end to end from the wall, then closer in where the bow narrows
 				for x in range(1, g.hull_w):
-					if packed and x % 3 != 2:
-						continue
-					for side in [[0, 0], [g.GH - size.y, 2]]:
+					for side in [[inset, 0], [g.GH - size.y - inset, 2]]:
 						var c := Vector2i(x, deck + int(side[0]))
 						if not skip.has(c) and g.can_place(type, c, int(side[1])) and reaches(g, type, c, int(side[1])):
 							return [c, int(side[1])]
 	for deck in decks:
 		for d in [0, 2]:
-			for x in range(3, g.hull_w):
+			for x in range(1, g.hull_w):
 				for y in range(3, g.GH - 3 - size.y):
 					var c := Vector2i(x, deck + y)
 					if skip.has(c) or not g.can_place(type, c, d):
@@ -320,7 +320,7 @@ func spot(g, type: String) -> Array:
 	if spotter.is_valid():
 		return spotter.call(type)
 	# Looking over every square of a full ship of 200 takes long enough to drop frames, and the shelf asks twice a second: once for each layout will do.
-	var key := "%d|%d|%s" % [g.layout_rev, g.hull_w, g.upper_deck]
+	var key := "%d|%d|%s" % [g.layout_rev, g.hull_w, g.decks]
 	if key != spots_for:
 		spots_for = key
 		spots.clear()
@@ -344,7 +344,7 @@ func swap(g, id: String, type: String, why: String) -> Dictionary:
 	# No deck, and none to be had: what could be pulled down for one (scripts/swap.gd). In port only.
 	if g.phase != g.PH_PORT and g.phase != g.PH_REPORT:
 		return {}
-	var key := "%d|%d|%s|%s" % [g.layout_rev, g.hull_w, g.upper_deck, g.rooms.size()]
+	var key := "%d|%d|%s|%s" % [g.layout_rev, g.hull_w, g.decks, g.rooms.size()]
 	if key != swaps_for:
 		swaps_for = key
 		swaps.clear()
@@ -364,17 +364,25 @@ func room_or_swap(g, id: String, type: String, why: String) -> Dictionary:
 
 
 func more_deck(g, id: String, what_for: String) -> Dictionary:
-	# No deck left: a longer hull first (no stairs to climb), then a second deck, then the last of the hull.
+	# No deck left: another one on top while she can carry it, and then a bigger ship.
 	var why: String = "There is no clear deck left for %s %s." % ["another" if what_for != "Toilets" else "more", what_for]
-	if g.refit.level("hull") == 0:
-		return item(id, "a Hull Extension", g.refit.next_cost("hull"), why + " Seven more squares of it.", "dock", ["refit", "hull"])
-	if not g.upper_deck:
-		return item(id, "an upper deck", g.UPPER_COST, why + " A second deck doubles it, and wants stairs.", "view", ["deck"])
-	if g.stairs.is_empty():
-		return item(id, "Stairs", g.STAIR_COST, "The upper deck has no way up.", "build:stairs", ["stairs"])
+	var dark: int = no_way_up(g)
+	if dark > 0:
+		return item(id, "Stairs", g.STAIR_COST, "%s has no way up." % g.deck_name(dark), "build:stairs", ["stairs", dark - 1])
+	if g.decks < g.most_decks():
+		return item(id, "another deck", g.deck_price(), why + " %s would go on top, and she can carry %d." % [g.deck_name(g.decks), g.most_decks()], "view", ["deck"])
 	if not g.refit.is_maxed("hull"):
-		return item(id, "a Hull Extension", g.refit.next_cost("hull"), why + " The yard has one more length of hull.", "dock", ["refit", "hull"])
+		var next: Dictionary = Ships.get_ship(g.refit.level("hull") + 1)
+		return item(id, "a bigger ship", g.refit.next_cost("hull"), why + " The yard has the %s: longer, up to %d decks, and everything comes across." % [next["name"], next["decks"]], "dock", ["refit", "hull"])
 	return {}
+
+
+static func no_way_up(g) -> int:
+	# The lowest deck nobody can get to, or 0.
+	for d in range(1, g.decks):
+		if not g.levels.reached(d):
+			return d
+	return 0
 
 
 func tenders_for(g, size: int, why: String) -> Dictionary:
@@ -417,11 +425,12 @@ func rule(g, id: String) -> Dictionary:
 		"stairs":
 			if not g.upper_deck:
 				return {}
-			var flights: int = g.stairs.size() / 2
-			if flights == 0:
-				return item(id, "Stairs", g.STAIR_COST, "The upper deck has no way up.", "build:stairs", ["stairs"])
-			if flights < 1 + int(upper_beds(g) / BEDS_A_FLIGHT):
-				return item(id, "more Stairs", g.STAIR_COST, "%d beds upstairs and %s: the queue for it is a complaint." % [upper_beds(g), "one way up" if flights == 1 else "%d ways up" % flights], "build:stairs", ["stairs"])
+			var dark: int = no_way_up(g)
+			if dark > 0:
+				return item(id, "Stairs", g.STAIR_COST, "%s has no way up." % g.deck_name(dark), "build:stairs", ["stairs", dark - 1])
+			var ways: int = g.stairs.keys().filter(func(s): return g.deck_of(s) == 0).size()
+			if ways < 1 + int(upper_beds(g) / BEDS_A_FLIGHT) and Berths.stair_spot(g, "stairs", 0).x >= 0:
+				return item(id, "more Stairs", g.STAIR_COST, "%d beds upstairs and %s: the queue for it is a complaint." % [upper_beds(g), "one way up" if ways == 1 else "%d ways up" % ways], "build:stairs", ["stairs", 0])
 		"lifeboats":
 			var beds: int = g.total_beds()
 			var seats: int = g.pax_limit()
@@ -775,6 +784,8 @@ func go(g, a: Dictionary) -> void:
 		if g.refit_panel.visible:
 			g.refit_panel.show_page(1 if open == "follies" else 0)
 	elif open.begins_with("build:"):
+		if open == "build:stairs":
+			g.show_deck(int(a["do"][1]))
 		g.menu.set_open("build")
 		g.tool = ""
 		if g.DEFS.has(open.substr(6)):      # the deck with room for it comes into view first

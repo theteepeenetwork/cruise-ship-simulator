@@ -87,16 +87,22 @@ and a recipe of pieces for each room, which is what modular rooms will need; `is
 3. Decks step back from the stern; cut-open view of the deck in hand; deck buttons and keys.
 4. Old saves: rooms stay; anything with no deck under it is refunded in full, and the tannoy says so.
 
-The starting figures, worked through (first column of the inside part, and how long it is):
+Done. The rules are in `scripts/ships.gd` (shape), `scripts/decks.gd` (wall, stairs, lifts, finding the way, loungers) and
+`scripts/berths.gd` (where the test ships and the career captain build).
+
+Each deck steps back 5 squares, not 6: with 6, the small ship's third deck was 7 squares of narrowing bow and held next to
+nothing. It has to be the same on all three ships, or rooms could not keep their squares when they move.
+First column of the inside part, and how long it is:
 
 | | deck 1 | deck 2 | deck 3 | deck 4 | deck 5 |
 |---|---|---|---|---|---|
-| Small, 28 | 9, 19 long | 15, 13 | 21, 7 | | |
-| Medium, 35 | 9, 26 | 15, 20 | 21, 14 | 27, 8 | |
-| Large, 42 | 9, 33 | 15, 27 | 21, 21 | 27, 15 | 33, 9 |
+| Small, 28 | 9, 19 long | 14, 14 | 19, 9 | | |
+| Medium, 35 | 9, 26 | 14, 21 | 19, 16 | 24, 11 | |
+| Large, 42 | 9, 33 | 14, 28 | 19, 23 | 24, 18 | 29, 13 |
 
-The bow narrows over the last 8 columns, so the top deck of each ship is almost all bow. The small ship's third deck may
-hold only two or three rooms. If so, step back 5 instead of 6 on the small ship, or start the narrowing later upstairs.
+The wall takes that first column. Its doorways are at rows 2, 9, 10 and 17. In an old save it opens wherever a corridor or
+somebody's door already crosses it. The seeded results were saved again: the test ships have new layouts, the Pool is
+outside, people walk round by the doorways, and stairs are chosen by the whole journey.
 
 ## Stage 4: ships
 
@@ -132,3 +138,4 @@ The owner's save folder is copied to `~/cruise-shipulator-saves-backup-2026-12-3
 
 - **30 Dec 2026:** branch cut. Nothing uncommitted needed saving: the working copy was clean, and the older copy in Documents holds only work already on `main`. Stage 1 built, timed and compared.
 - **30 Dec 2026:** the owner chose 3D, and asked for modular rooms. Stage 2 built. Careers on the unchanged game reach 200 seats at cruise 17, 20, 21, 19, 19 and 19 (seeds 1 to 6), not the 20 to 25 the brief remembers.
+- **30 Dec 2026:** stage 3 built. Suites, self-tests and new deck tests pass (`--autotest --savetest`), and the three old saves load. Still to do: the mouse playtests need the new layout.

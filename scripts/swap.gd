@@ -7,6 +7,7 @@ extends RefCounted
 # price. What may never go: anywhere people sleep, the last room of its kind, and anything at all once she has sailed
 # (a room in use at sea is somebody's evening). Nor may the new room wall in a door that could be reached before.
 
+const Ships = preload("res://scripts/ships.gd")
 const GIVES := ["pool", "bar", "casino", "shop"]      # what may make way, the first to go first: a Theatre amuses more than any of them
 const REFUND := 0.5             # what demolish() in game.gd pays back
 
@@ -26,7 +27,7 @@ static func find(g, type: String) -> Dictionary:
 	# The ship is looked over once, and the squares and doorways kept: asking her for every square of every try took long enough to drop frames.
 	var size: Vector2i = g.DEFS[type]["size"]
 	var open := {}
-	for y in g.GT:
+	for y in g.decks * g.DECK_OFF:
 		for x in g.hull_w:
 			if g.walkable(Vector2i(x, y)):
 				open[Vector2i(x, y)] = true
@@ -40,7 +41,7 @@ static func find(g, type: String) -> Dictionary:
 		for y in range(r.rect.position.y - size.y + 1, r.rect.end.y):
 			for x in range(r.rect.position.x - size.x + 1, r.rect.end.x):
 				var there := Rect2i(Vector2i(x, y), size)
-				if not clear(g, r, there, open, doors):
+				if not Ships.welcome(type, there, g.deck_of(there.position)) or not clear(g, r, there, open, doors):
 					continue
 				for d in [r.door, 0, 2, 1, 3]:
 					var e: Vector2i = g.entry_for(there, d)[0]
@@ -62,7 +63,7 @@ static func clear(g, r, rect: Rect2i, open: Dictionary, doors: Dictionary) -> bo
 	for y in range(rect.position.y, rect.end.y):
 		for x in range(rect.position.x, rect.end.x):
 			var c := Vector2i(x, y)
-			if not (open.has(c) or r.rect.has_point(c)) or int(doors.get(c, 0)) > 0 or g.stairs.has(c) or c == g.GANGWAY or c == g.GANGWAY + Vector2i(1, 0):
+			if not (open.has(c) or r.rect.has_point(c)) or int(doors.get(c, 0)) > 0 or g.stairs.has(c) or g.levels.keeps_clear(c) or c == g.GANGWAY or c == g.GANGWAY + Vector2i(1, 0):
 				return false
 	return true
 
@@ -85,7 +86,7 @@ static func takes(g, r, rect: Rect2i, d: int) -> bool:
 
 static func kept(g, r, c: Vector2i) -> bool:
 	# A doorway, the gangway or a flight of stairs: nothing may stand on it.
-	if c == g.GANGWAY or c == g.GANGWAY + Vector2i(1, 0) or g.stairs.has(c):
+	if c == g.GANGWAY or c == g.GANGWAY + Vector2i(1, 0) or g.stairs.has(c) or g.levels.keeps_clear(c):
 		return true
 	for other in g.rooms:
 		if other != r and other.entry == c:
@@ -101,7 +102,7 @@ static func walk(g, open: Dictionary, gone: Rect2i, rect: Rect2i) -> Dictionary:
 		var c: Vector2i = todo.pop_back()
 		var next: Array = [c + Vector2i(1, 0), c + Vector2i(-1, 0), c + Vector2i(0, 1), c + Vector2i(0, -1)]
 		if g.stairs.has(c):
-			next.append(g.stairs[c])
+			next.append_array(g.stairs[c])
 		for n in next:
 			if not seen.has(n) and not rect.has_point(n) and (open.has(n) or gone.has_point(n)):
 				seen[n] = true
@@ -125,7 +126,7 @@ static func all_reached(g, r, rect: Rect2i, d: int, open: Dictionary, before: Di
 static func still(g, s: Dictionary) -> bool:
 	# The offer was made a moment ago: does it still hold, and will the till stand it?
 	return not s.is_empty() and g.phase == g.PH_PORT and g.rooms.has(s["room"]) and may_go(g, s["room"]) and g.lux.may_build(g, s["type"]) \
-		and g.money >= to_pay(s) and takes(g, s["room"], Rect2i(s["cell"], g.DEFS[s["type"]]["size"]), int(s["door"]))
+		and g.money >= to_pay(s) and Ships.welcome(s["type"], Rect2i(s["cell"], g.DEFS[s["type"]]["size"]), g.deck_of(s["cell"])) and takes(g, s["room"], Rect2i(s["cell"], g.DEFS[s["type"]]["size"]), int(s["door"]))
 
 
 static func to_pay(s: Dictionary) -> float:
@@ -150,4 +151,4 @@ static func whereabouts(g, r) -> String:
 	# "the aft Pool", "the forward Bar upstairs". The gangway is aft.
 	var mid: float = r.rect.get_center().x / float(maxi(1, g.hull_w))
 	var name: String = str(g.DEFS[r.type]["name"])
-	return "the %s%s%s" % ["aft " if mid < 0.36 else ("forward " if mid > 0.64 else ""), name if mid < 0.36 or mid > 0.64 else name + " amidships", " upstairs" if g.deck_of(r.rect.position) == 1 else ""]
+	return "the %s%s%s" % ["aft " if mid < 0.36 else ("forward " if mid > 0.64 else ""), name if mid < 0.36 or mid > 0.64 else name + " amidships", " on deck %d" % (g.deck_of(r.rect.position) + 1) if g.upper_deck else ""]

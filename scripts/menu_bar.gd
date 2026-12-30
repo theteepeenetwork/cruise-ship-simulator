@@ -162,14 +162,11 @@ func setup(game) -> void:
 	viewb["jam"].sub = "Show the queues"
 	viewb["jam"].chosen.connect(func(): g.show_heat = not g.show_heat)
 	viewb["deck"] = make("shelf", "Add deck", Vector2(168, 11), Vector2(160, 64), vs)
-	viewb["deck"].sub = "%s, in port" % g.cash(g.UPPER_COST)
 	viewb["deck"].chosen.connect(func(): g.deck_button())
-	viewb["main"] = make("shelf", "Main deck", Vector2(168, 11), Vector2(130, 64), vs)
-	viewb["main"].sub = "Deck one"
-	viewb["main"].chosen.connect(func(): g.show_deck(0))
-	viewb["upper"] = make("shelf", "Upper deck", Vector2(304, 11), Vector2(130, 64), vs)
-	viewb["upper"].sub = "Deck two"
-	viewb["upper"].chosen.connect(func(): g.show_deck(1))
+	viewb["main"] = make("shelf", "Down a deck", Vector2(334, 11), Vector2(140, 64), vs)
+	viewb["main"].chosen.connect(func(): g.show_deck(g.view_deck - 1))
+	viewb["upper"] = make("shelf", "Up a deck", Vector2(480, 11), Vector2(140, 64), vs)
+	viewb["upper"].chosen.connect(func(): g.show_deck(g.view_deck + 1))
 
 	# ---- the bar itself
 	var widths := {"build": 122.0, "crew": 146.0, "cruise": 126.0, "view": 116.0}
@@ -298,7 +295,7 @@ func refresh(delta: float) -> void:
 			if (id == "stairs" or id == "lift") and not g.upper_deck:
 				b.locked = true
 				b.dear = false
-				b.tip = "Needs an upper deck. Add one from View."
+				b.tip = "Needs another deck to go to. Add one from View."
 				continue
 			if g.DEFS.has(id) and not g.lux.may_build(g, id):      # the Spa and the Captain's Table wait for rank
 				b.locked = true
@@ -352,14 +349,17 @@ func refresh(delta: float) -> void:
 		var up: int = 1 if g.upper_deck else 0
 		if up != had_upper:
 			had_upper = up
-			viewb["deck"].visible = up == 0
 			viewb["main"].visible = up == 1
 			viewb["upper"].visible = up == 1
-			shelves["view"].size.x = 446.0 if up == 1 else 340.0
+			shelves["view"].size.x = 632.0 if up == 1 else 340.0
 		viewb["jam"].active = g.show_heat
-		viewb["main"].active = g.view_deck == 0
-		viewb["upper"].active = g.view_deck == 1
-		lock(viewb["deck"], not port, "A whole new deck is a job for the shipyard. Ask again in port.")
+		viewb["main"].sub = "To the open air" if g.view_deck == 1 else "Page Down"
+		viewb["upper"].sub = "Page Up"
+		lock(viewb["main"], g.view_deck == 0, "This is the lowest deck.")
+		lock(viewb["upper"], g.view_deck == g.decks - 1, "This is the top deck.")
+		var full: bool = g.decks >= g.most_decks()
+		viewb["deck"].sub = "She has all %d" % g.decks if full else "%s, in port" % g.cash(g.deck_price())
+		lock(viewb["deck"], full or not port, "She has all the decks she can carry. A bigger ship from Dry Dock carries more." if full else "A whole new deck is a job for the shipyard. Ask again in port.")
 	lock(btn["board"], not port, "They are coming up the gangway as we speak. Ready again when this cruise ends." if g.phase == g.PH_BOARDING else "Everyone is already aboard. Ready again when this cruise ends.")
 
 	fc_t -= delta

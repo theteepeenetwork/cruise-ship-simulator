@@ -129,7 +129,7 @@ func begin(game) -> void:
 			if a.begins_with("--slot="):
 				slot = int(a.get_slice("=", 1))
 		var ok: bool = g.load_game(slot)
-		print("LOADED slot %d: %s. Cruise %d, $%d, %d rooms, %d beds, %d crew, %d ports open, upper deck %s, tour showing %s" % [slot, "ok" if ok else "FAILED", g.voyage + 1, int(g.money), g.rooms.size(), g.total_beds(), g.crew.size(), g.unlocked.size(), g.upper_deck, g.guide.is_active()])
+		print("LOADED slot %d: %s. Cruise %d, $%d, %d rooms, %d beds, %d crew, %d ports open, decks %s, tour showing %s" % [slot, "ok" if ok else "FAILED", g.voyage + 1, int(g.money), g.rooms.size(), g.total_beds(), g.crew.size(), g.unlocked.size(), g.decks, g.guide.is_active()])
 		if g.shot_kind == "atsea" and ok:      # the same ship out on her next cruise: --shot=atsea --slot=N, with --storm for a rough one
 			g.autotest = true      # nothing it does is to be saved
 			for i in 3:
@@ -364,7 +364,7 @@ func shot_ready() -> bool:
 			g.weather.today = 2
 		return g.phase == g.PH_SEA and g.day_t > 30.0
 	if g.shot_kind == "play" or g.shot_kind == "upper":
-		g.view_deck = 1 if g.shot_kind == "upper" else 0
+		g.view_deck = shot_deck if shot_deck >= 0 else (1 if g.shot_kind == "upper" else 0)
 		return g.phase == g.PH_SEA and g.day_t > 30.0
 	if g.shot_kind == "fireworks":      # with --follies=barge --fireworks: the last evening
 		if g.follies.showing() and g.follies.show_t < 3.0:      # at an ordinary speed, and a few shells in

@@ -9,6 +9,7 @@ const Iso = preload("res://scripts/iso.gd")
 const Kit = preload("res://scripts/kit3d.gd")
 const Folk = preload("res://scripts/people3d.gd")
 const Pieces = preload("res://scripts/pieces3d.gd")
+const Ships = preload("res://scripts/ships.gd")
 
 const TALL := 1.12          # a room's far walls where there is only sea behind them
 const MID := 0.62           # and where there is somebody behind them to be seen over the top
@@ -18,6 +19,7 @@ const LILAC := "a893c4"
 const GOLD := "e0a64e"
 const HULL := "eef0f7"
 const TEAK := "ecc592"
+const HALL := "f3e6d2"      # the floor indoors
 const BEAM := 20.0
 const KEEL := -3.3          # the water, below the lowest deck
 const KINDS := ["regular", "pensioner", "family", "party", "roller", "culture", "pincher", "steward", "cleaner", "engineer", "officer", "swell"]
@@ -71,6 +73,8 @@ var sun := DirectionalLight3D.new()
 var cam := Camera3D.new()
 var still := {}
 var live := {}
+var soft := {}              # the sun loungers: laid out again when somebody has to walk through one
+var trod := {}              # the ones being walked through
 var meshes := {}
 var hull_node := MeshInstance3D.new()
 var hull_key := ""
@@ -205,16 +209,21 @@ func rebuild() -> void:
 	clear(still)
 	var d: int = g.view_deck
 	hull(d)
-	var y: float = d * Iso.STOREY
-	for row in g.GH:      # the planks you can build on
-		var a := -1
-		var b := -1
-		for x in g.GW:
-			if g.is_deck(Vector2i(x, row + d * g.DECK_OFF)):
-				a = x if a < 0 else a
-				b = x + 1
-		if a >= 0:
-			ground_at(Rect2(a, row, b - a, 1), y + 0.006, 0, Color(TEAK))
+	for e in d + 1:      # the planks you can build on, out as far as the wall and, on this deck, the floor beyond it
+		var y: float = e * Iso.STOREY
+		var w: int = Ships.wall_at(e)
+		for row in g.GH:
+			var a := -1
+			var b := -1
+			for x in range(Ships.starts(e), g.hull_w):
+				if g.is_deck(Vector2i(x, row + e * g.DECK_OFF)):
+					a = x if a < 0 else a
+					b = x + 1
+			if a >= 0:
+				ground_at(Rect2(a, row, mini(b, w) - a, 1), y + 0.006, 0, Color(TEAK))
+				if e == d and b > w:
+					ground_at(Rect2(w, row, b - w, 1), y + 0.006, 5, Color(HALL))
+	partition(d)
 	for c in g.carpets:
 		if g.seen(c):
 			carpet(c)
@@ -227,11 +236,51 @@ func rebuild() -> void:
 			lay(still, "prop:hedge%d" % mask, middle(c))
 	for c in g.stairs:
 		if g.seen(c) and not g.is_lift(c):
-			lay(still, "prop:%s" % ("steps" if d == 0 else "hatch"), middle(c))
+			lay(still, "prop:%s" % ("steps" if g.levels.linked(c, c + Vector2i(0, g.DECK_OFF)) else "hatch"), middle(c))
 	for r in g.rooms:
 		if g.seen(r.rect.position):
 			room(r)
 	finish(still)
+	loungers()
+
+
+func partition(d: int) -> void:
+	# The wall between the open air and indoors on the deck being worked on, cut low, with a gold arch at every doorway.
+	var w: int = Ships.wall_at(d)
+	for row in g.GH:
+		var c := Vector2i(w, row + d * g.DECK_OFF)
+		if not g.is_deck(c) or g.grid_room.has(c):
+			continue
+		if g.levels.is_wall(c):
+			lay(still, "prop:divide", middle(c))
+		else:
+			for side in [-1, 1]:
+				var next: Vector2i = c + Vector2i(0, side)
+				if g.levels.is_wall(next) or not g.is_deck(next) or g.grid_room.has(next):
+					lay(still, "prop:jamb", middle(c) + Vector3(0, 0, side * 0.47))
+
+
+func loungers() -> void:
+	clear(soft)
+	for c in g.levels.scenery:
+		if g.seen(c) and not trod.has(c):
+			var what: String = g.levels.scenery[c]
+			lay(soft, what, middle(c), {"lounger": 90.0}.get(what, 0.0))
+	finish(soft)
+
+
+func make_way() -> void:
+	# Nobody is ever drawn wading through a sun lounger: it is folded up until they have gone by.
+	var now := {}
+	for lot in [g.pax, g.crew]:
+		for p in lot:
+			if p.state != g.ST_GONE and p.state != g.ST_ASHORE and p.state != g.ST_INSIDE:
+				var c: Vector2i = g.tile_of(p.pos)
+				if g.levels.scenery.has(c):
+					now[c] = true
+	if now.size() != trod.size() or not now.has_all(trod.keys()):
+		trod = now
+		loungers()
 
 
 static func middle(c: Vector2i) -> Vector3:
@@ -373,6 +422,13 @@ func prop(what: String) -> Mesh:
 			k.ball(q[0] + Vector3(0.05, 0.66, 0.06), Vector3.ONE * 0.05, "ff7aa8")
 		return k.mesh()
 	match what:
+		"divide":
+			k.box(Vector3.ZERO, Vector3(0.3, 0.5, 1.0), "f6f7fb", 0.01)
+			k.box(Vector3(0, 0.49, 0), Vector3(0.4, 0.07, 1.02), CAP, 0.02)
+			k.box(Vector3(-0.15, 0.17, 0), Vector3(0.04, 0.2, 0.7), "7fc4e6", 0.03)
+		"jamb":
+			k.box(Vector3.ZERO, Vector3(0.36, 0.86, 0.14), GOLD, 0.03)
+			k.ball(Vector3(0, 0.92, 0), Vector3.ONE * 0.13, "ffeeb0")
 		"mat":
 			k.box(Vector3.ZERO, Vector3(0.7, 0.025, 0.36), "2f6fd0", 0.01)
 			k.box(Vector3(0, 0.01, 0), Vector3(0.58, 0.022, 0.24), "5c96ea", 0.008)
@@ -502,7 +558,7 @@ func boats() -> int:
 
 func hull(d: int) -> void:
 	var gates: Array = g.gangs.gates(g) if g.view.at_quay() else []
-	var key := "%d|%d|%d|%s" % [g.hull_w, d, boats(), str(gates)]
+	var key := "%d|%d|%d|%s|%s" % [g.hull_w, d, boats(), str(gates), str(g.levels.openings.keys())]
 	if key == hull_key:
 		return
 	hull_key = key
@@ -542,18 +598,53 @@ func hull(d: int) -> void:
 	# the decks between here and there: a storey of windows each
 	for up in range(1, d + 1):
 		var y: float = up * Iso.STOREY
-		k.band(outline(L, 0.3), y, y - 0.24, CAP)
-		k.band(outline(L, 0.16), y - 0.24, y - Iso.STOREY, "f6f7fb")
-		tubes(k, outline(L, 0.32), y - 0.26, 0.045, "c4c9dc")
-		var x2 := 2.8
+		var from: float = Ships.starts(up)
+		k.band(outline(L, 0.12, from), y, y - 0.24, CAP)
+		k.band(outline(L, 0.02, from), y - 0.24, y - Iso.STOREY, "f6f7fb")
+		tubes(k, outline(L, 0.14, from), y - 0.26, 0.045, "c4c9dc")
+		var x2: float = from + 1.4
 		while x2 < L - 8.6:
-			window(k, Vector3(x2, y - 1.12, B + 0.13), 0.0)
+			window(k, Vector3(x2, y - 1.12, B), 0.0)
 			x2 += 1.3
-		for z in [3.4, 4.8, 6.2, 7.6, 9.0, 11.0, 12.4, 13.8, 15.2, 16.6]:
-			window(k, Vector3(-0.13, y - 1.12, z), -90.0)
-		k.flat(outline(L, 0.3), y - 0.004, "e9d3b0")
+		for row in g.GH:      # its front, on to the terrace below: doors where there are doorways, and windows between
+			var c := Vector2i(int(from), row + (up - 1) * g.DECK_OFF)
+			if not g.levels.is_wall(c):
+				k.box(Vector3(from, y - Iso.STOREY, row + 0.5), Vector3(0.12, 1.2, 1.0), GOLD, 0.03)
+				k.box(Vector3(from - 0.03, y - Iso.STOREY, row + 0.5), Vector3(0.12, 1.1, 0.84), "4a3a4a", 0.02)
+			elif row % 2 == 0 and row > 0 and row < g.GH - 2 and g.levels.is_wall(c + Vector2i(0, 1)):
+				window(k, Vector3(from, y - 1.12, row + 1.0), -90.0)
+		k.flat(outline(L, 0.12, from), y - 0.004, "e9d3b0")
 	var top: float = d * Iso.STOREY
-	rail(k, outline(L, 0.18), top, gates if d == 0 else [])
+	for e in d + 1:
+		var at: float = e * Iso.STOREY
+		var from: float = Ships.starts(e)
+		var edge: PackedVector2Array = outline(L, 0.18 if e == 0 else 0.0, from)
+		var wall_x: float = Ships.wall_at(e)
+		var open := PackedVector2Array()      # out as far as the wall there is a rail
+		var near := PackedVector2Array()
+		var far := PackedVector2Array()
+		for i in edge.size():
+			if edge[i].x <= wall_x:
+				open.append(edge[i])
+			elif open.is_empty():
+				far.append(edge[i])
+			else:
+				near.append(edge[i])
+		open.insert(0, Vector2(wall_x, edge[14].y))
+		open.append(Vector2(wall_x, B - edge[14].y))
+		rail(k, open, at, gates if e == 0 else [])
+		if e == d:      # and beyond it the ship's own side, cut down so as to see in
+			far.append(Vector2(wall_x, edge[14].y))
+			near.insert(0, Vector2(wall_x, B - edge[14].y))
+			for side in [far, near]:
+				var h: float = 0.52 if side == far else 0.3
+				k.band(side, at + h, at, "f6f7fb")
+				var inner := PackedVector2Array()
+				for q in side:
+					inner.append(q + Vector2(0, 0.1 if side == far else -0.1))
+				inner.reverse()
+				k.band(inner, at + h, at, LILAC)
+				tubes(k, side, at + h, 0.09, CAP)
 	# the foredeck, where nothing can be built: a winch, bollards and a flagstaff
 	k.post(Vector3(L + 1.5, top, 10), 0.3, 0.34, 0.34, "7a8499")
 	k.post(Vector3(L + 1.5, top + 0.33, 10), 0.4, 0.4, 0.09, "2f6fd0")
@@ -591,7 +682,7 @@ static func lifeboat(k: Kit, x: float, z: float) -> void:
 		k.tube(Vector3(x + s, -0.44, z - 0.1), Vector3(x + s, -0.96, z), 0.022, "4a4f66")
 
 
-static func rail(k: Kit, r: PackedVector2Array, y: float, gates: Array) -> void:
+func rail(k: Kit, r: PackedVector2Array, y: float, gates: Array) -> void:
 	# Even posts along the whole run, left open where a gangway comes aboard.
 	var run := 0.0
 	var next := 0.4
@@ -619,13 +710,10 @@ static func rail(k: Kit, r: PackedVector2Array, y: float, gates: Array) -> void:
 				k.tube(a.lerp(b, clampf((next - run) / ln, 0, 1)), a.lerp(b, clampf((next - run) / ln, 0, 1)) + up * 0.48, 0.026, "ffffff")
 				next += 0.9
 			run += ln
-	var hi: float = 0.0
-	for q in r:
-		hi = maxf(hi, q.x)
-	var x := 5.0
-	while x < hi - 12.0:
+	var x: float = r[0].x - 2.5
+	while y == 0.0 and x > 3.0:
 		ring_buoy(k, Vector3(x, y + 0.26, BEAM + 0.27), Vector3(90, 0, 0))
-		x += 6.0
+		x -= 3.0
 
 
 static func ring_buoy(k: Kit, at: Vector3, rot: Vector3) -> void:
@@ -664,7 +752,7 @@ func animate(at: float, t: float) -> void:
 	water.set_shader_parameter("run", 0.0 if quay.visible else t * 1.6)
 	water.set_shader_parameter("a", Color("10669a") if quay.visible else [Color("0d4f8c"), Color("17486f"), Color("173650")][rough])
 	water.set_shader_parameter("b", Color("2391b4") if quay.visible else [Color("17679f"), Color("245f86"), Color("234a66")][rough])
-	if quay.visible and g.view_deck == 0:
+	if quay.visible:
 		for c in g.gangs.gates(g):
 			lay(live, "prop:gangway", corner(c) + Vector3(0, 0.03, 0.5))
 	follies(t)
@@ -684,6 +772,7 @@ func animate(at: float, t: float) -> void:
 			lift(c)
 	crew(at)
 	passengers(at)
+	make_way()
 	finish(live)
 
 
@@ -879,7 +968,7 @@ func room_live(r, sailing: bool, at: float) -> void:
 
 func lift(c: Vector2i) -> void:
 	var L: Dictionary = g.lifts[g.lift_foot(c)]
-	var here: bool = not L["moving"] and int(L["deck"]) == g.view_deck
+	var here: bool = not L["moving"] and int(L["deck"]) == g.deck_of(c)
 	var at: Vector3 = middle(c)
 	lay(live, "prop:lift_open" if here else "prop:lift_shut", at)
 	if here:
@@ -902,9 +991,8 @@ func follies(t: float) -> void:
 	var f = g.follies
 	if f.count() == 0:
 		return
-	var y: float = g.view_deck * Iso.STOREY
 	if f.has("funnel"):
-		lay(live, "prop:funnel", Vector3(0.62, y, 0.7))
+		lay(live, "prop:funnel", Vector3(0.62, 0, 0.7))
 	if f.has("helipad"):
 		lay(live, "prop:pad", pad_at())
 		if g.count_rooms("suite") > 0 and g.phase != g.PH_SEA:      # it waits in port for the Suites, and goes home when she sails
