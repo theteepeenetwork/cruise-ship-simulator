@@ -18,7 +18,7 @@ const ONE_SHOTS := {"chime": [1.0, 1.5], "build": [0.1, 0.5], "paint": [0.02, 0.
 	"splash": [0.4, 1.2], "gull1": [0.8, 2.0], "gull2": [0.8, 2.0], "gull3": [0.8, 2.0], "clank": [0.8, 2.0],
 	"clunk": [0.6, 1.3], "ratchet": [0.8, 1.4], "sneeze": [0.7, 1.3], "cure": [0.6, 1.3], "sing1": [1.2, 2.2], "sing2": [1.2, 2.2],
 	"whistle": [0.5, 1.1], "ting": [0.9, 1.8], "thunder": [2.4, 4.0],
-	"charter": [0.8, 1.5], "charter_won": [1.0, 1.8]}
+	"charter": [0.8, 1.5], "charter_won": [1.0, 1.8], "spa": [1.0, 2.0], "dinner": [1.0, 1.9]}
 # The effects for breakdowns, the lurgy, rowdy passengers, Suites and the weather. They were added after the rest and
 # a bad cruise sets all of them off at once, so each one has a long gap of its own.
 const LATER_SOUNDS: Array[String] = ["clunk", "ratchet", "sneeze", "cure", "sing", "whistle", "ting", "thunder"]

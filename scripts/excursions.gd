@@ -43,12 +43,14 @@ const RISK_MAX := 0.95        # however bad the coach, there is always a chance 
 const APPEAL_MIN := 1.0
 const APPEAL_MAX := 10.0
 const QUAY_UPTAKE := 0.25     # share of would-be customers who still buy on the quay (no desk)
+const SEATS_FOR := 40         # the seats in ports.gd are what a ship carrying this many is offered: a bigger one gets more coaches
 
 # ---------------------------------------------------------------- state
 var plan := {}          # "port_id|name" -> {"offered": bool, "level": int, "coach": String}
 var stats := {}         # "port_id|name" -> {"port", "name", "sales", "income", "cost", "late"}
 var turned_away := {}   # port_id -> int
 var tender := {}        # port_id -> true where the ship calls by tender: a quarter fewer seats on every trip (Ports.TENDER_SEATS). Set by the game
+var carried := 0        # the people the ship carries: past SEATS_FOR of them every trip lays on more seats in proportion. Set by the game
 
 
 # ---------------------------------------------------------------- lookups
@@ -163,9 +165,25 @@ func _effective(port_id: String, ex: Dictionary) -> Dictionary:
 	d["offered"] = e["offered"]
 	d["uptake"] = UPTAKE_MULT[level]
 	d["joy_adj"] = p_joy + c_joy
+	var seats: int = seats_for(int(ex["capacity"]), carried)
+	d["capacity"] = seats
 	if tender.has(port_id):
-		d["capacity"] = maxi(1, int(floor(float(ex["capacity"]) * Ports.TENDER_SEATS)))      # the boats ashore are small, and the coach will not wait
+		d["capacity"] = maxi(1, int(floor(float(seats) * Ports.TENDER_SEATS)))      # the boats ashore are small, and the coach will not wait
 	return d
+
+
+# The seats a trip has for a ship carrying this many: what ports.gd lists up to SEATS_FOR, and more in proportion past it,
+# so that a ship of 200 is not offered the coach that suited a ship of 40.
+static func seats_for(listed: int, people: int) -> int:
+	if people <= SEATS_FOR:
+		return listed
+	return int(ceil(float(listed) * float(people) / float(SEATS_FOR)))
+
+
+# What the game knows that the brochure needs: which ports are by tender, and how many the ship carries.
+func fit(by_tender: Dictionary, people: int) -> void:
+	tender = by_tender
+	carried = people
 
 
 # Every excursion of the port with the player's choices applied, each with an "offered"

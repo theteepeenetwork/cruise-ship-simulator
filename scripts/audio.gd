@@ -26,7 +26,7 @@ const SECTION := "audio"
 # The effects play() knows about.
 const SOUNDS: Array[String] = ["chime", "build", "paint", "bulldoze", "error", "click", "money", "spend",
 	"complaint", "happy", "gong", "horn", "lift", "fanfare", "sad", "splash",
-	"clunk", "ratchet", "sneeze", "cure", "sing", "whistle", "ting", "thunder", "charter", "charter_won"]
+	"clunk", "ratchet", "sneeze", "cure", "sing", "whistle", "ting", "thunder", "charter", "charter_won", "spa", "dinner"]
 
 # Shortest time, in seconds, between two plays of the same effect.
 const MIN_GAP := {"chime": 1.5, "complaint": 1.2, "build": 0.06, "paint": 0.04, "click": 0.03, "bulldoze": 0.1,
@@ -34,14 +34,14 @@ const MIN_GAP := {"chime": 1.5, "complaint": 1.2, "build": 0.06, "paint": 0.04, 
 	"fanfare": 1.5, "sad": 1.5, "splash": 0.3, "gull": 0.5, "clank": 0.5,
 	# The newer systems speak up rarely: a bad cruise must not be a racket.
 	"clunk": 4.0, "ratchet": 4.0, "sneeze": 20.0, "cure": 6.0, "sing": 12.0, "whistle": 8.0, "ting": 3.0, "thunder": 25.0,
-	"charter": 5.0, "charter_won": 5.0}
+	"charter": 5.0, "charter_won": 5.0, "spa": 10.0, "dinner": 20.0}
 
 # How loud each effect plays against the others (the streams themselves are all near full scale).
 const LEVEL := {"chime": 0.8, "build": 0.7, "paint": 0.3, "bulldoze": 0.65, "error": 0.42, "click": 0.22,
 	"money": 0.6, "spend": 0.45, "complaint": 0.6, "happy": 0.55, "gong": 1.0, "horn": 1.0, "lift": 0.45,
 	"fanfare": 0.75, "sad": 0.5, "splash": 0.6, "gull": 0.5, "clank": 0.5,
 	"clunk": 0.7, "ratchet": 0.5, "sneeze": 0.55, "cure": 0.45, "sing": 0.5, "whistle": 0.36, "ting": 0.42, "thunder": 0.7,
-	"charter": 0.5, "charter_won": 0.55}
+	"charter": 0.5, "charter_won": 0.55, "spa": 0.4, "dinner": 0.5}
 
 # How far the pitch may wander each time, so repeats do not sound stamped out.
 const WANDER := {"complaint": 0.1, "build": 0.04, "paint": 0.06, "money": 0.03, "spend": 0.04, "bulldoze": 0.06,
@@ -51,7 +51,7 @@ const WANDER := {"complaint": 0.1, "build": 0.04, "paint": 0.06, "money": 0.03, 
 const MADE_AT_ONCE: Array[String] = ["click", "paint", "build", "error", "spend", "lift", "money", "chime"]
 const MADE_LATER: Array[String] = ["happy", "complaint1", "complaint2", "complaint3", "bulldoze", "splash", "fanfare",
 	"sad", "gong", "horn", "gull1", "gull2", "gull3", "clank",
-	"clunk", "ratchet", "sneeze", "cure", "sing1", "sing2", "whistle", "ting", "thunder", "charter", "charter_won",
+	"clunk", "ratchet", "sneeze", "cure", "sing1", "sing2", "whistle", "ting", "thunder", "charter", "charter_won", "spa", "dinner",
 	"amb_port", "music_port", "amb_sea", "music_sea"]
 
 const CROSSFADE := 1.5
@@ -581,7 +581,7 @@ class Synth:
 	# The effects added after the first set each start from a number of their own, so making
 	# them changes nothing about the sounds that were already there.
 	const OWN_SEED := {"clunk": 1101, "ratchet": 1202, "sneeze": 1303, "cure": 1404, "sing1": 1505, "sing2": 1606,
-		"whistle": 1707, "ting": 1808, "thunder": 1909, "charter": 2010, "charter_won": 2111}
+		"whistle": 1707, "ting": 1808, "thunder": 1909, "charter": 2010, "charter_won": 2111, "spa": 2212, "dinner": 2313}
 
 	var s := 1
 	var abort := false
@@ -631,6 +631,8 @@ class Synth:
 			"thunder": data = thunder()
 			"charter": data = charter()
 			"charter_won": data = charter_won()
+			"spa": data = spa()
+			"dinner": data = dinner()
 			"amb_port":
 				data = amb_port()
 				stereo = true
@@ -1283,6 +1285,32 @@ class Synth:
 		brass(b, 0.53, 0.5, 659.25, 659.25, 0.22, 0.02, 0.2, 1.5, 0.005, false)
 		comb(b, 0.09, 0.2)
 		return finish(b, 0.72, 0.001, 0.2)
+
+	# Somebody comes out of the Spa: a singing bowl, struck once, and a little water going over a stone.
+	func spa() -> PackedByteArray:
+		var b := buf(1.6)
+		ping(b, 0.0, 440.0, 0.9, 0.55, 0.012)
+		ping(b, 0.0, 442.2, 0.5, 0.6, 0.012)       # the two beat slowly against each other, as a bowl does
+		ping(b, 0.0, 1212.0, 0.22, 0.3, 0.006)
+		ping(b, 0.0, 2290.0, 0.07, 0.12, 0.003)
+		for i in 5:
+			burst(b, 0.35 + 0.17 * i + 0.05 * unit(), 0.09, 0.1, 1800.0, 5200.0, 0.01, 0.04)
+		comb(b, 0.13, 0.2)
+		lowpass(b, 4800.0)
+		return finish(b, 0.6, 0.004, 0.3)
+
+	# The Captain's Table is called: a spoon on a glass, three times, and a small polite chord from the trio.
+	func dinner() -> PackedByteArray:
+		var b := buf(1.5)
+		for i in 3:
+			ping(b, 0.16 * i, 2093.0, 0.7, 0.1, 0.0008)
+			ping(b, 0.16 * i, 2093.0 * 2.76, 0.16, 0.04, 0.0005)
+		brass(b, 0.55, 0.6, 392.0, 392.0, 0.3, 0.03, 0.25, 1.4, 0.004, false)
+		brass(b, 0.55, 0.6, 493.88, 493.88, 0.24, 0.03, 0.25, 1.4, 0.004, false)
+		brass(b, 0.55, 0.6, 587.33, 587.33, 0.2, 0.03, 0.25, 1.4, 0.004, false)
+		comb(b, 0.1, 0.18)
+		lowpass(b, 5600.0)
+		return finish(b, 0.66, 0.001, 0.2)
 
 	# -------------------------------------------------------------- background loops
 

@@ -148,6 +148,9 @@ func build() -> void:
 	if args.has("--sickbay"):      # a Sick Bay by the cabins, and one more steward to be the nurse
 		plan.append(["sickbay", Vector2i(6, 4), 0])
 		stewards += 1
+	for a in args:      # --spa=N and --table=N: the two late-game rooms (scripts/luxury.gd), each with a steward of its own
+		if a.begins_with("--spa=") or a.begins_with("--table="):
+			stewards += luxury_rooms(plan, a.begins_with("--spa="), clampi(int(a.get_slice("=", 1)), 0, 2), big, careless)
 	var roomy: bool = args.has("--roomy")      # a ship provisioned for its headcount: a second Buffet and two more Toilets, and another of each upstairs
 	if roomy and not starter and not big:
 		plan.append(["buffet", Vector2i(9, 4), 0])
@@ -261,6 +264,8 @@ func build() -> void:
 			print("SHIP: wear %s, %d engineers" % ["on" if g.wear_on else "off", engineers])
 		if g.sick_on or g.count_rooms("sickbay") > 0:
 			print("SHIP: lurgy %s, %d Sick Bay" % ["on" if g.sick_on else "off", g.count_rooms("sickbay")])
+		if g.lux.aboard(g):
+			print("SHIP: %d Spa, %d Captain's Table" % [g.lux.spas, g.lux.tables])
 		if g.rowdy_on or officers > 0:
 			print("SHIP: rowdiness %s, %d %s" % ["on" if g.rowdy_on else "off", officers, "Master-at-Arms" if officers == 1 else "Masters-at-Arms"])
 		if not starter and not big:      # the input test clicks on the default ship's empty deck: on this one there is a Buffet there
@@ -268,6 +273,28 @@ func build() -> void:
 			tests.setup(g)
 			tests.input_self_test()
 
+
+
+func luxury_rooms(plan: Array, spa: bool, n: int, big: bool, careless: bool) -> int:
+	# Adds up to two Spas or Captain's Tables to a plan, and says how many went in. The ordinary test ship has deck to spare
+	# aft of the Theatre and the Pool. The big ship has none, so hers stand where something else did: the Spa takes the place
+	# of the third Pool on the main deck, the first Captain's Table that of the Duty Free and the second that of the Sick Bay
+	# upstairs. There is room for one Spa only.
+	var up: int = g.DECK_OFF
+	var spots: Array = [["spa", Vector2i(33, 4), 0], ["spa", Vector2i(11, 13), 2]] if spa else [["table", Vector2i(32, 13), 2], ["table", Vector2i(3, 14), 2]]
+	var gone: Array = []
+	if big:
+		spots = [["spa", Vector2i(34, 13), 3]] if spa else [["table", Vector2i(34, 4), 0], ["table", Vector2i(34, up + 4), 0]]
+		gone = [["pool", Vector2i(34, 13)]] if spa else [["boutique", Vector2i(34, 5)], ["sickbay", Vector2i(34, up + 5)]]
+	var added := 0
+	for i in mini(n, spots.size()):
+		if big and not careless:
+			for item in plan.duplicate():
+				if item[0] == gone[i][0] and item[1] == gone[i][1]:
+					plan.erase(item)
+		plan.append(spots[i])
+		added += 1
+	return added
 
 
 func captain() -> void:
@@ -418,7 +445,7 @@ func print_map() -> void:
 	# --map: the decks as letters, for laying out a test ship. A room is the first letter of its type (its door's
 	# square is a small letter), = is carpet, ^ stairs, L a lift, + a wall, . open deck and a space is not deck at all.
 	var letter := {"checkin": "K", "cabins": "C", "suite": "U", "buffet": "B", "toilet": "T", "bar": "R", "theatre": "H", "shop": "G", "pool": "P",
-		"mess": "M", "desk": "D", "boutique": "F", "casino": "N", "sickbay": "S"}
+		"mess": "M", "desk": "D", "boutique": "F", "casino": "N", "sickbay": "S", "spa": "A", "table": "X"}
 	for y in g.GT:
 		if y == g.GH or y == g.GH + 1:
 			continue

@@ -16,6 +16,7 @@ const PANEL := Color("122134")
 const GOLD := Color("dab25c")
 const CREAM := Color("f4ecd5")
 
+const TILE_NAME := 11      # the size of the names on the Build shelf: a size under the rest of the bar, so sixteen rooms fit
 const TOOLS := [
 	["wall", "Wall", "Drag to paint. Blocks the way, and queues stop at it."],
 	["carpet", "Corridor", "Drag to paint. People walk faster on it and prefer it."],
@@ -105,29 +106,31 @@ func setup(game) -> void:
 	# ---- the Build shelf
 	var bs: Panel = panel(Vector2(0, 604), Vector2(1280, 101), false)
 	shelves["build"] = bs
-	var x := 12.0
+	var x := 8.0
 	for t in g.BUILD_ORDER:
 		var d: Dictionary = g.DEFS[t]
-		# Fourteen rooms and five tools across 1,280: each tile is as wide as its name needs, and no narrower than a tool.
-		var w: float = maxf(60.0, ceilf(ThemeDB.fallback_font.get_string_size(str(d["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x) + 10.0)
+		# Sixteen rooms and five tools across 1,280: each tile is as wide as its name needs, and no narrower than its price.
+		var w: float = maxf(56.0, ceilf(ThemeDB.fallback_font.get_string_size(str(d["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, TILE_NAME).x) + 6.0)
 		var b := make("tile", d["name"], Vector2(x, 9), Vector2(w, 84), bs)
+		b.name_size = TILE_NAME
 		b.room_id = t
 		b.cost = int(d["cost"])
 		b.col = d["color"]
 		b.size_tiles = d["size"]
 		b.chosen.connect(pick.bind(t))
 		tiles[t] = b
-		x += w + 3.0
-	x += 7.0
+		x += w + 2.0
+	x += 6.0
 	var costs := {"wall": g.WALL_COST, "carpet": g.CARPET_COST, "stairs": g.STAIR_COST, "lift": g.LIFT_COST, "bulldoze": 0.0}
 	for e in TOOLS:
-		var w2 := 62.0 if e[0] == "bulldoze" else 56.0
+		var w2 := 56.0 if e[0] == "bulldoze" else 52.0
 		var b2 := make("tool", e[1], Vector2(x, 9), Vector2(w2, 84), bs)
+		b2.name_size = TILE_NAME
 		b2.room_id = e[0]
 		b2.cost = int(costs[e[0]])
 		b2.chosen.connect(pick.bind(e[0]))
 		tiles[e[0]] = b2
-		x += w2 + 3.0
+		x += w2 + 2.0
 
 	# ---- the Cruise shelf
 	var cs: Panel = panel(Vector2(12, 620), Vector2(24 + CRUISE.size() * 146 - 6, 85), true)
@@ -278,6 +281,11 @@ func refresh(delta: float) -> void:
 				b.locked = true
 				b.dear = false
 				b.tip = "Needs an upper deck. Add one from View."
+				continue
+			if g.DEFS.has(id) and not g.lux.may_build(g, id):      # the Spa and the Captain's Table wait for rank
+				b.locked = true
+				b.dear = false
+				b.tip = g.lux.lock_tip(g, id)
 				continue
 			b.locked = false
 			b.dear = g.money < b.cost

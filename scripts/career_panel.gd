@@ -1,7 +1,8 @@
 extends Control
 # Cruise Shipulator - the career overlay: the company rank with an anchor bar to the next
-# one, the rank ladder, then every goal in three columns (one per tier) with its bonus,
-# anchors and progress. Built in code. Read-only: the panel changes nothing, and Done (or
+# one, the rank ladder, then the goals in three columns (one per tier) with their bonus,
+# anchors and progress. There are four tiers, so the columns are a window on them: a button
+# over the last column turns the page between the first three and the last three. Built in code. Read-only: the panel changes nothing, and Done (or
 # close()) hides it; Done also emits closed.
 
 const UITheme = preload("res://scripts/ui_theme.gd")
@@ -41,6 +42,8 @@ var heads: Array = []          # tier header labels
 var ladder: Array = []         # one Dictionary of controls per rank
 var marks: Array = []          # what the canvas draws: {"kind", "pos", "on"/"count"/"dim"}
 var sb := {}                   # shared styleboxes
+var page := 0                  # the first tier on show: 0 for the first three, 1 for the last three
+var btn_page: Button
 
 
 func _init() -> void:
@@ -57,6 +60,7 @@ func _init() -> void:
 func open(p_career, p_stats: Dictionary) -> void:
 	career = p_career
 	stats = p_stats
+	page = _first_page()
 	_build_rows()
 	visible = true
 	_refresh()
@@ -151,6 +155,7 @@ func _build_frame() -> void:
 	lbl_hint = _label(p, Vector2(16, 38), Vector2(1000, 18), 12, C_DIM)
 	btn_done = _button(p, "Done", Vector2(1030, 10), Vector2(202, 50), _on_done, 18)
 	UITheme.primary(btn_done)
+	btn_page = _button(self, "", Vector2(1104, HEAD_Y - 3.0), Vector2(160, 22), _on_page, 12)
 
 	canvas = Control.new()
 	canvas.position = Vector2.ZERO
@@ -179,16 +184,18 @@ func _build_rows() -> void:
 	if career == null:
 		return
 	var n: int = career.rank_count()
-	var cell_w: float = (SCREEN.x - 32.0 - 6.0 * float(n - 1)) / float(n)
+	var tight: bool = n > 6      # seven ranks across: closer together, and a size smaller
+	var gap: float = 4.0 if tight else 6.0
+	var cell_w: float = (SCREEN.x - 32.0 - gap * float(n - 1)) / float(n)
 	for i in n:
 		var c := Panel.new()
-		c.position = Vector2(16.0 + (cell_w + 6.0) * float(i), LADDER_Y)
+		c.position = Vector2(16.0 + (cell_w + gap) * float(i), LADDER_Y)
 		c.size = Vector2(cell_w, LADDER_H)
 		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(c)
-		var name_lbl := _label(c, Vector2(8, 2), Vector2(cell_w - 56.0, 20), 12)
+		var name_lbl := _label(c, Vector2(5, 2) if tight else Vector2(8, 2), Vector2(cell_w - (40.0 if tight else 56.0), 20), 11 if tight else 12)
 		name_lbl.text = career.rank_name_at(i)
-		var at_lbl := _label(c, Vector2(cell_w - 50.0, 2), Vector2(26, 20), 12)
+		var at_lbl := _label(c, Vector2(cell_w - (42.0 if tight else 50.0), 2), Vector2(20 if tight else 26, 20), 11 if tight else 12)
 		at_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		at_lbl.text = str(career.rank_at(i))
 		ladder.append({"panel": c, "name": name_lbl, "at": at_lbl})
@@ -196,16 +203,18 @@ func _build_rows() -> void:
 	var placed := {}
 	for g in career.goals_view(stats):
 		var id: String = str(g["id"])
-		var col: int = maxi(tiers.find(g["tier"]), 0) % COL_X.size()
-		var k: int = int(placed.get(col, 0))
-		placed[col] = k + 1
+		var tier: int = maxi(tiers.find(g["tier"]), 0)
+		var k: int = int(placed.get(tier, 0))
+		placed[tier] = k + 1
 		if k == 0:
-			var head := _label(self, Vector2(COL_X[col], HEAD_Y), Vector2(ROW_W, 20), 14, C_GOLD)
+			var head := _label(self, Vector2(0, HEAD_Y), Vector2(ROW_W - 170.0, 20), 14, C_GOLD)
 			head.text = str(g["tier_name"])
+			head.set_meta("tier", tier)
 			heads.append(head)
 		var p := Panel.new()
-		p.position = Vector2(COL_X[col], BODY_Y + ROW_PITCH * float(k))
+		p.position = Vector2(0, BODY_Y + ROW_PITCH * float(k))
 		p.size = Vector2(ROW_W, ROW_H)
+		p.set_meta("tier", tier)
 		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(p)
 		var r := {"panel": p}
@@ -225,7 +234,48 @@ func _build_rows() -> void:
 		prog.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		r["progress"] = prog
 		rows[id] = r
+	_turn()
 	move_child(canvas, get_child_count() - 1)
+
+
+# Which three tiers are on show. A career with the first tier finished opens on the later page.
+func _first_page() -> int:
+	if career == null or career.TIERS.size() <= COL_X.size():
+		return 0
+	for g in career.GOALS:
+		if str(g["tier"]) == str(career.TIERS[0]) and not career.is_done(str(g["id"])):
+			return 0
+	return career.TIERS.size() - COL_X.size()
+
+
+func _turn() -> void:
+	var last: int = career.TIERS.size() - COL_X.size()
+	page = clampi(page, 0, maxi(0, last))
+	for h in heads:
+		var head: Label = h
+		var col: int = int(head.get_meta("tier")) - page
+		head.visible = col >= 0 and col < COL_X.size()
+		head.position.x = COL_X[clampi(col, 0, COL_X.size() - 1)]
+	for id in rows:
+		var p: Panel = rows[id]["panel"]
+		var col: int = int(p.get_meta("tier")) - page
+		p.visible = col >= 0 and col < COL_X.size()
+		p.position.x = COL_X[clampi(col, 0, COL_X.size() - 1)]
+	btn_page.visible = last > 0
+	btn_page.text = "Later goals  >" if page < last else "<  Earlier goals"
+
+
+# Turn to a page: 0 for the first three tiers, anything else for the last three.
+func show_page(n: int) -> void:
+	page = n
+	_turn()
+	_refresh()
+
+
+func _on_page() -> void:
+	page = 0 if page > 0 else career.TIERS.size() - COL_X.size()
+	_turn()
+	_refresh()
 
 
 # ---------------------------------------------------------------- refresh
@@ -280,6 +330,8 @@ func _refresh() -> void:
 		var prog: Label = r["progress"]
 		prog.text = str(g["progress"])
 		prog.add_theme_color_override("font_color", C_GOOD if is_done else UITheme.CREAM)
+		if not p.visible:
+			continue
 		marks.append({"kind": "tick", "pos": p.position + Vector2(8, 6), "on": is_done})
 		marks.append({"kind": "anchor", "pos": p.position + Vector2(ROW_W - 14.0, 32.0), "count": int(g["anchors"]), "color": C_FAINT if is_done else C_GOLD})
 

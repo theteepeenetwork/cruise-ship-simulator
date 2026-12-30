@@ -28,13 +28,15 @@ const SEATS := {
 	"casino": [Vector2(20, 52), Vector2(34, 52), Vector2(48, 52), Vector2(64, 32), Vector2(78, 54), Vector2(92, 58), Vector2(106, 54), Vector2(100, 70)],
 	"sickbay": [Vector2(16, 27), Vector2(39, 27)],
 	"suite": [Vector2(20, 28), Vector2(38, 28)],
+	"spa": [Vector2(17, 28), Vector2(40, 28), Vector2(63, 28)],
+	"table": [Vector2(44, 30), Vector2(64, 30), Vector2(84, 30), Vector2(104, 30), Vector2(44, 68), Vector2(64, 68), Vector2(84, 68), Vector2(104, 68)],
 }
 # How the people in a room are posed: sit, bed, swim, hide (behind a cubicle door) or stand.
 const POSE := {"cabins": "bed", "buffet": "sit", "toilet": "hide", "bar": "sit", "theatre": "sit",
-	"pool": "swim", "mess": "sit", "casino": "sit", "sickbay": "bed", "suite": "bed"}
+	"pool": "swim", "mess": "sit", "casino": "sit", "sickbay": "bed", "suite": "bed", "spa": "bed", "table": "sit"}
 # Where the steward running the room stands.
 const POST := {"checkin": Vector2(30, 17), "buffet": Vector2(108, 30), "bar": Vector2(78, 17), "theatre": Vector2(140, 108),
-	"shop": Vector2(81, 40), "boutique": Vector2(111, 38), "casino": Vector2(92, 20), "sickbay": Vector2(72, 44)}
+	"shop": Vector2(81, 40), "boutique": Vector2(111, 38), "casino": Vector2(92, 20), "sickbay": Vector2(72, 44), "spa": Vector2(99, 64), "table": Vector2(136, 62)}
 
 static var _sb := StyleBoxFlat.new()
 
@@ -292,6 +294,96 @@ static func furniture(ci: CanvasItem, type: String, o: Vector2, col: Color) -> v
 			ci.draw_rect(Rect2(o + Vector2(64, 37.5), Vector2(2, 4)), Color(0.2, 0.5, 0.3))
 			ci.draw_circle(o + Vector2(70, 45.5), 1.3, Color(0.98, 0.9, 0.55))
 			box(ci, Rect2(o + Vector2(76, 39), Vector2(8, 11)), Color(0.48, 0.24, 0.62), 3, GOLD, 1)      # and an armchair to drink it in
+		"spa":
+			# three couches with warm towels, a hot tub that bubbles, bamboo in a pot, candles, and a plate of cucumber
+			for y in 3:
+				for x in 4:
+					if (x + y) % 2 == 0:
+						ci.draw_rect(Rect2(o + Vector2(4 + x * 28, 15 + y * 24), Vector2(28, 24)), Color(1, 1, 1, 0.22))
+			for i in 3:
+				var cb: Vector2 = o + Vector2(8 + i * 23, 18)
+				box(ci, Rect2(cb, Vector2(18, 36)), WOOD_LIGHT, 3, INK, 1)
+				box(ci, Rect2(cb + Vector2(1.5, 1.5), Vector2(15, 33)), WHITE, 2)
+				box(ci, Rect2(cb + Vector2(1.5, 16), Vector2(15, 18.5)), [Color(0.56, 0.84, 0.8), Color(0.96, 0.74, 0.8), Color(0.98, 0.86, 0.56)][i], 2)
+				ci.draw_rect(Rect2(cb + Vector2(1.5, 16), Vector2(15, 2.5)), WHITE)
+				box(ci, Rect2(cb + Vector2(4, 4), Vector2(10, 7)), Color(0.9, 0.9, 0.98), 3)
+			ci.draw_circle(o + Vector2(97, 36), 17.0, INK)      # the hot tub
+			ci.draw_circle(o + Vector2(97, 36), 16.0, WOOD)
+			ci.draw_circle(o + Vector2(97, 36), 12.5, Color(0.3, 0.74, 0.86))
+			ci.draw_circle(o + Vector2(94, 33), 7.0, Color(0.46, 0.84, 0.92))
+			for bub in [Vector2(92, 31), Vector2(101, 34), Vector2(96, 41), Vector2(103, 41), Vector2(90, 39)]:
+				ci.draw_circle(o + bub, 1.6, WHITE)
+			for k in 4:      # the staves of the tub
+				var a2: float = k * TAU / 4.0 + 0.4
+				ci.draw_line(o + Vector2(97, 36) + Vector2(cos(a2), sin(a2)) * 13.0, o + Vector2(97, 36) + Vector2(cos(a2), sin(a2)) * 16.0, INK, 1.0)
+			box(ci, Rect2(o + Vector2(84, 70), Vector2(28, 10)), WOOD, 3, INK, 1)      # the desk, where the bill is presented
+			ci.draw_rect(Rect2(o + Vector2(86, 71), Vector2(24, 3)), WOOD_LIGHT)
+			ci.draw_circle(o + Vector2(90, 75.5), 2.2, GOLD)
+			box(ci, Rect2(o + Vector2(8, 70), Vector2(11, 9)), Color(0.78, 0.42, 0.26), 2, INK, 1)      # bamboo, in a pot
+			for k in 3:
+				ci.draw_line(o + Vector2(11 + k * 2.5, 70), o + Vector2(9.5 + k * 3.5, 59), Color(0.3, 0.62, 0.3), 1.6)
+				ci.draw_circle(o + Vector2(9.5 + k * 3.5, 59), 2.2, Color(0.42, 0.76, 0.42))
+			for k in 3:      # rolled towels, stacked
+				ci.draw_circle(o + Vector2(27 + k * 7, 76), 3.4, INK)
+				ci.draw_circle(o + Vector2(27 + k * 7, 76), 2.6, WHITE)
+				ci.draw_circle(o + Vector2(27 + k * 7, 76), 0.9, Color(0.56, 0.84, 0.8))
+			ci.draw_circle(o + Vector2(30.5, 70.5), 3.4, INK)
+			ci.draw_circle(o + Vector2(30.5, 70.5), 2.6, WHITE)
+			ci.draw_circle(o + Vector2(37.5, 70.5), 3.4, INK)
+			ci.draw_circle(o + Vector2(37.5, 70.5), 2.6, WHITE)
+			for k in 2:      # candles
+				ci.draw_rect(Rect2(o + Vector2(52 + k * 6, 60), Vector2(3, 5)), WHITE)
+				ci.draw_circle(o + Vector2(53.5 + k * 6, 58.5), 1.5, Color(1.0, 0.72, 0.25))
+			ci.draw_circle(o + Vector2(56, 74), 5.5, INK)      # cucumber, sliced
+			ci.draw_circle(o + Vector2(56, 74), 4.6, WHITE)
+			for cu in [Vector2(54.4, 73), Vector2(57.8, 73.4), Vector2(56, 76)]:
+				ci.draw_circle(o + cu, 1.7, Color(0.36, 0.66, 0.3))
+				ci.draw_circle(o + cu, 0.9, Color(0.78, 0.92, 0.66))
+		"table":
+			# a long table under a white cloth, eight chairs, candles, a cloche, the Captain at the head of it and a ship's wheel on the wall
+			ci.draw_rect(Rect2(o + Vector2(6, 16), Vector2(138, 68)), GOLD, false, 1.0)
+			box(ci, Rect2(o + Vector2(26, 34), Vector2(98, 32)), Color(0.5, 0.12, 0.2), 6)      # the carpet it stands on
+			for i in 4:
+				for row in 2:
+					box(ci, Rect2(o + Vector2(37 + i * 20, 22 + row * 42), Vector2(14, 12)), Color(0.62, 0.16, 0.24), 3, INK, 1)
+					ci.draw_rect(Rect2(o + Vector2(39 + i * 20, (23 if row == 0 else 71) + 0.0), Vector2(10, 2)), GOLD)
+			box(ci, Rect2(o + Vector2(30, 37), Vector2(90, 26)), INK, 9)
+			box(ci, Rect2(o + Vector2(31, 38), Vector2(88, 24)), WHITE, 8)
+			ci.draw_rect(Rect2(o + Vector2(38, 49.5), Vector2(74, 1)), Color(0.86, 0.84, 0.78))      # the crease in the cloth
+			for i in 4:
+				for row in 2:
+					var pl: Vector2 = o + Vector2(44 + i * 20, 43 + row * 14)
+					ci.draw_circle(pl, 3.6, Color(0.8, 0.8, 0.84))
+					ci.draw_circle(pl, 2.8, WHITE)
+					ci.draw_circle(pl, 1.4, [Color(0.86, 0.42, 0.3), Color(0.5, 0.72, 0.36), Color(0.94, 0.78, 0.36), Color(0.78, 0.5, 0.66)][(i + row) % 4])
+			for cx in [54.0, 94.0]:      # candles
+				ci.draw_rect(Rect2(o + Vector2(cx - 1, 47), Vector2(2, 6)), GOLD)
+				ci.draw_circle(o + Vector2(cx, 46), 1.6, Color(1.0, 0.76, 0.28))
+			ci.draw_circle(o + Vector2(74, 50), 5.0, INK)      # something under a cloche
+			ci.draw_circle(o + Vector2(74, 50), 4.2, STEEL)
+			ci.draw_circle(o + Vector2(72.8, 48.8), 1.4, WHITE)
+			ci.draw_circle(o + Vector2(74, 50), 1.0, INK)
+			# the Captain, at the head of the table, mid-anecdote
+			box(ci, Rect2(o + Vector2(11, 42), Vector2(14, 16)), Color(0.12, 0.18, 0.36), 4, INK, 1)
+			ci.draw_rect(Rect2(o + Vector2(12, 44), Vector2(3, 1.5)), GOLD)
+			ci.draw_rect(Rect2(o + Vector2(21, 44), Vector2(3, 1.5)), GOLD)
+			ci.draw_rect(Rect2(o + Vector2(12, 54), Vector2(3, 1.5)), GOLD)
+			ci.draw_rect(Rect2(o + Vector2(21, 54), Vector2(3, 1.5)), GOLD)
+			ci.draw_circle(o + Vector2(18, 50), 5.2, INK)
+			ci.draw_circle(o + Vector2(18, 50), 4.4, WHITE)      # the cap, from above
+			ci.draw_circle(o + Vector2(18, 50), 2.2, Color(0.12, 0.18, 0.36))
+			ci.draw_circle(o + Vector2(20.6, 50), 1.2, GOLD)
+			# a ship's wheel on the wall, in case anybody forgets where they are
+			ci.draw_circle(o + Vector2(134, 28), 8.0, INK)
+			ci.draw_circle(o + Vector2(134, 28), 7.0, WOOD)
+			ci.draw_circle(o + Vector2(134, 28), 4.8, floor_colour(col))
+			for k in 8:
+				var a3: float = k * TAU / 8.0
+				ci.draw_line(o + Vector2(134, 28), o + Vector2(134, 28) + Vector2(cos(a3), sin(a3)) * 9.5, WOOD, 1.4)
+			ci.draw_circle(o + Vector2(134, 28), 2.0, GOLD)
+			box(ci, Rect2(o + Vector2(128, 70), Vector2(14, 10)), WOOD_LIGHT, 2, INK, 1)      # the sideboard, with the decanter
+			ci.draw_rect(Rect2(o + Vector2(131, 72), Vector2(3, 5)), Color(0.6, 0.16, 0.22))
+			ci.draw_circle(o + Vector2(138, 75), 1.6, STEEL)
 		_:
 			pass
 

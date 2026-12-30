@@ -8,8 +8,8 @@ extends RefCounted
 
 const Ports = preload("res://scripts/ports.gd")
 
-const TIERS := ["early", "mid", "late"]
-const TIER_NAMES := {"early": "Finding Your Sea Legs", "mid": "Going Concern", "late": "Floating Empire"}
+const TIERS := ["early", "mid", "late", "admiral"]
+const TIER_NAMES := {"early": "Finding Your Sea Legs", "mid": "Going Concern", "late": "Floating Empire", "admiral": "Ruling the Waves"}
 
 # The ladder: `at` is the total of anchors needed to hold the rank.
 const RANKS := [
@@ -19,6 +19,7 @@ const RANKS := [
 	{"name": "Captain of Some Repute", "at": 16},
 	{"name": "Commodore of Cocktails", "at": 28},
 	{"name": "Admiral of the Buffet", "at": 42},
+	{"name": "Neptune's Line Manager", "at": 60},      # past every goal a ship of 100 can meet: two of the Admiral's six at the least
 ]
 
 # Numbers that only mean something at the end of a cruise. A goal that looks at any of
@@ -35,6 +36,9 @@ const GOLDEN_RATING := 75.0      # a "golden" cruise is profitable and rated at 
 #   t_ports       distinct ports ever called at          s_profit     profitable cruises in a row
 #   s_golden      cruises in a row both profitable and rated 75+
 #   t_swells      Suite guests sent home happy, career total (stats key "suite_happy" for one cruise)
+#   t_spa         Spa treatments given, career total (stats key "spa_visits" for one cruise)
+#   t_covers      dinners served at the Captain's Table, career total (stats key "covers")
+#   charters_won  commissions kept, career total (scripts/charters.gd keeps the tally)
 const GOALS := [
 	# ------------------------------------------------------------ early: 1 anchor each
 	{"id": "maiden", "tier": "early", "title": "Maiden Voyage", "anchors": 1, "reward": 500.0,
@@ -117,6 +121,25 @@ const GOALS := [
 	{"id": "floating_resort", "tier": "late", "title": "Floating Resort", "anchors": 2, "reward": 4000.0,
 		"desc": "One of every kind of room, casino included, and 100 beds.",
 		"conds": [["room_types", ">=", 12], ["beds", ">=", 100]]},
+	# ------------------------------------------------------------ admiral: the biggest ship the yard builds, 4 anchors each
+	{"id": "full_muster", "tier": "admiral", "title": "Two Hundred Souls", "anchors": 4, "reward": 12000.0,
+		"desc": "Carry 200 on one cruise and bring them home rating it 75 or better.",
+		"conds": [["pax", ">=", 200], ["rating", ">=", 75]]},
+	{"id": "fifty_grand", "tier": "admiral", "title": "The Fifty-Thousand-Dollar Cruise", "anchors": 4, "reward": 15000.0,
+		"desc": "Make $50,000 profit on one cruise. The accountant has fainted.",
+		"conds": [["profit", ">=", 50000]]},
+	{"id": "by_appointment", "tier": "admiral", "title": "By Appointment", "anchors": 4, "reward": 10000.0,
+		"desc": "Keep three charters, in all. Peculiar people recommend you.",
+		"conds": [["charters_won", ">=", 3]]},
+	{"id": "coach_convoy", "tier": "admiral", "title": "Coach Convoy", "anchors": 4, "reward": 10000.0,
+		"desc": "Sell 100 shore excursions on one cruise. Keith has hired a cousin.",
+		"conds": [["tours_sold", ">=", 100]]},
+	{"id": "top_table", "tier": "admiral", "title": "Top Table", "anchors": 4, "reward": 10000.0,
+		"desc": "Serve 150 dinners at the Captain's Table, in all. Mind the anecdotes.",
+		"conds": [["t_covers", ">=", 150]]},
+	{"id": "cucumber_shortage", "tier": "admiral", "title": "Cucumber Shortage", "anchors": 4, "reward": 10000.0,
+		"desc": "Give 300 Spa treatments, in all. The salad bar has noticed.",
+		"conds": [["t_spa", ">=", 300]]},
 ]
 
 var done := {}                 # goal id -> true
@@ -124,6 +147,8 @@ var cruises := 0               # cruises recorded
 var t_pax := 0
 var t_tours := 0
 var t_swells := 0              # Suite guests who went home happy
+var t_spa := 0                 # Spa treatments given (scripts/luxury.gd)
+var t_covers := 0              # dinners served at the Captain's Table
 var t_profit := 0.0
 var ports_seen := {}           # port id -> true (home excluded)
 var s_profit := 0              # profitable cruises in a row
@@ -144,6 +169,8 @@ func record_cruise(stats: Dictionary) -> Array:
 	t_pax += int(_num(stats, "pax"))
 	t_tours += int(_num(stats, "tours_sold"))
 	t_swells += int(_num(stats, "suite_happy"))
+	t_spa += int(_num(stats, "spa_visits"))
+	t_covers += int(_num(stats, "covers"))
 	t_profit += profit
 	for id in _cruise_ports(stats):
 		ports_seen[id] = true
@@ -287,6 +314,8 @@ func reset() -> void:
 	t_pax = 0
 	t_tours = 0
 	t_swells = 0
+	t_spa = 0
+	t_covers = 0
 	t_profit = 0.0
 	ports_seen = {}
 	s_profit = 0
@@ -306,7 +335,7 @@ func save_state() -> Dictionary:
 			ids.append(g["id"])
 	return {
 		"version": 1, "done": ids, "cruises": cruises, "t_pax": t_pax, "t_tours": t_tours,
-		"t_profit": t_profit, "t_swells": t_swells, "ports": ports_seen.keys(), "s_profit": s_profit, "s_golden": s_golden,
+		"t_profit": t_profit, "t_swells": t_swells, "t_spa": t_spa, "t_covers": t_covers, "ports": ports_seen.keys(), "s_profit": s_profit, "s_golden": s_golden,
 		"best": best.duplicate(), "last": last.duplicate(),
 	}
 
@@ -323,6 +352,8 @@ func load_state(d: Dictionary) -> void:
 	t_pax = int(_num(d, "t_pax"))
 	t_tours = int(_num(d, "t_tours"))
 	t_swells = int(_num(d, "t_swells"))      # a save from before Suites: none yet
+	t_spa = maxi(0, int(_num(d, "t_spa")))      # and one from before the Spa and the Captain's Table: none of either
+	t_covers = maxi(0, int(_num(d, "t_covers")))
 	t_profit = _num(d, "t_profit")
 	s_profit = int(_num(d, "s_profit"))
 	s_golden = int(_num(d, "s_golden"))
@@ -405,6 +436,10 @@ func _val(src: String, stats: Dictionary) -> float:
 			return float(t_tours)
 		"t_swells":
 			return float(t_swells)
+		"t_spa":
+			return float(t_spa)
+		"t_covers":
+			return float(t_covers)
 		"t_profit":
 			return t_profit
 		"t_ports":
@@ -509,3 +544,45 @@ func _index_of(id: String) -> int:
 		if GOALS[i]["id"] == id:
 			return i
 	return -1
+
+
+# ---------------------------------------------------------------- what the game hands in
+const NOT_COUNTED := ["sickbay", "suite", "spa", "table"]      # the goals were written for the twelve rooms that came first
+
+# The stats the goals (and the charters) are judged on, read from the game `g`. It was game.gd's career_stats(), which is now a door to this.
+static func stats_of(g, at_end: bool) -> Dictionary:
+	var counts := {}
+	for t in g.BUILD_ORDER:
+		if not NOT_COUNTED.has(t):
+			counts[t] = g.count_rooms(t)
+	var walkouts: int = int(g.v_gone["walkouts"])
+	var casino: float = float(g.v_gone["casino"])
+	var shop: float = float(g.v_gone["shop"])
+	for r in g.rooms:
+		walkouts += int(r.giveups)
+		if r.type == "casino":
+			casino += float(r.income)
+		elif r.type == "shop" or r.type == "boutique":
+			shop += float(r.income)
+	var tours := 0
+	for k in g.exc_sold.keys():
+		tours += int(g.exc_sold[k])
+	var called: Array = []
+	for d in g.schedule:
+		if str(d["type"]) == "port" and not called.has(str(d["port"])):
+			called.append(str(d["port"]))
+	var levels := 0
+	var maxed := 0
+	for id in ["lifeboats", "hull", "engines", "hold", "livery", "quarters", "sanitation", "gangway", "stabilisers", "pilot", "tenders"]:
+		if g.refit.get_upgrade(id).is_empty():
+			continue
+		levels += int(g.refit.level(id))
+		if g.refit.is_maxed(id):
+			maxed += 1
+	return {"voyage": g.voyage, "money": g.money, "profit": g.v_profit if at_end else 0.0, "rating": g.rating if at_end else -1.0,
+		"reputation": g.reputation, "pax": g.v_n if at_end else 0, "furious": g.v_furious if at_end else 0,
+		"queue_walkouts": walkouts if at_end else 0, "days": g.schedule.size() if at_end else 0,
+		"ports_this_cruise": called if at_end else [], "unlocked_ports": g.unlocked.size(), "beds": g.total_beds(),
+		"rooms": counts, "stewards": g.count_crew("steward"), "cleaners": g.count_crew("cleaner"), "engineers": g.count_crew("engineer"), "officers": g.count_crew("officer"),
+		"refit_levels": levels, "refit_maxed": maxed, "tours_sold": tours if at_end else 0,
+		"casino_income": casino if at_end else 0.0, "shop_income": shop if at_end else 0.0, "suite_happy": g.v_suite_happy if at_end else 0}.merged(g.charters.stats(g)).merged(g.lux.stats(at_end))

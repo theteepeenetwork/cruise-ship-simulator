@@ -12,7 +12,8 @@ extends RefCounted
 # go early in the third cruise, the buffet halfway through it, the bar and pool near
 # its end and the theatre in the fourth: not all on the same morning.
 # The Sick Bay sees few visitors and each one is hard on it: fifty patients and it is done.
-const WEAR := {"toilet": 0.8, "buffet": 0.5, "bar": 0.5, "pool": 0.9, "theatre": 0.5, "shop": 0.6, "boutique": 0.5, "casino": 0.6, "sickbay": 2.0}
+# The Spa and the Captain's Table (scripts/luxury.gd) see few as well: a Spa lasts some 110 treatments and a table nine evenings.
+const WEAR := {"toilet": 0.8, "buffet": 0.5, "bar": 0.5, "pool": 0.9, "theatre": 0.5, "shop": 0.6, "boutique": 0.5, "casino": 0.6, "sickbay": 2.0, "spa": 0.9, "table": 1.4}
 const WORN := 40.0            # an engineer bothers with a room from here
 const SHAKY := 75.0
 const BROKEN := 100.0

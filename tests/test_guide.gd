@@ -304,6 +304,12 @@ func _init() -> void:
 	for i in 10:
 		look(g, s, t)
 	note.call()
+	check(g.step_id() == "report_decks" and g.prompt_text().contains("upper deck") and g.prompt_text().contains("Tab"), "then the upper deck and the Tab key")
+	check(g.target_rect() == t["report"] and not g.bubble_rect().intersects(t["report"]), "still beside the report")
+	press(g.btn_main)
+	for i in 10:
+		look(g, s, t)
+	note.call()
 	check(g.step_id() == "farewell" and g.prompt_text() == "That's the tour. The ship is yours, Captain.", "then the farewell")
 	check(g.target_rect() == t["report_next"] and not g.bubble_rect().intersects(t["report"]), "pointing at the continue button from beside the report")
 	check(signals.is_empty(), "no finished signal yet")

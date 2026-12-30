@@ -49,3 +49,7 @@ var escort = null        # the Master-at-Arms coming for them, or walking them t
 var hung_day := -1       # the day they woke with a headache: no spending until it is over
 
 var queasy := false      # the sea is not agreeing with them today (scripts/weather.gd)
+
+var spa_day := -1        # the day they last had a treatment at the Spa: one a day (scripts/luxury.gd)
+var dine = null          # the Captain's Table they have been asked to this evening, until they have been or it is too late
+var dined_day := -1      # the day they last dined there

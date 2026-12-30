@@ -47,6 +47,7 @@ const TestShip = preload("res://scripts/test_ship.gd")
 const Seats = preload("res://scripts/seats.gd")
 const Charters = preload("res://scripts/charters.gd")
 const ChartersPanel = preload("res://scripts/charters_panel.gd")
+const Luxury = preload("res://scripts/luxury.gd")
 
 # ---------------------------------------------------------------- layout
 const TILE := 30
@@ -136,16 +137,17 @@ const DEFS := {
 		"time": 6.0, "need": "sick", "gain": 0.0, "price": Sickbay.FEE, "upkeep": 40, "color": Color(0.45, 0.85, 0.72)},
 	"suite": {"name": "Suite", "size": Vector2i(3, 2), "cost": 4000, "cap": Suites.BEDS,
 		"time": 6.0, "need": "rest", "gain": 100.0, "price": 0.0, "upkeep": 60, "color": Color(0.86, 0.7, 0.38)},
+	"spa": Luxury.DEF_SPA, "table": Luxury.DEF_TABLE,      # the two late-game rooms: scripts/luxury.gd
 }
-const STAFFED := ["checkin", "buffet", "bar", "theatre", "shop", "boutique", "casino", "sickbay"]   # closed without a steward (the Sick Bay's is the nurse)
-const DIRT := {"toilet": 3.0, "buffet": 2.0, "bar": 1.2, "pool": 1.0, "theatre": 0.8, "shop": 0.6, "cabins": 2.5, "boutique": 0.4, "casino": 0.8, "suite": 2.5}
+const STAFFED := ["checkin", "buffet", "bar", "theatre", "shop", "boutique", "casino", "sickbay", "spa", "table"]   # closed without a steward (the Sick Bay's is the nurse)
+const DIRT := {"toilet": 3.0, "buffet": 2.0, "bar": 1.2, "pool": 1.0, "theatre": 0.8, "shop": 0.6, "cabins": 2.5, "boutique": 0.4, "casino": 0.8, "suite": 2.5, "spa": 0.8, "table": 1.5}
 const BERTHS := ["cabins", "suite"]      # rooms people live in for the cruise: a Cabin Block, or a Suite (scripts/suites.gd)
 const FILTHY := 60.0
 # Wear, the other thing visits do to a room, has its table in scripts/engineering.gd: Engineering.WEAR.
 const WAGE := {"steward": 60.0, "cleaner": 45.0, "engineer": 60.0, "officer": 55.0}      # officer: the Master-at-Arms (scripts/order.gd). Those two were $70 and $65: Roster.OLD_WAGE
 const TIRED := 25.0          # crew head for a break below this energy
-const BUILD_ORDER := ["checkin", "cabins", "suite", "buffet", "toilet", "bar", "theatre", "shop", "pool", "mess", "desk", "boutique", "casino", "sickbay"]
-const NEED_WORD := {"food": "food", "loo": "toilets", "fun": "fun", "rest": "a lie down", "shop": "shops", "checkin": "check-in desk", "tour": "tour desk", "sick": "the lurgy"}
+const BUILD_ORDER := ["checkin", "cabins", "suite", "buffet", "toilet", "bar", "theatre", "shop", "pool", "mess", "desk", "boutique", "casino", "sickbay", "spa", "table"]
+const NEED_WORD := {"food": "food", "loo": "toilets", "fun": "fun", "rest": "a lie down", "shop": "shops", "checkin": "check-in desk", "tour": "tour desk", "sick": "the lurgy", "spa": "the Spa", "dine": "the Captain's Table"}
 
 const TANNOY := {
 	"board": [
@@ -275,6 +277,7 @@ var weather = Weather.new()  # the forecast, the sea state and what the captain 
 var seats = Seats.new()      # lifeboat seats against beds, and what the tannoy has said about them (scripts/seats.gd)
 var charters = Charters.new()   # commissions: the one on offer, the one accepted, and the tally (scripts/charters.gd). Off for --autotest unless --charters is given
 var charter_panel = null
+var lux = Luxury.new()       # the Spa and the Captain's Table (scripts/luxury.gd): nothing happens there on a ship with neither
 var v_mood := 0.0            # arrival mood from the fare and stabilisers, fixed when tickets are sold
 var v_rep := 0.0             # reputation gained or lost to events this cruise
 var ent = Entertainment.new()   # the theatre booking sheet
@@ -419,6 +422,7 @@ func _ready() -> void:
 	rowdy_on = not autotest or args.has("--rowdy")
 	weather.setup(args, autotest)
 	charters.setup(args, autotest)
+	lux.setup(args, autotest)
 	for a in args:
 		if a.begins_with("--shot="):
 			shot_kind = a.get_slice("=", 1)
@@ -501,6 +505,7 @@ func _ready() -> void:
 			return
 		if shot_kind == "goals":
 			open_career()
+			career_panel.show_page(1 if shot_sel == "later" else 0)      # --select=later: the Admiral's page
 			return
 		if shot_kind == "menu":
 			open_menu()
@@ -982,6 +987,9 @@ func place_room(type: String, cell: Vector2i, d: int, free: bool = false):
 		return null
 	var cost: float = DEFS[type]["cost"]
 	if not free:
+		if not lux.may_build(self, type):
+			announce_text(lux.refusal(self, type))
+			return null
 		if money < cost:
 			announce_text("The accountant says no. (Not enough money.)")
 			return null
@@ -1311,7 +1319,8 @@ func start_voyage() -> void:
 		r.wanted = 0.0
 		r.wear_from = r.wear
 	charters.sail(self)      # a commission is taken or it is gone, before the tickets are counted: one of them leaves some in the drawer
-	exc.tender = Ports.tender_stops(stops, ship_size(), Seats.reach(self))      # ports she is too big to berth in, and calls at by tender
+	exc.fit(Ports.tender_stops(stops, ship_size(), Seats.reach(self)), ship_size())      # ports she is too big to berth in, and calls at by tender; and coaches enough for the people she carries
+	lux.sail(self)
 	v_n = bookings()
 	v_suite_n = mini(suite_bookings(), v_n)
 	swells_to_board = v_suite_n
@@ -1434,6 +1443,7 @@ func sim_step(dt: float) -> void:
 	elif phase == PH_SEA:
 		var before_t: float = day_t
 		day_t += dt
+		lux.tick(self)      # the Captain's Table sits just ahead of the gong
 		if gong_on and before_t < GONG_AT * DAY_LEN and day_t >= GONG_AT * DAY_LEN:
 			dinner_gong()
 		if theatre_open():      # no stage, no steward, no show, no fee
@@ -1558,7 +1568,10 @@ func finish_voyage() -> void:
 		t += Suites.report_line(v_suite_n, v_suite_happy, v_suite_cross, v_suite_rep) + "\n"
 	if weather.report_line() != "":
 		t += weather.report_line() + "\n"
-	t += charters.settle(self)      # a commission is judged: the fee or the forfeit, and a line for the report
+	t += lux.report_line(self) + charters.settle(self)      # a commission is judged: the fee or the forfeit, and a line for the report
+	var late_goals: Array = career.check(career_stats(true))      # a goal that counts commissions kept is met here, not a cruise late
+	pay_goals(late_goals)
+	goals_done.append_array(late_goals)
 	last_rowdy = v_rowdy
 	t += ent.report_text()
 	for extra_line in [exc.report_text(), prices.report_text()]:
@@ -1637,6 +1650,8 @@ func finish_voyage() -> void:
 			print("   " + Suites.summary(count_rooms("suite"), v_suite_n, v_suite_happy, v_suite_cross, v_suite_mood / maxf(1.0, v_suite_left), v_suite_fares, v_suite_spend, v_suite_rep))
 		if weather.on:
 			print("   " + weather.summary())
+		if lux.aboard(self):
+			print("   " + lux.summary())
 		if ledger_on:
 			var lk: Array = ledger.keys()
 			lk.sort_custom(func(a, b): return float(ledger[a]) < float(ledger[b]))
@@ -2740,6 +2755,8 @@ func decide(p) -> void:
 			return
 		else:
 			p.shore_plan = {}
+	if lux.wants(self, p):      # asked to the Captain's Table, or off to the Spa
+		return
 	var frail: bool = off_colour(p) or hungover(p)      # cured, or sobered up, and still off the bar, the shops and the Tour Desk
 	if not frail and bool(p.tour.get("want", false)) and float(p.cooldown.get("tour", 0.0)) <= 0.0 and count_rooms("desk") > 0:
 		# Wants an excursion: off to the Tour Desk, unless something is really pressing.
@@ -3071,6 +3088,9 @@ func leave_room(p) -> void:
 				r.income += float(p.tour["booked"]["price"]) - float(p.tour["booked"]["cost"])
 			elif not bool(p.tour.get("dear", false)):
 				complain(p, "Excursions sold out", 2.0)
+		return
+	if Luxury.TYPES.has(r.type):
+		lux.leave(self, p, r)
 		return
 	var d: Dictionary = DEFS[r.type]
 	var price: float = d["price"]
@@ -3570,6 +3590,8 @@ func room_tip(t: String) -> String:
 		s += "Sells trips ashore."
 	elif t == "sickbay":
 		s += "%s Holds %d at a time." % [Sickbay.tip(), int(d["cap"])]
+	elif Luxury.TYPES.has(t):
+		s += "%s Holds %d at a time." % [Luxury.tip(t), int(d["cap"])]
 	else:
 		s += "For %s. Holds %d at a time." % [NEED_WORD.get(d["need"], d["need"]), int(d["cap"])]
 	if t == "sickbay":
@@ -4255,7 +4277,7 @@ func open_tours() -> void:
 		var ch: Dictionary = PaxTypes.shore_chances(str(ty))
 		share += float(ch["ashore"]) * float(ch["paid"]) * 0.85
 	exc_panel.taker_share = share / maxf(1.0, mix.size())
-	exc.tender = Ports.tender_stops(stops, ship_size(), Seats.reach(self))
+	exc.fit(Ports.tender_stops(stops, ship_size(), Seats.reach(self)), ship_size())
 	exc_panel.open(exc, stops, expected_pax(), count_rooms("desk") > 0)
 
 
@@ -4364,41 +4386,7 @@ func refund_trip(p) -> void:
 
 # ================================================================ career
 func career_stats(at_end: bool) -> Dictionary:
-	var counts := {}
-	for t in BUILD_ORDER:
-		if t != "sickbay" and t != "suite":      # the goals were written for the twelve rooms that came first
-			counts[t] = count_rooms(t)
-	var walkouts: int = int(v_gone["walkouts"])
-	var casino: float = float(v_gone["casino"])
-	var shop: float = float(v_gone["shop"])
-	for r in rooms:
-		walkouts += int(r.giveups)
-		if r.type == "casino":
-			casino += float(r.income)
-		elif r.type == "shop" or r.type == "boutique":
-			shop += float(r.income)
-	var tours := 0
-	for k in exc_sold.keys():
-		tours += int(exc_sold[k])
-	var ports_seen: Array = []
-	for d in schedule:
-		if str(d["type"]) == "port" and not ports_seen.has(str(d["port"])):
-			ports_seen.append(str(d["port"]))
-	var levels := 0
-	var maxed := 0
-	for id in ["lifeboats", "hull", "engines", "hold", "livery", "quarters", "sanitation", "gangway", "stabilisers", "pilot", "tenders"]:
-		if refit.get_upgrade(id).is_empty():
-			continue
-		levels += int(refit.level(id))
-		if refit.is_maxed(id):
-			maxed += 1
-	return {"voyage": voyage, "money": money, "profit": v_profit if at_end else 0.0, "rating": rating if at_end else -1.0,
-		"reputation": reputation, "pax": v_n if at_end else 0, "furious": v_furious if at_end else 0,
-		"queue_walkouts": walkouts if at_end else 0, "days": schedule.size() if at_end else 0,
-		"ports_this_cruise": ports_seen if at_end else [], "unlocked_ports": unlocked.size(), "beds": total_beds(),
-		"rooms": counts, "stewards": count_crew("steward"), "cleaners": count_crew("cleaner"), "engineers": count_crew("engineer"), "officers": count_crew("officer"),
-		"refit_levels": levels, "refit_maxed": maxed, "tours_sold": tours if at_end else 0,
-		"casino_income": casino if at_end else 0.0, "shop_income": shop if at_end else 0.0, "suite_happy": v_suite_happy if at_end else 0}.merged(charters.stats(self))
+	return Career.stats_of(self, at_end)
 
 
 func pay_goals(done: Array) -> void:

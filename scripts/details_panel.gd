@@ -15,6 +15,8 @@ const Sickbay = preload("res://scripts/sickbay.gd")
 const Order = preload("res://scripts/order.gd")
 const Suites = preload("res://scripts/suites.gd")
 const Seats = preload("res://scripts/seats.gd")
+const Forecast = preload("res://scripts/forecast.gd")
+const Luxury = preload("res://scripts/luxury.gd")
 
 const AT := Vector2(944, 56)
 const W := 320.0
@@ -192,6 +194,9 @@ func fill_build(t: String) -> void:
 	var short: float = cost - g.money
 	title = d["name"]
 	sub = "Click the deck to place it. Keep clicking for more." if short <= 0.0 else "You cannot afford this yet"
+	if not g.lux.may_build(g, t):
+		sub = "Not yet: head office wants more rank first"
+		sub_col = LOSS
 	items.append({"k": "pic", "room": t})
 	row("Price", money(cost))
 	if short > 0.0:
@@ -217,7 +222,10 @@ func fill_build(t: String) -> void:
 		row("Holds", "%d crew on a break" % int(d["cap"]))
 	elif t != "checkin" and t != "desk":
 		row("Holds", "%d at a time" % int(d["cap"]))
-	if t == "sickbay":
+	if Luxury.TYPES.has(t):
+		g.lux.card_rows(self, g, t)
+		items.append({"k": "text", "v": Luxury.card_text(t)})
+	elif t == "sickbay":
 		row("Patients pay", "%s a cure" % money(Sickbay.FEE))
 		items.append({"k": "text", "v": "Filthy rooms spread the lurgy. Without a Sick Bay the ill take to their cabins for a day and a half, and want a quarter of the fare back if they go home green."})
 	elif float(d["price"]) > 0.0:
@@ -344,6 +352,8 @@ func fill_room(r) -> void:
 		var loud: int = g.rowdy_aboard()
 		if loud > 0 or g.v_rowdy > 0:
 			row("Rowdy", "%s now, %d so far this cruise" % ["Nobody" if loud == 0 else str(loud), g.v_rowdy], LOSS if loud > 0 else CREAM)
+	if Luxury.TYPES.has(r.type):
+		g.lux.room_rows(self, g, r)
 	if g.weather.OUTDOOR.has(r.type) and not in_port and g.weather.today > 0:
 		row("Weather", "%s: %s" % [g.weather.title(g), "shut until it passes" if g.weather.joy(r.type) <= 0.0 else "half the fun today"], LOSS)
 	row("Running cost", "%s a day" % money(d["upkeep"]))
@@ -511,7 +521,16 @@ func fill_forecast() -> void:
 	if g.suite_beds() > 0:
 		var sold: int = int(fc.get("suite_pax", 0))
 		row("Suites", "%d of %d beds sold, at %s each" % [sold, g.suite_beds(), money(Suites.fare(g.quote_ticket()))] if sold > 0 else Suites.booking_text(g.suite_beds(), g.reputation, g.suite_bookings()), LOSS if sold == 0 else CREAM)
+	var wants: Dictionary = Forecast.wants(g, int(fc["pax"]))      # the rooms people queue for, against the headcount about to sail
+	row("The ship wants", str(wants["text"]), CREAM if wants["ok"] else LOSS)
 	row("Money in", money(roundi(float(fc["income"]))), MINT)
+	if roundi(float(fc.get("luxury", 0.0))) > 0:
+		var parts: Array = []
+		if roundi(float(fc["spa"])) > 0:
+			parts.append("Spa %s" % money(roundi(float(fc["spa"]))))
+		if roundi(float(fc["table"])) > 0:
+			parts.append("Captain's Table %s" % money(roundi(float(fc["table"]))))
+		row("Of which", ", ".join(PackedStringArray(parts)), MINT)
 	row("Money out", money(roundi(float(fc["costs"]))), LOSS)
 	var furious: int = roundi(float(fc["furious"]))
 	if roundi(float(fc["refunds"])) > 0:

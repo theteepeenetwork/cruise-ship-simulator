@@ -14,6 +14,9 @@ const PaxScript = preload("res://scripts/passenger.gd")
 const PaxTypes = preload("res://scripts/passenger_types.gd")
 const Ports = preload("res://scripts/ports.gd")
 const Charters = preload("res://scripts/charters.gd")
+const Excursions = preload("res://scripts/excursions.gd")
+const Forecast = preload("res://scripts/forecast.gd")
+const Luxury = preload("res://scripts/luxury.gd")
 const Roster = preload("res://scripts/roster.gd")
 const SaveGame = preload("res://scripts/savegame.gd")
 const Seats = preload("res://scripts/seats.gd")
@@ -236,6 +239,7 @@ func save_self_test() -> void:
 	seats_self_test()
 	tender_self_test()
 	charter_self_test()
+	luxury_self_test()
 
 
 func callout_self_test() -> void:
@@ -3170,3 +3174,276 @@ func charter_self_test() -> void:
 	print("CHARTER TEST: ", "PASS" if off_ok and data_ok and post_ok and fit_ok and answer_ok and cruise_ok and judge_ok and pay_ok and words_ok and save_ok and old_ok else "FAIL",
 		"  off-switch ", off_ok, ", eight letters ", data_ok, ", the post ", post_ok, " (", seen.size(), " different in 40), fits the ship ", fit_ok, ", accept decline lapse ", answer_ok, ", padlock and headcount ", cruise_ok, " (", hush, " of ", sold,
 		" tickets), judging ", judge_ok, ", fee and forfeit ", pay_ok, ", words ", words_ok, ", saved ", save_ok, ", old save ", old_ok)
+
+
+func luxury_self_test() -> void:
+	# The Spa and the Captain's Table (scripts/luxury.gd) from end to end: nothing at all on a ship with neither, dice
+	# included; the rank each wants; what a treatment and a dinner do, and to whom; who is asked to dinner and in what
+	# order; the forecast; the career totals; and the save file, with a save from before either existed.
+	# Then the two things that came with them: "The ship wants", and excursion seats that follow the headcount.
+	var was := [g.phase, g.autotest, g.money, g.day, g.day_t, g.career, g.lux.open_all, g.reputation, g.voyage, g.wear_on]
+	g.autotest = false
+	g.wear_on = true
+	g.phase = g.PH_SEA
+	g.pax.clear()
+	g.complaints.clear()
+	g.closed_until.clear()
+	for r in g.rooms:
+		r.dirt = 0.0
+		r.wear = 0.0
+		r.queue.clear()
+		r.inside.clear()
+	g.career = load("res://scripts/career.gd").new()
+	g.day = 1
+	g.day_t = 0.1 * g.DAY_LEN
+
+	# ---- neither aboard: nobody is interested, nothing is forecast, and the dice are not touched
+	var none_ok: bool = g.count_rooms("spa") == 0 and g.count_rooms("table") == 0 and not g.lux.aboard(g)
+	var cross = test_pax()
+	cross.happy = 20.0
+	cross.queasy = true
+	g.pax.append(cross)
+	seed(777)
+	var want_next: float = randf()
+	seed(777)
+	g.lux.sail(g)
+	g.lux.tick(g)
+	none_ok = none_ok and not g.lux.wants(g, cross) and float(g.lux.takings_guess(g, 80, 5, 4)["total"]) == 0.0 and g.lux.report_line(g) == "" and randf() == want_next
+	var fc0: Dictionary = g.forecast()
+	none_ok = none_ok and float(fc0["luxury"]) == 0.0 and g.lux.stats(true) == {"spa_visits": 0, "covers": 0} and cross.queasy and cross.happy == 20.0
+
+	# ---- rank: head office signs for neither until the captain has got somewhere; a save, or a test, builds what it likes
+	g.lux.open_all = false
+	g.money = 50000.0
+	var rank_ok: bool = g.career.rank() == 0 and not g.lux.may_build(g, "spa") and not g.lux.may_build(g, "table") and g.lux.may_build(g, "buffet")
+	rank_ok = rank_ok and g.place_room("spa", Vector2i(33, 4), 0) == null and g.place_room("table", Vector2i(32, 13), 2) == null and g.money == 50000.0 and g.rooms.all(func(r): return not Luxury.TYPES.has(r.type))
+	rank_ok = rank_ok and g.lux.lock_tip(g, "spa").contains("Captain of Some Repute") and g.lux.refusal(g, "table").contains("Commodore of Cocktails")
+	for goal in g.career.GOALS:      # sixteen anchors make a Captain of Some Repute, twenty-eight a Commodore
+		if g.career.anchors() < 16:
+			g.career.done[goal["id"]] = true
+	rank_ok = rank_ok and g.career.rank() == 3 and g.lux.may_build(g, "spa") and not g.lux.may_build(g, "table")
+	var spa = g.place_room("spa", Vector2i(33, 4), 0)
+	rank_ok = rank_ok and spa != null and g.money == 50000.0 - 9000.0
+	for goal in g.career.GOALS:
+		if g.career.anchors() < 28:
+			g.career.done[goal["id"]] = true
+	rank_ok = rank_ok and g.career.rank() == 4 and g.lux.may_build(g, "table")
+	var table = g.place_room("table", Vector2i(32, 13), 2)
+	rank_ok = rank_ok and table != null and g.money == 50000.0 - 21000.0
+	if spa == null or table == null:
+		print("LUXURY TEST: FAIL  the test ship has no room for a Spa at (33, 4) and a Captain's Table at (32, 13)")
+		return
+	rank_ok = rank_ok and g.DEFS["spa"]["size"] == Vector2i(4, 3) and g.DEFS["table"]["size"] == Vector2i(5, 3) and g.STAFFED.has("spa") and g.STAFFED.has("table") and g.lux.aboard(g) and g.lux.spas == 1 and g.lux.tables == 1 \
+		and Engineering.WEAR.has("spa") and Engineering.WEAR.has("table") and g.BUILD_ORDER.has("spa") and g.BUILD_ORDER.has("table") and not g.career_stats(false)["rooms"].has("spa")
+	g.career = load("res://scripts/career.gd").new()
+	g.lux.open_all = true
+
+	# ---- the Spa: shut without a steward; then the cross and the queasy are put right, once a day, and the well-off go for pleasure
+	g.lux.sail(g)
+	var spa_ok: bool = not g.room_open(spa) and not g.lux.wants(g, cross) and float(cross.cooldown.get("spa", 0.0)) > 0.0 and spa.wanted > 0.0
+	cross.cooldown.clear()
+	while g.count_crew("steward") < 2:
+		g.hire("steward")
+	var stewards: Array = g.crew.filter(func(c): return c.role == "steward")
+	spa.worker = stewards[0]
+	var cash: float = g.money
+	spa_ok = spa_ok and g.room_open(spa) and g.lux.wants(g, cross) and cross.need == "spa" and cross.room == spa
+	test_visit(cross, spa, "spa")
+	spa_ok = spa_ok and not cross.queasy and is_equal_approx(cross.happy, Luxury.SERENE) and cross.spa_day == g.day and is_equal_approx(g.money, cash + 40.0) and g.lux.v_spa == 1 and g.lux.v_calmed == 1 and spa.served == 1 and spa.wear > 0.0
+	var mild = test_pax()      # merely out of sorts: the usual lift
+	mild.happy = 49.0
+	test_visit(mild, spa, "spa")
+	spa_ok = spa_ok and is_equal_approx(mild.happy, 49.0 + Luxury.CALM) and g.lux.v_spa == 2 and g.lux.v_calmed == 2
+	g.lux.v_spa = 1
+	g.lux.v_calmed = 1
+	g.lux.v_spa_take -= 40.0
+	spa.served = 1
+	cross.happy = 20.0
+	cross.state = g.ST_IDLE
+	spa_ok = spa_ok and not g.lux.wants(g, cross)      # one a day
+	g.day = 2
+	spa_ok = spa_ok and g.lux.wants(g, cross)
+	g.day = 1
+	var content = test_pax()      # an ordinary passenger in an ordinary mood has no business there
+	g.pax.append(content)
+	spa_ok = spa_ok and not g.lux.wants(g, content)
+	var roller = test_pax()
+	roller.type = "roller"
+	roller.T = PaxTypes.get_type("roller")
+	roller.needs["fun"] = 60.0
+	g.pax.append(roller)
+	cash = g.money
+	spa_ok = spa_ok and g.lux.wants(g, roller)
+	test_visit(roller, spa, "spa")
+	spa_ok = spa_ok and is_equal_approx(roller.happy, 70.0 + Luxury.TREAT) and is_equal_approx(g.money, cash + 40.0 * float(roller.T["spend"])) and g.lux.v_spa == 2 and g.lux.v_calmed == 1 and roller.needs["fun"] == 100.0
+	var hungry = test_pax()
+	hungry.happy = 20.0
+	hungry.needs["food"] = 35.0
+	spa_ok = spa_ok and not g.lux.wants(g, hungry)      # first things first
+	# A deck full of cross people does not descend on three couches: six may be in it, waiting or on their way, and the rest look again later.
+	g.pax.clear()
+	g.lux.bound_at = -1.0
+	var went := 0
+	for i in 20:
+		var grump = test_pax()
+		grump.happy = 10.0
+		g.pax.append(grump)
+		if g.lux.wants(g, grump):
+			went += 1
+		elif float(grump.cooldown.get("spa", 0.0)) <= 0.0:
+			spa_ok = false
+	spa_ok = spa_ok and went == 6 and g.lux.expected(g, spa) == 6
+	g.day_t += 1.0      # counted afresh, and it is still six
+	spa_ok = spa_ok and g.lux.expected(g, spa) == 6
+	g.day_t -= 1.0
+	g.pax.clear()
+	var took_spa: float = g.lux.v_spa_take
+
+	# ---- the Captain's Table: one sitting an evening, Suite guests first, then the purse, then the crossest
+	g.pax.clear()
+	var guests: Array = []
+	for i in 12:
+		var p = test_pax()
+		p.happy = 60.0 + i
+		p.state = g.ST_IDLE
+		p.timer = 5.0
+		guests.append(p)
+		g.pax.append(p)
+	for i in 2:      # two Suite guests, and one of the cabin passengers is a Penny-Pincher
+		guests[10 + i].type = Suites.GUEST
+		guests[10 + i].T = PaxTypes.get_type(Suites.GUEST)
+	guests[0].type = "pincher"
+	guests[0].T = PaxTypes.get_type("pincher")
+	guests[9].ill = true
+	g.day_t = 0.2 * g.DAY_LEN
+	g.lux.tick(g)
+	var table_ok: bool = not g.pax.any(func(p): return p.dine != null) and table.wanted == 0.0      # not yet
+	g.day_t = 0.42 * g.DAY_LEN
+	g.lux.tick(g)
+	table_ok = table_ok and table.wanted > 0.0 and not g.pax.any(func(p): return p.dine != null)      # calls for its steward first
+	g.day_t = 0.5 * g.DAY_LEN
+	g.lux.tick(g)
+	table_ok = table_ok and not g.pax.any(func(p): return p.dine != null)      # and does not sit without one
+	table.worker = stewards[1]
+	g.lux.tick(g)
+	var asked: Array = g.pax.filter(func(p): return p.dine == table)
+	table_ok = table_ok and asked.size() == 8 and asked.has(guests[10]) and asked.has(guests[11]) and not asked.has(guests[0]) and not asked.has(guests[9]) \
+		and asked.has(guests[1]) and asked.has(guests[6]) and not asked.has(guests[7]) and not asked.has(guests[8]) and guests[1].timer == 0.0
+	g.lux.tick(g)
+	table_ok = table_ok and g.pax.filter(func(p): return p.dine == table).size() == 8      # asked once
+	guests[10].needs["loo"] = 30.0      # the Captain can wait for a guest who is looking for the Toilets
+	table_ok = table_ok and not g.lux.wants(g, guests[10]) and guests[10].dine == table
+	guests[10].needs["loo"] = 100.0
+	table_ok = table_ok and g.lux.wants(g, guests[10]) and guests[10].need == "dine" and guests[10].room == table
+	if g.prov.units("food") < 10:
+		g.prov.buy("food", "decent", 20, str(g.unlocked[0]))
+	var food0: int = g.prov.units("food")
+	cash = g.money
+	guests[10].needs["food"] = 40.0
+	test_visit(guests[10], table, "dine")
+	var bill: float = g.money - cash
+	table_ok = table_ok and guests[10].dine == null and guests[10].dined_day == g.day and guests[10].needs["food"] == 100.0 and guests[10].happy >= 70.0 + Luxury.DINE + Luxury.DINE_SUITE - 0.01 \
+		and bill >= 60.0 * Suites.spend_mult() * 0.5 and g.lux.v_covers == 1 and g.lux.v_suite_covers == 1 and g.prov.units("food") == food0 - 1
+	cash = g.money
+	test_visit(guests[1], table, "dine")
+	table_ok = table_ok and is_equal_approx(guests[1].happy - 61.0, guests[10].happy - 70.0 - Luxury.DINE_SUITE) and g.money - cash < bill and g.lux.v_covers == 2 and g.lux.v_suite_covers == 1
+	g.day_t = 0.9 * g.DAY_LEN      # too late: an invitation not taken up lapses
+	table_ok = table_ok and not g.lux.wants(g, guests[2]) and guests[2].dine == null
+	g.day = 2
+	g.day_t = 0.5 * g.DAY_LEN
+	g.lux.tick(g)
+	table_ok = table_ok and guests[10].dine == table and g.pax.filter(func(p): return p.dine == table).size() == 8      # and again tomorrow
+
+	# ---- the cruise: the report, the forecast, and the career totals
+	var line: String = g.lux.report_line(g)
+	var words_ok: bool = line.begins_with("Spa: 2 treatments, 1 of them to calm somebody down, $%d. Captain's Table: 2 dinners, $" % int(took_spa)) and line.ends_with("\n") \
+		and g.lux.summary().begins_with("LUXURY: 1 Spa, 2 treatments (1 to calm)") and g.lux.stats(true) == {"spa_visits": 2, "covers": 2} and g.lux.stats(false) == {"spa_visits": 0, "covers": 0} \
+		and g.room_tip("spa").contains("queasy") and g.room_tip("table").contains("Suite guests") and str(g.NEED_WORD.get("spa", "")) != "" and str(g.NEED_WORD.get("dine", "")) != ""
+	var guess: Dictionary = g.lux.takings_guess(g, 80, 5, 4)
+	var bare: Dictionary = g.lux.takings_guess(g, 80, 5, 0)
+	var fc_ok: bool = float(guess["spa"]) > 0.0 and float(guess["table"]) > float(bare["table"]) and float(bare["table"]) > 0.0 and is_equal_approx(float(guess["total"]), float(guess["spa"]) + float(guess["table"])) \
+		and float(g.lux.takings_guess(g, 0, 5, 0)["total"]) == 0.0
+	g.phase = g.PH_PORT
+	var fc1: Dictionary = g.forecast()
+	fc_ok = fc_ok and float(fc1["luxury"]) > 0.0 and is_equal_approx(float(fc1["luxury"]), float(fc1["spa"]) + float(fc1["table"])) and float(fc1["income"]) > float(fc1["luxury"])
+	var st: Dictionary = g.career_stats(true)
+	var career_ok: bool = int(st["spa_visits"]) == 2 and int(st["covers"]) == 2
+	g.career.record_cruise(st)
+	career_ok = career_ok and g.career.t_spa == 2 and g.career.t_covers == 2
+
+	# ---- the save file: the rooms and the totals come back, and a save from before there were any loads with none
+	g.pax.clear()
+	for r in g.rooms:
+		r.inside.clear()
+		r.queue.clear()
+	var rooms_n: int = g.rooms.size()
+	var data: Dictionary = g.save_data()
+	var save_ok: bool = SaveGame.write(96, data) and int((data["career"] as Dictionary).get("t_spa", -1)) == 2 and int((data["career"] as Dictionary).get("t_covers", -1)) == 2
+	g.demolish(spa)
+	g.demolish(table)
+	g.career.t_spa = 0
+	g.career.t_covers = 0
+	g.lux.open_all = false      # a save may hold what the rank would not let you build again
+	save_ok = save_ok and not g.lux.aboard(g) and g.load_game(96) and g.count_rooms("spa") == 1 and g.count_rooms("table") == 1 and g.rooms.size() == rooms_n and g.lux.aboard(g) \
+		and first_room("spa").rect == Rect2i(33, 4, 4, 3) and first_room("table").rect == Rect2i(32, 13, 5, 3) and g.career.t_spa == 2 and g.career.t_covers == 2
+	var old: Dictionary = data.duplicate(true)
+	old["rooms"] = (old["rooms"] as Array).filter(func(it): return not Luxury.TYPES.has(str(it["type"])))
+	(old["career"] as Dictionary).erase("t_spa")
+	(old["career"] as Dictionary).erase("t_covers")
+	var old_ok: bool = SaveGame.write(96, old) and g.load_game(96) and g.count_rooms("spa") == 0 and g.count_rooms("table") == 0 and g.rooms.size() == rooms_n - 2 and not g.lux.aboard(g) \
+		and g.career.t_spa == 0 and g.career.t_covers == 0 and g.career.goal_count() == 32 and g.career.rank_count() == 7
+	var odd = load("res://scripts/career.gd").new()
+	odd.load_state({"t_spa": "plenty", "t_covers": -3})
+	old_ok = old_ok and odd.t_spa == 0 and odd.t_covers == 0
+	SaveGame.remove(96)
+
+	# ---- "The ship wants": what a headcount wants of the rooms people queue for, and what is short
+	var w40: Dictionary = Forecast.wants_for(40, true)
+	var w200: Dictionary = Forecast.wants_for(200, true)
+	var wants_ok: bool = w40 == {"buffet": 2, "toilet": 3, "fun": 12, "desk": 1, "shop": 1} and w200 == {"buffet": 8, "toilet": 13, "fun": 60, "desk": 3, "shop": 5} \
+		and int(Forecast.wants_for(200, false)["desk"]) == 0 and int(Forecast.wants_for(0, true)["buffet"]) == 0
+	var have: Dictionary = Forecast.ship_has(g)
+	wants_ok = wants_ok and int(have["buffet"]) == g.count_rooms("buffet") and int(have["toilet"]) == g.count_rooms("toilet") and int(have["shop"]) == g.count_rooms("shop") + g.count_rooms("boutique") \
+		and int(have["fun"]) == 3 * g.count_rooms("bar") + 6 * g.count_rooms("pool") + 14 * g.count_rooms("theatre") + 8 * g.count_rooms("casino")
+	var few: Dictionary = Forecast.wants(g, 1)
+	var many: Dictionary = Forecast.wants(g, 400)
+	wants_ok = wants_ok and bool(few["ok"]) and str(few["text"]) == "Nothing more for 1 aboard" and not bool(many["ok"]) and str(many["text"]).begins_with("Buffets %d of 16, " % g.count_rooms("buffet")) \
+		and str(many["text"]).ends_with(", for 400 aboard") and str(many["text"]).contains("shops %d of 10" % int(have["shop"])) and (many["short"] as Array).size() == 5
+
+	# ---- excursion seats: what the brochure lists for a ship of forty or fewer, and more in proportion past that
+	var seats_ok: bool = Excursions.seats_for(12, 1) == 12 and Excursions.seats_for(12, 40) == 12 and Excursions.seats_for(12, 41) == 13 and Excursions.seats_for(12, 80) == 24 and Excursions.seats_for(12, 200) == 60 and Excursions.seats_for(10, 72) == 18
+	var port: String = str(g.unlocked[0])
+	for id in g.unlocked:
+		if not g.exc.all_for(str(id)).is_empty():
+			port = str(id)
+			break
+	var keep_carried: int = g.exc.carried
+	var keep_tender: Dictionary = g.exc.tender
+	g.exc.fit({}, 40)
+	var small: Array = g.exc.all_for(port).map(func(e): return int(e["capacity"]))
+	g.exc.fit({}, 0)
+	seats_ok = seats_ok and small == g.exc.all_for(port).map(func(e): return int(e["capacity"])) and not small.is_empty()
+	g.exc.fit({}, 200)
+	var big: Array = g.exc.all_for(port).map(func(e): return int(e["capacity"]))
+	g.exc.fit({port: true}, 200)
+	var boats: Array = g.exc.all_for(port).map(func(e): return int(e["capacity"]))
+	for i in small.size():
+		seats_ok = seats_ok and big[i] == small[i] * 5 and boats[i] == maxi(1, int(floor(big[i] * Ports.TENDER_SEATS)))
+	g.exc.fit(keep_tender, keep_carried)
+
+	g.phase = was[0]
+	g.autotest = was[1]
+	g.money = was[2]
+	g.day = was[3]
+	g.day_t = was[4]
+	g.career = was[5]
+	g.lux.open_all = was[6]
+	g.reputation = was[7]
+	g.voyage = was[8]
+	g.wear_on = was[9]
+	for r in g.rooms:
+		r.wear = 0.0
+	g.lux.sail(g)
+	print("LUXURY TEST: ", "PASS" if none_ok and rank_ok and spa_ok and table_ok and words_ok and fc_ok and career_ok and save_ok and old_ok and wants_ok and seats_ok else "FAIL",
+		"  neither aboard ", none_ok, ", rank ", rank_ok, ", spa ", spa_ok, ", captain's table ", table_ok, " (", asked.size(), " asked, a Suite guest's bill $", snappedf(bill, 0.01), "), words ", words_ok, ", forecast ", fc_ok,
+		" ($", int(guess["spa"]), " and $", int(guess["table"]), " for 80 over 5 days), career totals ", career_ok, ", saved ", save_ok, ", old save ", old_ok, ", the ship wants ", wants_ok, ", excursion seats ", seats_ok, " (", small, " -> ", big, " -> ", boats, ")")

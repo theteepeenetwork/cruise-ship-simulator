@@ -87,7 +87,7 @@ static func sums(g) -> Dictionary:
 	# A rough guess at the coming cruise, so nobody sails into a loss by surprise.
 	var days: int = Ports.plan_days(g.stops).size()
 	if g.phase == g.PH_PORT:      # which ports are by tender is settled when she sails; until then it follows the route and the ship
-		g.exc.tender = Ports.tender_stops(g.stops, g.ship_size(), Seats.reach(g))
+		g.exc.fit(Ports.tender_stops(g.stops, g.ship_size(), Seats.reach(g)), g.ship_size())
 	var n: int = g.expected_pax()
 	var wages: float = g.wage_bill()
 	var upkeep: float = 100.0 + g.fuel_per_bed() * g.total_beds()
@@ -102,6 +102,9 @@ static func sums(g) -> Dictionary:
 		# Suite guests pay the fare several times over and spend twice as much. A furious one wants all of it back.
 		income += Suites.extra_income(swells, g.quote_ticket(), days, spend)
 		refunds += float(fury["share"]) * swells * (Suites.fare(g.quote_ticket()) * Suites.REFUND - g.quote_ticket() * 0.5)
+	var lux: Dictionary = g.lux.takings_guess(g, n, days, swells)      # the Spa and the Captain's Table, on a ship that has them
+	if float(lux["total"]) > 0.0:
+		income += float(lux["total"])
 	var surprises: float = event_allowance(g, n)
 	# The two newer ways to lose g.money, and only the cases simple enough to call: g.rooms about to
 	# give with no engineer aboard (the shipyard's bill), and a ship with no cleaner at all (the lurgy's refunds).
@@ -109,7 +112,7 @@ static func sums(g) -> Dictionary:
 	var lurgy: float = Sickbay.refund_guess(n, g.quote_ticket(), days, g.count_crew("cleaner"), g.count_rooms("sickbay") > 0) if g.sick_on else 0.0
 	# And rough seas: what a chop or a storm costs besides the fuel for going round it (which is a running cost, below).
 	# It comes in two parts: refunds on the cruise itself, set aside here, and the bookings after it, which are shown but not taken off this cruise.
-	var fares: float = income - n * days * spend
+	var fares: float = income - n * days * spend - float(lux["total"])
 	var toll: Dictionary = g.weather.toll_ahead(g, fares, refunds)
 	var rough: float = float(toll["now"])
 	# Wages run through boarding and going ashore as well (about 0.9 of a day); running costs are billed once a day.
@@ -121,7 +124,7 @@ static func sums(g) -> Dictionary:
 	# to turn a forecast profit into a loss, so the net now sets g.money aside for both.
 	return {"pax": n, "suite_pax": swells, "income": income, "costs": costs, "plain_net": income - costs,
 		"refunds": refunds, "events": surprises, "furious": float(fury["share"]) * n, "why": str(fury["why"]),
-		"yard": yard, "lurgy": lurgy, "tender": (Ports.itinerary_fees(g.stops, g.ship_size(), Seats.reach(g)) - Ports.itinerary_fees(g.stops)) * g.refit.value("port_fee_mult"), "weather": g.weather.cost_ahead(g), "rough": rough, "after": float(toll["after"]), "saved": g.weather.saving(g, fares, refunds),
+		"yard": yard, "lurgy": lurgy, "tender": (Ports.itinerary_fees(g.stops, g.ship_size(), Seats.reach(g)) - Ports.itinerary_fees(g.stops)) * g.refit.value("port_fee_mult"), "weather": g.weather.cost_ahead(g), "rough": rough, "after": float(toll["after"]), "saved": g.weather.saving(g, fares, refunds), "luxury": float(lux["total"]), "spa": float(lux["spa"]), "table": float(lux["table"]),
 		"net": income - costs - refunds - surprises - yard - lurgy - rough,
 		"beds_needed": int(ceil(fixed / maxf(1.0, per_bed)))}
 
@@ -151,3 +154,55 @@ static func line(g, rounded: bool = true) -> String:
 	else:
 		t += " = +$%d." % (net(g) if rounded else int(fc["plain_net"]))
 	return t + Seats.forecast_tail(g)      # beds past the lifeboat seats: more in Dry Dock, or none bigger to be had
+
+
+# ---------------------------------------------------------------- "The ship wants"
+# What a headcount wants of the rooms that people queue for, so that nobody stands in one queue while another need goes
+# critical: that, more than anything, is what makes a big ship miserable. One of each for every so many aboard, from the
+# test ships that cope (README, "The ship wants"): a Buffet for 25, Toilets for 16, a fun seat for every three and a bit
+# (a Bar seats 3, a Pool 6, a Casino 8, a Theatre 14), a shop for 40, and a Tour Desk for 80 when the route calls anywhere.
+const WANT_PER := {"buffet": 25.0, "toilet": 16.0, "shop": 40.0, "desk": 80.0}
+const FUN_SEATS := 0.3
+const WANT_ORDER := ["buffet", "toilet", "fun", "desk", "shop"]
+const WANT_NAMES := {"buffet": ["Buffet", "Buffets"], "toilet": ["Toilets", "Toilets"], "fun": ["fun seat", "fun seats"], "desk": ["Tour Desk", "Tour Desks"], "shop": ["shop", "shops"]}
+
+
+static func wants_for(n: int, has_port: bool) -> Dictionary:
+	# How many of each a ship carrying n wants.
+	if n <= 0:
+		return {"buffet": 0, "toilet": 0, "fun": 0, "desk": 0, "shop": 0}
+	return {"buffet": ceili(n / float(WANT_PER["buffet"])), "toilet": ceili(n / float(WANT_PER["toilet"])), "fun": ceili(n * FUN_SEATS),
+		"desk": ceili(n / float(WANT_PER["desk"])) if has_port else 0, "shop": ceili(n / float(WANT_PER["shop"]))}
+
+
+static func ship_has(g) -> Dictionary:
+	var have := {"buffet": 0, "toilet": 0, "fun": 0, "desk": 0, "shop": 0}
+	for r in g.rooms:
+		var d: Dictionary = g.DEFS[r.type]
+		if r.type == "buffet" or r.type == "toilet" or r.type == "desk":
+			have[r.type] += 1
+		elif str(d["need"]) == "shop":
+			have["shop"] += 1
+		elif str(d["need"]) == "fun":
+			have["fun"] += int(d["cap"])
+	return have
+
+
+static func wants(g, n: int) -> Dictionary:
+	# For the forecast: {n, short: [[key, have, want], ...], text, ok}. `text` names what is short, each against what the headcount wants.
+	var has_port := false
+	for day in (g.schedule if g.phase != g.PH_PORT else Ports.plan_days(g.stops)):
+		has_port = has_port or str(day["type"]) == "port"
+	var want: Dictionary = wants_for(n, has_port)
+	var have: Dictionary = ship_has(g)
+	var short: Array = []
+	var bits: Array = []
+	for k in WANT_ORDER:
+		if int(have[k]) < int(want[k]):
+			short.append([k, int(have[k]), int(want[k])])
+			var word: String = str(WANT_NAMES[k][1])
+			bits.append("%s %d of %d" % [word.substr(0, 1).to_upper() + word.substr(1) if bits.is_empty() else word, int(have[k]), int(want[k])])
+	var text: String = "Nothing more for %d aboard" % n
+	if not bits.is_empty():
+		text = "%s, for %d aboard" % [", ".join(PackedStringArray(bits)), n]
+	return {"n": n, "short": short, "text": text, "ok": short.is_empty(), "have": have, "want": want}

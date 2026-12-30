@@ -66,6 +66,7 @@ const STEPS := [
 	{"id": "report_stars", "chapter": 13, "kind": "info", "auto": 0.0},
 	{"id": "report_money", "chapter": 13, "kind": "info", "auto": 0.0},
 	{"id": "report_wear", "chapter": 13, "kind": "info", "auto": 0.0},
+	{"id": "report_decks", "chapter": 13, "kind": "info", "auto": 0.0},
 	{"id": "farewell", "chapter": 13, "kind": "info", "auto": 0.0},
 ]
 
@@ -98,6 +99,7 @@ const COPY := {
 	"report_stars": "The cruise report. Stars are how happy they went home. Happier ships sell more beds, at dearer tickets.",
 	"report_money": "Profit is tickets and spending, less everything else. Top complaints tell you what to fix first.",
 	"report_wear": "One warning. Busy rooms wear out, and by the third cruise something will say OUT OF ORDER. An engineer from the Purser's Office prevents it.",
+	"report_decks": "One for later. When this deck is full, View sells an upper deck. Stairs or a lift from Build join the two, and the Tab key swaps between them.",
 	"farewell": "That's the tour. The ship is yours, Captain.",
 }
 
@@ -381,7 +383,7 @@ func _due(id: String, s: Dictionary) -> bool:
 			return ph == 2 and (int(s.get("day", 0)) >= 2 or gap_t >= 45.0)
 		"report_stars":
 			return ph == 4
-		"report_money", "report_wear", "farewell":
+		"report_money", "report_wear", "report_decks", "farewell":
 			return ph == 4 and gap_t >= 0.4
 	return true
 
@@ -462,7 +464,7 @@ func _wants(id: String, s: Dictionary) -> Array:
 			return ["speed"]
 		"sea_minds":
 			return ["deck"]
-		"report_stars", "report_money", "report_wear":
+		"report_stars", "report_money", "report_wear", "report_decks":
 			return ["report"]
 		"farewell":
 			return ["report_next", "report"]

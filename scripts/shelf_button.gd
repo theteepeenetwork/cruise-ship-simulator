@@ -74,6 +74,7 @@ var dear := false:
 var tip := ""           # said in a tooltip while the pointer is over it
 var icon: Texture2D
 var padlock: Texture2D
+var name_size := 12      # the size of a tile's name: the Build shelf sets it a size smaller
 var room_id := ""
 var cost := 0
 var col := Color.WHITE
@@ -256,15 +257,17 @@ func _draw() -> void:
 				draw_string(font, Vector2(sx + 22.0, size.y / 2.0 + 6.0), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, colr if active else colr.lerp(CREAM, 0.25))
 				draw_string(heavy(), Vector2(sx + 22.0 + w1 + 8.0, size.y / 2.0 + 7.0), figure, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, colr)
 		"tile", "tool":
-			draw_string(font, Vector2(0, 16), title, HORIZONTAL_ALIGNMENT_CENTER, size.x, 12, text_col)
+			draw_string(font, Vector2(0, 16), title, HORIZONTAL_ALIGNMENT_CENTER, size.x, name_size, text_col)
 			var pic := Rect2(size.x / 2.0 - 21.0, 22, 42, 34)
 			if kind == "tile":
 				draw_style_box(box(Color("c9a56e"), Color("8a6a3c"), 1, 3), pic)
 				RoomArt.icon(self, room_id, pic.grow(-3), col, size_tiles)
 			else:
 				tool_icon(pic.get_center())
-			if dear:
+			if dear or locked:
 				draw_rect(pic.grow(1), Color(OFF_FILL, 0.4))
+			if locked and kind == "tile" and padlock != null:
+				draw_texture_rect(padlock, Rect2(pic.get_center() - Vector2(8, 6), Vector2(16, 12)), false, CREAM)
 			if cost > 0:
 				var price := "$%s" % commas(cost)
 				if dear:

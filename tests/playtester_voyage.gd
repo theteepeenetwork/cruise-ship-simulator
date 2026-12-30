@@ -112,6 +112,8 @@ func wait_for(cond: Callable, secs: float, what: String) -> bool:
 	while left > 0.0:
 		if is_instance_valid(g) and g.event_popup != null and g.event_popup.visible:
 			await answer_event()
+			left -= 0.3
+			continue      # an event has a second page; what was waited for is not looked at across a popup
 		if cond.call():
 			return true
 		await sleep(0.1)
