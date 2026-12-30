@@ -2,7 +2,7 @@ extends Node2D
 # Cruise Shipulator - the follies, drawn on the ship, and the fireworks over her.
 #
 # A child of the ship's view (scripts/ship_view.gd), drawn over the deck: the Solid Gold
-# Funnel on the port quarter, the Helipad on an outrigger off the port bow, the
+# Funnel on a casing of its own in the notch of the port quarter, the Helipad on an outrigger off the port bow, the
 # Fireworks Barge towed off the starboard bow, gold taps in every Toilets and the orchestra on
 # every Theatre's stage. scripts/follies.gd says which of them the ship owns and when the
 # fireworks go up. The drawing is all static functions, so the Dry Dock's page can use the
@@ -53,7 +53,7 @@ func _process(delta: float) -> void:
 
 # ---------------------------------------------------------------- where things are
 func funnel_at() -> Vector2:
-	return Vector2(27, 71)      # the notch in the port quarter, by the stern rail
+	return Vector2(19, 72)      # the notch in the port quarter, by the stern rail
 
 
 func pad_at() -> Vector2:
@@ -73,8 +73,9 @@ func _draw() -> void:
 	if f.count() > 0:
 		drawn = true
 		if f.has("funnel"):
+			casing(self, funnel_at())
 			funnel(self, funnel_at(), t)
-			tag(self, funnel_at() + Vector2(-17, 37), "GOLD", 8)
+			tag(self, funnel_at() + Vector2(-13, 37), "GOLD", 8)
 		if f.has("helipad"):
 			var pad: Vector2 = pad_at()
 			var busy: bool = g.phase == g.PH_BOARDING or g.phase == g.PH_DISEMBARK
@@ -131,21 +132,57 @@ static func hsh(i: int, k: int) -> float:
 	return float(absi((i * 73856093) ^ (k * 19349663) ^ ((i + k) * 83492791)) % 10007) / 10007.0
 
 
-# ---------------------------------------------------------------- the Solid Gold Funnel, from above
+# ---------------------------------------------------------------- the Solid Gold Funnel
+static func half_oval(c: Vector2, rx: float, ry: float) -> PackedVector2Array:
+	# The near half of an oval, from its right-hand end round to its left.
+	var pts := PackedVector2Array()
+	for k in 13:
+		var a: float = k * PI / 12.0
+		pts.append(c + Vector2(cos(a) * rx, sin(a) * ry))
+	return pts
+
+
+static func casing(ci: CanvasItem, c: Vector2) -> void:
+	# What it stands on: a steel casing built out from the hull, since no deck was ever meant to carry this.
+	var r := Rect2(c + Vector2(-17, -27), Vector2(38, 56))
+	RoomArt.box(ci, Rect2(r.position + Vector2(2, 3), r.size), Color(0, 0, 0, 0.25), 5)
+	RoomArt.box(ci, r, Color(0.5, 0.55, 0.62), 5, INK, 2)
+	RoomArt.box(ci, Rect2(r.position + Vector2(3, 3), r.size - Vector2(6, 6)), Color(0.62, 0.67, 0.73), 3)
+	for p in [Vector2(5, 5), Vector2(32, 5), Vector2(5, 50), Vector2(32, 50)]:
+		ci.draw_circle(r.position + p, 1.2, Color(0.3, 0.34, 0.42))
+
+
 static func funnel(ci: CanvasItem, c: Vector2, t: float) -> void:
-	oval(ci, c + Vector2(3, 4), 16, 23, Color(0, 0, 0, 0.3))
-	oval(ci, c, 16, 23, GOLD_DARK, INK, 2.0)
-	oval(ci, c + Vector2(-1, -1), 13.5, 20.5, GOLD)
-	oval(ci, c + Vector2(-4, -6), 6.5, 11, GOLD_LIGHT)
-	oval(ci, c + Vector2(1, 1), 8.5, 14.5, Color(0.2, 0.12, 0.05), GOLD_DARK, 1.5)
-	oval(ci, c + Vector2(2, 3), 5.5, 10, Color(0.08, 0.05, 0.03))
+	# A proper funnel, seen as the passengers are: standing up, raked a little aft, with two bands and a rim. c is its middle.
+	var foot: Vector2 = c + Vector2(1, 16)
+	var top: Vector2 = c + Vector2(-2, -15)
+	oval(ci, foot + Vector2(5, 2), 15, 6, Color(0, 0, 0, 0.3))
+	var body := PackedVector2Array([top + Vector2(-11.5, 0), top + Vector2(11.5, 0)])
+	body.append_array(half_oval(foot, 13.0, 5.5))
+	ci.draw_colored_polygon(body, GOLD)
+	# the shady side, the bright side, and a streak down the front
+	var shade := PackedVector2Array([top + Vector2(6, 0), top + Vector2(11.5, 0), foot + Vector2(13, 0), foot + Vector2(11.3, 2.8), foot + Vector2(7, 4.6)])
+	ci.draw_colored_polygon(shade, GOLD_DARK)
+	var shine := PackedVector2Array([top + Vector2(-8.5, 0), top + Vector2(-4.5, 0), foot + Vector2(-5, 5.1), foot + Vector2(-9.5, 3.8)])
+	ci.draw_colored_polygon(shine, GOLD_LIGHT)
+	for u in [0.3, 0.46]:      # two bands, as funnels have: these are a darker gold, there being no other colour to hand
+		var mid: Vector2 = top.lerp(foot, u)
+		ci.draw_polyline(half_oval(mid, lerpf(11.5, 13.0, u), lerpf(4.6, 5.5, u)), Color(0.5, 0.33, 0.06), 2.6, true)
+	body.append(body[0])
+	ci.draw_polyline(body, INK, 2.0, true)
+	# the rim, and the dark down the middle of it
+	oval(ci, top, 13.5, 5.6, GOLD, INK, 2.0)
+	ci.draw_polyline(half_oval(top + Vector2(0, 0.6), 12.0, 4.4), GOLD_DARK, 1.4, true)
+	oval(ci, top + Vector2(0, -0.3), 9.5, 3.4, Color(0.2, 0.12, 0.05))
+	oval(ci, top + Vector2(0.5, 0.4), 6.5, 2.0, Color(0.08, 0.05, 0.03))
+	ci.draw_line(top + Vector2(-11.2, -1.2), top + Vector2(-7.5, -3.2), GOLD_LIGHT, 1.4, true)
 	for i in 3:
-		# what little smoke there is goes up politely
+		# what little smoke there is goes up politely, and aft
 		var ph: float = fmod(t * 0.28 + i * 0.33, 1.0)
-		ci.draw_circle(c + Vector2(2.0 + ph * 16.0 + sin(t * 1.1 + i * 2.0) * 2.0, 2.0 - ph * 13.0), 3.0 + ph * 5.0, Color(1, 1, 1, 0.34 * (1.0 - ph)))
+		ci.draw_circle(top + Vector2(-ph * 9.0 + sin(t * 1.1 + i * 2.0) * 1.5, -2.0 - ph * 15.0), 2.6 + ph * 4.5, Color(1, 1, 1, 0.4 * (1.0 - ph)))
 	for i in 3:
 		var tw: float = sin(t * 2.3 + i * 2.1)
-		twinkle(ci, c + [Vector2(-10, -15), Vector2(11, -9), Vector2(-7, 15)][i], 4.5 * maxf(0.0, tw))
+		twinkle(ci, c + [Vector2(-7, -6), Vector2(9, 3), Vector2(-5, 13)][i], 4.5 * maxf(0.0, tw))
 
 
 # ---------------------------------------------------------------- the Helipad, on its outrigger

@@ -27,6 +27,7 @@ const TAPS_DIRT := 0.75         # Toilets with gold taps get dirty this much as 
 const ORCHESTRA_DAY := 150.0    # the orchestra's wages, a day
 const ORCHESTRA_MORE := 1.2     # a Theatre with an orchestra keeps this many times as many amused: the seats turn over quicker
 const HELI_CALLOUT := 150.0     # the shipyard's call-out, when the fitter can fly
+const STORM_LINE := "Fireworks off the starboard bow, and shortly afterwards off the port one. It is blowing a bit. Passengers still upright are asked to say 'ooh'."
 
 # In the order the page shows them. `stars` is what the Gazette must have given her before the yard will fit it.
 const LIST := [
@@ -129,7 +130,7 @@ func buy(g, id: String) -> bool:
 	if id == BARGE:
 		lit = true      # nobody buys a fireworks barge to look at
 	g.sfx("spend")
-	g.announce_text(delivered(id))
+	g.announce_text(delivered(id) + (" There is no Theatre for them to play in; they will be paid all the same." if id == ORCHESTRA and g.count_rooms("theatre") == 0 else ""))
 	g.career_check()      # after the yard has had its say: a goal met is the better news
 	return true
 
@@ -198,6 +199,12 @@ func sail(_g) -> void:
 	show_t = -1.0
 
 
+func home() -> void:
+	# Back in port with the report read: last night's display is over, and the switch is for the next one.
+	fired = false
+	show_t = -1.0
+
+
 func tick(g) -> void:
 	# The last evening: if the switch is on, up they go, and the invoice with them.
 	if fired or not lit or not owned.has(BARGE) or g.day != g.schedule.size() or g.day_t < FIREWORKS_AT * g.DAY_LEN:
@@ -212,7 +219,7 @@ func tick(g) -> void:
 				g.led("fireworks", FIREWORKS_MOOD)
 	show_t = 0.0
 	g.sfx("fireworks")
-	g.announce_text("Fireworks off the starboard bow. Passengers are asked to say 'ooh' and 'aah' in an orderly fashion.")
+	g.announce_text(STORM_LINE if g.weather.today == g.weather.STORM else "Fireworks off the starboard bow. Passengers are asked to say 'ooh' and 'aah' in an orderly fashion.")
 
 
 func showing() -> bool:

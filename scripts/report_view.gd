@@ -10,6 +10,9 @@ var stars := 0
 var pct := ""
 var profit := 0.0
 var pax_n := 0
+var font_px := 13             # the size the last report was set in
+
+const SMALLEST := 10          # the smallest type the sheet will go down to before it scrolls
 
 
 func _init() -> void:
@@ -91,9 +94,16 @@ func show_report(text: String, cruise_profit: float) -> void:
 		out += "[/table]\n"
 	var n: int = text.count("\n")
 	var fs: int = 13 if n < 22 else (12 if n < 24 else 11)      # the Gazette's paragraph made every report a little longer
-	body.add_theme_font_size_override("normal_font_size", fs)
-	body.add_theme_font_size_override("bold_font_size", fs)
-	body.text = out.strip_edges()
+	# That is a guess from the number of lines. Some of them wrap, so the sheet is measured too, and the type taken down a size at a time
+	# (to 10 at the smallest) until it all fits; a cruise on which everything happened still scrolls.
+	while true:
+		body.add_theme_font_size_override("normal_font_size", fs)
+		body.add_theme_font_size_override("bold_font_size", fs)
+		body.text = out.strip_edges()
+		if fs <= SMALLEST or body.get_content_height() <= int(body.size.y):
+			break
+		fs -= 1
+	font_px = fs
 	body.scroll_to_line(0)
 	queue_redraw()
 

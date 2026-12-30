@@ -60,6 +60,27 @@ func goertzel(x: PackedFloat32Array, from: int, to: int, hz: float, rate: int) -
 	return sqrt(maxf(0.0, s1 * s1 + s2 * s2 - k * s1 * s2)) / (to - from)
 
 
+func landing(a: Node, sound: String) -> Dictionary:
+	# How a sound lands at the speaker, in dB below full scale: its tallest sample, its level over its whole length and over its
+	# loudest tenth of a second, each times its LEVEL. With how long it lasts, how far off centre it sits and how many samples clip.
+	var x := samples(a.get_stream(sound))
+	var m := measure(x)
+	var key: String = sound if GameAudio.LEVEL.has(sound) else sound.left(sound.length() - 1)      # complaint1 plays at complaint's level
+	var level: float = float(GameAudio.LEVEL.get(key, 0.6))
+	var acc := 0.0
+	var most := 0.0
+	var sum := 0.0
+	for i in x.size():
+		sum += x[i]
+		acc += x[i] * x[i]
+		if i >= 3200:
+			acc -= x[i - 3200] * x[i - 3200]
+		most = maxf(most, acc)
+	var held: float = sqrt(most / minf(3200.0, float(x.size())))
+	return {"peak": linear_to_db(float(m["peak"]) * level), "rms": linear_to_db(float(m["rms"]) * level), "held": linear_to_db(held * level),
+		"secs": float(x.size()) / 32000.0, "dc": sum / maxf(1.0, float(x.size())), "clipped": int(m["clipped"])}
+
+
 func measure(x: PackedFloat32Array) -> Dictionary:
 	var peak := 0.0
 	var sum := 0.0
@@ -254,6 +275,27 @@ func run() -> void:
 		if int(m["clipped"]) > 0 or float(m["peak"]) * level > 0.65 or held > 0.3:
 			loud_ok = false
 	check(loud_ok, "later: none clips, lands above 0.65 at its tallest or holds above 0.3 for a tenth of a second (%s)" % loud.trim_suffix(", "))
+	# The newest by numbers, against the first set (the one people liked): how hard each lands at the speaker (its tallest sample, its
+	# level over the whole sound and over its loudest tenth of a second, each times LEVEL), within 3 dB of what that set spans. The two
+	# ticks (click, paint) and the two that are meant to be the loudest things aboard (gong, horn) are left out of the span, so it is not
+	# as wide as the whole ship. And none clips, none leans off centre (DC), none goes on for more than four seconds.
+	var span := {"peak": [0.0, -200.0], "rms": [0.0, -200.0], "held": [0.0, -200.0]}
+	for name: String in ["chime", "build", "bulldoze", "error", "money", "spend", "complaint1", "complaint2", "complaint3", "happy", "lift", "fanfare", "sad", "splash", "gull1", "gull2", "gull3", "clank"]:
+		var first: Dictionary = landing(a, name)
+		for k in span:
+			span[k] = [minf(float(span[k][0]), float(first[k])), maxf(float(span[k][1]), float(first[k]))]
+	var numbers := ""
+	var numbers_ok := true
+	for name: String in ["charter", "charter_won", "spa", "dinner", "fireworks", "thunder"]:
+		var newer: Dictionary = landing(a, name)
+		numbers += "%s %.0f/%.0f/%.0f dB %.1fs, " % [name, float(newer["peak"]), float(newer["rms"]), float(newer["held"]), float(newer["secs"])]
+		for k in span:
+			if float(newer[k]) < float(span[k][0]) - 3.0 or float(newer[k]) > float(span[k][1]) + 3.0:
+				numbers_ok = false
+		if int(newer["clipped"]) > 0 or absf(float(newer["dc"])) > 0.005 or float(newer["secs"]) > 4.0:
+			numbers_ok = false
+	check(numbers_ok, "newest: each lands within 3 dB of the first set's span (peak %.0f to %.0f dB, level %.0f to %.0f, loudest tenth of a second %.0f to %.0f), unclipped, centred and under 4 s (%s)" % [
+		float(span["peak"][0]), float(span["peak"][1]), float(span["rms"][0]), float(span["rms"][1]), float(span["held"][0]), float(span["held"][1]), numbers.trim_suffix(", ")])
 	check(a.get_stream("sing") == a.get_stream("sing1") and a.get_stream("sing2") != null and a.get_stream("sing3") == null
 		and a.get_stream("sing1").data != a.get_stream("sing2").data, "later: there are two tuneless songs, and they are different")
 	# What each one is, as far as arithmetic can tell.

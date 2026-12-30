@@ -11,7 +11,7 @@ extends RefCounted
 const Engineering = preload("res://scripts/engineering.gd")
 const UITheme = preload("res://scripts/ui_theme.gd")
 
-const RATE := [60.0, 70.0, 80.0, 88.0]      # the mean rating the second, third, fourth and fifth star want
+const RATE := [60.0, 75.0, 80.0, 88.0]      # the mean rating the second, third, fourth and fifth star want (the third was 70 until QA measured it: a plain 40 beds had it two times in three)
 const OVER := 3                 # cruises the mean is taken over
 const TOP := 5
 const FARE_PER_STAR := 0.03     # what each star past the third adds to the fare
@@ -150,8 +150,31 @@ func fare_words() -> String:
 	return "" if stars <= FARE_FROM else " Fares are up %d%% on the strength of it." % roundi(100.0 * (fare_mult() - 1.0))
 
 
+func at_risk(g) -> String:
+	# The stars are printed when a cruise ends. If something they were given for has gone since (a Spa pulled down in port),
+	# say so before the next cruise does. "" while she still deserves what she has.
+	var now: int = rate(g)
+	if not on or now >= stars:
+		return ""
+	return "As she stands she will be down to %s after the next cruise: the %s wants %s." % [name_of(now), NTH[now + 1], listed(wanting(g, now + 1))]
+
+
+static func wrapped(text: String, width: int = 72) -> String:
+	# The engine's tooltip does not wrap, and the fifth star can want a great deal: break the line between words.
+	var out := ""
+	var line := ""
+	for word in text.split(" "):
+		if line != "" and line.length() + 1 + word.length() > width:
+			out += line + "\n"
+			line = word
+		else:
+			line = word if line == "" else line + " " + word
+	return out + line
+
+
 func tip(g) -> String:
-	return "The Shipping Gazette gives her %s.%s\n%s" % [name_of(stars), fare_words(), next_wants(g)]
+	var risk: String = at_risk(g)
+	return "%s\n%s%s" % [wrapped("The Shipping Gazette gives her %s.%s" % [name_of(stars), fare_words()]), wrapped(next_wants(g)), "" if risk == "" else "\n" + wrapped(risk)]
 
 
 func report_line(g) -> String:

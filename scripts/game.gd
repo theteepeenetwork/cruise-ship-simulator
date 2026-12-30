@@ -1712,6 +1712,7 @@ func next_cruise() -> void:
 	phase = PH_PORT
 	closed_until.clear()      # whatever an event or the weather had shut reopens at the quay
 	seats.home()
+	follies.home()      # another box of fireworks: the switch can be thrown again
 	var posted: String = weather.home(self)      # the next forecast goes up; it is read out unless the shipyard has a bill to read first
 	var yard: String = yard_repairs()
 	crew_homecoming(yard if yard != "" else posted)
@@ -4537,6 +4538,7 @@ func load_game(slot: int) -> bool:
 	career.load_state(save_dict(d, "career"))
 	weather.load_state(save_dict(d, "weather"), hash([save_num(d, "voyage", 0.0), save_num(d, "money", 0.0), save_arr(d, "rooms").size()]))
 	charters.load_state(save_dict(d, "charters"))      # a save from before there were commissions has none
+	charters.larder(self)      # a Temperance Outing accepted before the save still wants no drink bought
 	gazette.load_state(save_dict(d, "gazette"))      # and one from before the Gazette or the follies: one star, and none
 	follies.load_state(save_dict(d, "follies"))
 	seats.home()

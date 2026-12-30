@@ -159,13 +159,26 @@ func old_saves(dirs: PackedStringArray) -> void:
 			var had_charter: bool = raw.get("charters") is Dictionary
 			if not had_charter and (g.charters.offer != "" or g.charters.taken or g.charters.won + g.charters.lost != 0 or g.charters.size != 0):
 				wrong.append("a charter (%s) in a save that never had one" % g.charters.offer)
+			# The Gazette and the follies: a save from before either has one star, no cruises on file, no follies and nothing lit; one that has them gets them back.
+			var had_stars: bool = raw.get("gazette") is Dictionary
+			if not had_stars and (g.gazette.stars != 1 or not g.gazette.history.is_empty() or g.gazette.fare_mult() != 1.0):
+				wrong.append("%d stars in a save that never had any" % g.gazette.stars)
+			elif had_stars and g.gazette.stars != clampi(int((raw["gazette"] as Dictionary).get("stars", 1)), 1, 5):
+				wrong.append("%d stars against %s" % [g.gazette.stars, (raw["gazette"] as Dictionary).get("stars")])
+			var had_follies: bool = raw.get("follies") is Dictionary and (raw["follies"] as Dictionary).get("owned") is Array
+			if not had_follies and (g.follies.count() != 0 or g.follies.lit):
+				wrong.append("%d follies in a save that never had any" % g.follies.count())
+			elif had_follies and g.follies.count() != ((raw["follies"] as Dictionary)["owned"] as Array).size():
+				wrong.append("%d follies against %d" % [g.follies.count(), ((raw["follies"] as Dictionary)["owned"] as Array).size()])
+			if g.follies.fired or g.follies.showing() or g.prov.dry != (g.charters.taken and g.charters.offer == "temperance" and g.charters.on):
+				wrong.append("fireworks in the air, or the wrong shopping list, straight out of a save")
 			if g.prov.capacity != 360.0 + g.refit.value("hold_bonus"):
 				wrong.append("hold of %d against %d" % [int(g.prov.capacity), int(360.0 + g.refit.value("hold_bonus"))])
 			seen += 0
 			if not wrong.is_empty():
 				bad += 1
-			print("OLDSAVE %s  %s: cruise %d, $%d, %d rooms, %d beds, %d crew, %d seats, hold %d; refit %s; tenders %d; charter %s%s" % ["PASS" if wrong.is_empty() else "FAIL", name, g.voyage + 1, int(g.money), g.rooms.size(), g.total_beds(), g.crew.size(), g.pax_limit(), int(g.prov.capacity),
-				lv_text.strip_edges(), g.refit.level("tenders"), ("\"%s\"" % g.charters.offer) if g.charters.offer != "" else "none", "" if wrong.is_empty() else "\n     " + "; ".join(PackedStringArray(wrong))])
+			print("OLDSAVE %s  %s: cruise %d, $%d, %d rooms, %d beds, %d crew, %d seats, hold %d; refit %s; tenders %d; charter %s; %s, %d follies%s" % ["PASS" if wrong.is_empty() else "FAIL", name, g.voyage + 1, int(g.money), g.rooms.size(), g.total_beds(), g.crew.size(), g.pax_limit(), int(g.prov.capacity),
+				lv_text.strip_edges(), g.refit.level("tenders"), ("\"%s\"" % g.charters.offer) if g.charters.offer != "" else "none", g.gazette.name_of(g.gazette.stars), g.follies.count(), "" if wrong.is_empty() else "\n     " + "; ".join(PackedStringArray(wrong))])
 	SaveGame.stem = stem_was
 	print("OLDSAVES: %s  (%d saves read, %d did not come back whole)" % ["PASS" if bad == 0 and seen > 0 else "FAIL", seen, bad])
 
@@ -3182,6 +3195,21 @@ func charter_self_test() -> void:
 	ch.taken = false
 	ch.won = 0
 	save_ok = save_ok and g.load_game(96) and g.charters == ch and ch.offer == "duchess" and ch.taken and ch.won == won_was
+	# The Temperance Outing, accepted, saved and loaded in port: the shopping list still wants no drink, and auto-fill buys none.
+	ch.offer = "temperance"
+	ch.taken = true
+	ch.settled = false
+	ch.larder(g)
+	var dry_ok: bool = g.prov.dry and SaveGame.write(96, g.save_data())
+	ch.offer = ""
+	ch.taken = false
+	ch.larder(g)
+	dry_ok = dry_ok and not g.prov.dry and g.load_game(96) and ch.offer == "temperance" and ch.taken and g.prov.dry
+	var dry_plan: Dictionary = g.prov.autofill_plan(40, 3, "decent", "", 100000.0)
+	dry_ok = dry_ok and int(dry_plan["drink"]) == 0 and int(dry_plan["food"]) > 0 and int(g.prov.shortfall(40, 3)["drink"]) == 0
+	ch.offer = "duchess"      # and a commission that shuts nothing, loaded the same way, leaves the list alone
+	dry_ok = dry_ok and SaveGame.write(96, g.save_data()) and g.load_game(96) and ch.offer == "duchess" and not g.prov.dry and int(g.prov.autofill_plan(40, 3, "decent", "", 100000.0)["drink"]) > 0
+	save_ok = save_ok and dry_ok
 	var old: Dictionary = data.duplicate(true)
 	old.erase("charters")
 	var old_ok: bool = SaveGame.write(96, old) and g.load_game(96) and ch.offer == "" and not ch.taken and ch.won == 0 and ch.lost == 0 and ch.rows(g).is_empty()
@@ -3203,7 +3231,7 @@ func charter_self_test() -> void:
 	g.weather.on = was[11]
 	print("CHARTER TEST: ", "PASS" if off_ok and data_ok and post_ok and fit_ok and answer_ok and cruise_ok and judge_ok and pay_ok and words_ok and save_ok and old_ok else "FAIL",
 		"  off-switch ", off_ok, ", eight letters ", data_ok, ", the post ", post_ok, " (", seen.size(), " different in 40), fits the ship ", fit_ok, ", accept decline lapse ", answer_ok, ", padlock and headcount ", cruise_ok, " (", hush, " of ", sold,
-		" tickets), judging ", judge_ok, ", fee and forfeit ", pay_ok, ", words ", words_ok, ", saved ", save_ok, ", old save ", old_ok)
+		" tickets), judging ", judge_ok, ", fee and forfeit ", pay_ok, ", words ", words_ok, ", saved ", save_ok, ", dry after a reload ", dry_ok, ", old save ", old_ok)
 
 
 func luxury_self_test() -> void:

@@ -11,7 +11,9 @@ extends "res://tests/playtester_weather.gd"
 # tiles below their rank, then builds both from the shelf and hires their stewards; reads
 # what the Cruise button has to say when there are no bigger boats to buy, and the
 # forecast's "The ship wants" row; buys Tenders in Dry Dock, turns to its Follies page, buys
-# the Fireworks Barge and throws the fireworks switch on the Cruise shelf; opens the chart, finds a
+# the Fireworks Barge, rests the real pointer on the Gazette's stars for their tooltip and throws
+# the fireworks switch on the Cruise shelf (and again the morning after a display, when it must
+# be free; the display itself is watched at 4x); opens the chart, finds a
 # port still too small and one reached by tender, and plans a route through it; sails it,
 # opening the Spa's panel and the Captain's Table's before and after the evening sitting, and
 # reads the Shipping Gazette's stars in the top bar and its paragraph on the report;
@@ -400,6 +402,7 @@ func fireworks_switch() -> void:
 	var badge: Control = g.hud["stars"]
 	check(badge.is_visible_in_tree() and badge.tooltip_text.contains("Next star wants: "), "the top bar has the Gazette's stars; resting on them says: \"%s\"" % badge.tooltip_text.replace("\n", " / "))
 	top_bar_clear("with the stars in the top bar")
+	await star_tooltip()
 
 
 func hover_port(id: String) -> void:
@@ -489,6 +492,7 @@ func step_first_cruise() -> void:
 		check(g.v_n <= 200 and g.v_n > 100, "%d aboard, for 200 seats" % g.v_n)
 		top_bar_clear("at anchor")
 		await shot("at_anchor")
+	await fireworks_at_speed()
 	await to_report(500.0)
 	if g.phase != g.PH_REPORT:
 		return
@@ -502,6 +506,62 @@ func step_first_cruise() -> void:
 	check(g.gazette.history.size() == 1 and g.gazette.stars >= 1 and g.gazette.stars <= 2 and g.report_panel.stars == g.gazette.stars, "one cruise on file: %s, and the row of stars at the head of the sheet shows as many (%d)" % [g.gazette.name_of(g.gazette.stars), g.report_panel.stars])
 	check(g.follies.fired and tannoy_said("Fireworks off the starboard bow.") and rep.contains("%s\n" % g.follies.cost_note()) and drawn.contains("(fireworks $1,200)"), "the fireworks went up on the last evening: the tannoy said so, and the report has them beside Running costs")
 	await shot("report_by_tender")
+
+
+func fireworks_at_speed() -> void:
+	# The last evening, at four times the speed: the display goes up over the ship, is paid for once, and is over before the report.
+	var fo = g.follies
+	await set_speed(4)
+	var money := [0.0]
+	var ok: bool = await wait_for(func():
+		if not fo.fired:
+			money[0] = g.money
+		return fo.showing() and fo.show_t > 2.4, 500.0, "the fireworks")
+	if not check(ok and fo.fired and g.speed == 4 and g.day == g.schedule.size() and g.day_t >= fo.FIREWORKS_AT * g.DAY_LEN, "the fireworks go up on the last evening, at 4x (day %d of %d, %d%% of it gone)" % [g.day, g.schedule.size(), int(100.0 * g.day_t / g.DAY_LEN)]):
+		return
+	check(tannoy_said("Fireworks off the starboard bow."), "the tannoy: \"%s\"" % g.tannoy.text)
+	if g.tannoy.text.begins_with("Fireworks"):
+		banner_whole("the fireworks' announcement")
+	check(fo.view.is_visible_in_tree() and fo.shelf_sub() == "Gone up", "the display is on screen, and the shelf's switch reads \"%s\"" % fo.shelf_sub())
+	await shot("fireworks_at_4x")
+	var up: float = g.v_upkeep
+	await wait_for(func(): return not fo.showing() or g.phase == g.PH_REPORT, 30.0, "the end of the display")
+	check(not fo.showing() or g.phase == g.PH_REPORT, "and it is over in good time (the sky is %s)" % ("empty" if not fo.showing() else "still lit"))
+	check(fo.fired and g.v_upkeep >= up and fo.cost_note() == "  (fireworks $1,200)", "paid for once: the report will have \"%s\"" % fo.cost_note().strip_edges())
+
+
+func switch_after_a_display() -> void:
+	# Home again, the morning after the fireworks: the switch on the Cruise shelf is free for the next cruise, and the forecast counts the next box.
+	var fo = g.follies
+	await open_shelf()
+	var sw = g.menu.cruise["fireworks"]
+	check(not fo.fired and not sw.locked and sw.active and sw.sub == "Lit: $1,200", "back in port the Fireworks switch is free again, and lit for the next cruise (\"%s\")" % sw.sub)
+	var fr_on: Dictionary = g.forecast()
+	await click_ctrl(sw, "Fireworks on the shelf: off, for the cruise to come")
+	await sleep(0.4)
+	check(not fo.lit and not sw.active and sw.sub == "Not lit" and is_equal_approx(float(fr_on["costs"]) - float(g.forecast()["costs"]), 1200.0), "a click switches them off (\"%s\"), and the forecast's Money out is $1,200 less" % sw.sub)
+	await click_ctrl(sw, "Fireworks again: on")
+	await sleep(0.4)
+	check(fo.lit and sw.active and is_equal_approx(float(g.forecast()["costs"]), float(fr_on["costs"])), "and on again (\"%s\")" % sw.sub)
+	await shut_shelf()
+
+
+func star_tooltip() -> void:
+	# The Gazette's stars in the top bar: the engine shows a tooltip where the real pointer rests, so the pointer is put there.
+	var badge: Control = g.hud["stars"]
+	if not await reachable(badge, "the Gazette's stars"):
+		return
+	await point_at(centre_of(badge))
+	await sleep(1.4)
+	var tip: Dictionary = tooltip_on_screen()
+	if check(not tip.is_empty(), "a tooltip comes up when the pointer rests on the stars"):
+		check(str(tip["text"]) == badge.tooltip_text and str(tip["text"]).begins_with("The Shipping Gazette gives her %s." % g.gazette.name_of(g.gazette.stars)) and str(tip["text"]).contains("\nNext star wants: "), "it reads \"%s\"" % str(tip["text"]).replace("\n", " / "))
+		check(SCREEN.encloses(tip["rect"]), "all of it is on screen (%s)" % str(tip["rect"]))
+		var lap: Rect2 = Rect2(tip["rect"]).intersection(Rect2(badge.global_position, badge.size))
+		check(lap.get_area() <= 0.15 * badge.size.x * badge.size.y, "and it leaves the stars it describes in view (it laps %d by %d px of them)" % [int(lap.size.x), int(lap.size.y)])
+	await shot("star_tooltip")
+	Input.warp_mouse(Vector2(640.0, 400.0))      # the real pointer goes back to the middle of the deck
+	await sleep(0.3)
 
 
 func rooms_at_sea() -> void:
@@ -694,6 +754,7 @@ func step_letter() -> void:
 	await click_ctrl(cp.btn_later, "Decide later")
 	await sleep(0.4)
 	check(not cp.visible and g.charters.offer == LETTER and not g.charters.taken, "Decide later puts it on the desk, unanswered")
+	await switch_after_a_display()
 	var cb = g.menu.btn["cruise"]
 	await move(centre_of(cb))
 	await sleep(0.6)
@@ -829,6 +890,10 @@ func step_goals_and_save() -> void:
 	var size: int = g.charters.size
 	var spa_n: int = g.career.t_spa
 	var covers: int = g.career.t_covers
+	var stars: int = g.gazette.stars
+	var on_file: int = g.gazette.history.size()
+	var mean_was: float = g.gazette.mean()
+	check(on_file == 2 and g.follies.count() == 1 and g.follies.has("barge") and g.follies.lit, "before the save: %s, two cruises on file, the Fireworks Barge and its switch on" % g.gazette.name_of(stars))
 	await click_ctrl(g.hud["menu"], "Menu on the top bar")
 	await sleep(0.4)
 	check(g.menu_bg.visible, "the menu opens")
@@ -854,6 +919,8 @@ func step_goals_and_save() -> void:
 	check(g.charters.won == 0 and g.charters.lost == 0 and g.charters.earned == 0.0 and g.charters.offer == "" and not g.charters.taken and g.charters.size == 0, "the new game has no commission and no tally (%s)" % g.charters.summary())
 	check(g.refit.level("tenders") == 0 and g.refit.level("hold") == 0 and g.refit.level("lifeboats") == 0 and g.prov.capacity == 360, "and nothing bought in Dry Dock: no Tenders, the hold she was launched with (%d)" % g.prov.capacity)
 	check(not g.charter_panel.visible and g.menu.btn["cruise"].tip == "", "no letter is showing and the Cruise button has nothing to say")
+	check(g.gazette.stars == 1 and g.gazette.history.is_empty() and g.gazette.fare_mult() == 1.0 and g.hud["stars"].tooltip_text == "The Shipping Gazette gives her one star.\nNext star wants: a cruise rated 60% or better.", "the new game has one star and no cruises on file: \"%s\"" % g.hud["stars"].tooltip_text.replace("\n", " / "))
+	check(g.follies.count() == 0 and not g.follies.lit and not g.follies.fired and g.follies.shelf_sub() == "No barge yet" and g.follies.cruise_cost() == 0.0, "and no follies: the Fireworks switch reads \"%s\"" % g.follies.shelf_sub())
 	await click_ctrl(g.hud["goals"], "Goals on the top bar")
 	await sleep(0.6)
 	check(g.career_panel.visible and not g.career_panel.lbl_summary.text.contains("Charters kept"), "the new game's Goals footer has no tally: \"%s\"" % g.career_panel.lbl_summary.text)
@@ -870,6 +937,8 @@ func step_goals_and_save() -> void:
 	check(is_equal_approx(g.money, money) and g.rooms.size() == rooms and g.total_beds() == 208 and g.upper_deck, "the money and the ship are the same ($%d, %d rooms, %d beds on two decks)" % [int(g.money), g.rooms.size(), g.total_beds()])
 	check(g.lux.aboard(g) and g.lux.spas == 1 and g.lux.tables == 1 and g.career.t_spa == spa_n and g.career.t_covers == covers, "the Spa and the Captain's Table are back, and so are their tallies (%d treatments, %d dinners)" % [g.career.t_spa, g.career.t_covers])
 	check(crew_sheet() == crew, "every crew member is back (%d of them)" % g.crew.size())
+	check(g.gazette.stars == stars and g.gazette.history.size() == on_file and is_equal_approx(g.gazette.mean(), mean_was) and g.hud["stars"].tooltip_text.begins_with("The Shipping Gazette gives her %s." % g.gazette.name_of(stars)), "the Gazette's stars are back (%s), with both cruises on file" % g.gazette.name_of(g.gazette.stars))
+	check(g.follies.count() == 1 and g.follies.has("barge") and g.follies.lit and not g.follies.fired and g.follies.shelf_sub() == "Lit: $1,200" and g.follies.view.is_visible_in_tree(), "and so is the Fireworks Barge, switched on (\"%s\")" % g.follies.shelf_sub())
 	check(g.refit.is_maxed("tenders") and g.refit.is_maxed("hold") and g.refit.is_maxed("lifeboats") and g.prov.capacity == 2000 and g.pax_limit() == 200, "the Tenders, the Hold of %d and the Lifeboats are still fitted" % g.prov.capacity)
 	check(g.stops == ["sangria_sands"], "the route by tender is still planned: %s" % str(g.stops))
 	check(g.charters.won == won and g.charters.lost == lost and is_equal_approx(g.charters.earned, earned), "the tally is back: %d kept, %d lost, %s" % [g.charters.won, g.charters.lost, Charters.cash(g.charters.earned)])

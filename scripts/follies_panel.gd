@@ -60,13 +60,16 @@ class Picture extends Control:
 				draw_set_transform(mid + Vector2(8, -2), 0.0, Vector2(1.1, 1.1))
 				FV.helipad(self, Vector2.ZERO, t, true, Vector2(-52, 44))
 			"orchestra":
-				draw_set_transform(Vector2(-26, 3), 0.0, Vector2(1.35, 1.35))
-				RoomArt.box(self, Rect2(20, 12, 110, 40), Color(0.74, 0.54, 0.33), 4, Color(0.07, 0.1, 0.16), 1)
-				FV.orchestra(self, Vector2(0, -8), t, true)
+				# the stage end of a Theatre, with the band in the wings
+				draw_set_transform(Vector2(mid.x - 66.0, -9), 0.0, Vector2(0.88, 0.88))
+				RoomArt.room(self, "theatre", Vector2.ZERO, Vector2(150, 120), Color(0.6, 0.25, 0.55), 0)
+				FV.orchestra(self, Vector2.ZERO, t, true)
 			"funnel":
-				draw_set_transform(mid + Vector2(0, 1), 0.0, Vector2(1.65, 1.65))
+				draw_set_transform(mid + Vector2(0, 3), 0.0, Vector2(1.75, 1.75))
 				FV.funnel(self, Vector2.ZERO, t)
 		draw_set_transform(Vector2.ZERO)
+		# the frame again, over whatever the picture ran up to the edge with
+		RoomArt.box(self, Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0), 6, Color(0.89, 0.69, 0.29) if owned else Color(0.25, 0.44, 0.6), 2)
 
 
 class StarRow extends Control:
@@ -189,7 +192,8 @@ func refresh() -> void:
 	funds = g.money
 	var gz = g.gazette
 	lbl_stars.text = "gives her %s.%s" % [gz.name_of(gz.stars), gz.fare_words()] if gz.on else "is not printing today."
-	lbl_next.text = gz.next_wants(g) if gz.on else ""
+	lbl_next.text = (gz.next_wants(g) if gz.at_risk(g) == "" else gz.at_risk(g)) if gz.on else ""      # what she is about to lose comes before what she might gain
+	lbl_next.add_theme_color_override("font_color", UITheme.MUTED if not gz.on or gz.at_risk(g) == "" else UITheme.CORAL_LT)
 	star_row.queue_redraw()
 	for id in rows:
 		var r: Dictionary = rows[id]

@@ -53,7 +53,7 @@ func after(s: Ship, ratings: Array, n: int = 100, furious: int = 0) -> int:
 
 func _init() -> void:
 	# ---------------------------------------------------------------- the numbers in the plan
-	check(Stars.RATE.size() == 4 and float(Stars.RATE[0]) == 60.0 and float(Stars.RATE[1]) == 70.0 and float(Stars.RATE[2]) == 80.0 and float(Stars.RATE[3]) == 88.0 and Stars.OVER == 3 and Stars.TOP == 5, "two stars at 60%, three at 70%, four at 80%, five at 88%, over the last three cruises")
+	check(Stars.RATE.size() == 4 and float(Stars.RATE[0]) == 60.0 and float(Stars.RATE[1]) == 75.0 and float(Stars.RATE[2]) == 80.0 and float(Stars.RATE[3]) == 88.0 and Stars.OVER == 3 and Stars.TOP == 5, "two stars at 60%, three at 75%, four at 80%, five at 88%, over the last three cruises")
 	check(Stars.FARE_PER_STAR == 0.03 and Stars.FARE_FROM == 3 and Stars.FURIOUS_MAX == 0.05, "3% on the fare for each star past three; no more than 5 in 100 furious")
 	var gz = Stars.new()
 	var plain = Ship.new()
@@ -67,13 +67,13 @@ func _init() -> void:
 	gz = Stars.new()
 	sail(plain, gz, 95.0)
 	check(gz.moved == 1 and gz.rate(plain) == 3 and gz.next_wants(plain) == "Next star wants: one more cruise like her last. The Gazette gives them out one at a time.", "and the sentence says so: \"%s\"" % gz.next_wants(plain))
-	check(after(plain, [69.0, 70.0, 70.0]) == 2 and after(plain, [70.0, 70.0, 70.0]) == 3, "69, 70, 70 is two stars; 70, 70, 70 is three")
-	check(after(plain, [10.0, 70.0, 70.0, 70.0]) == 2 and after(plain, [10.0, 70.0, 70.0, 70.0, 70.0]) == 3 and after(plain, [70.0, 70.0, 70.0, 10.0]) == 1, "only the last three count; a star is won one cruise at a time and lost as fast as the mean falls (three to one in a cruise)")
+	check(after(plain, [74.0, 75.0, 75.0]) == 2 and after(plain, [75.0, 75.0, 75.0]) == 3 and after(plain, [70.0, 70.0, 70.0]) == 2, "74, 75, 75 is two stars; 75, 75, 75 is three; 70 all round, which used to be three, is two")
+	check(after(plain, [10.0, 75.0, 75.0, 75.0]) == 2 and after(plain, [10.0, 75.0, 75.0, 75.0, 75.0]) == 3 and after(plain, [75.0, 75.0, 75.0, 10.0]) == 1, "only the last three count; a star is won one cruise at a time and lost as fast as the mean falls (three to one in a cruise)")
 	gz = Stars.new()
-	for r in [72.0, 72.0, 72.0, 40.0]:
+	for r in [78.0, 78.0, 78.0, 40.0]:
 		sail(plain, gz, r)
-	check(gz.stars == 2 and gz.moved == -1 and is_equal_approx(gz.mean(), 184.0 / 3.0) and gz.history.size() == 3, "72, 72, 72, 40: a mean of 61%, two stars, one taken away")
-	check(gz.report_line(plain) == "Shipping Gazette: two stars, one fewer than before. Next star wants: 70% or better over her last three cruises (now 61%).\n", "the report's paragraph: %s" % gz.report_line(plain).strip_edges())
+	check(gz.stars == 2 and gz.moved == -1 and is_equal_approx(gz.mean(), 196.0 / 3.0) and gz.history.size() == 3, "78, 78, 78, 40: a mean of 65%, two stars, one taken away")
+	check(gz.report_line(plain) == "Shipping Gazette: two stars, one fewer than before. Next star wants: 75% or better over her last three cruises (now 65%).\n", "the report's paragraph: %s" % gz.report_line(plain).strip_edges())
 
 	# ---------------------------------------------------------------- four stars: a Spa or a Captain's Table, and few furious
 	check(after(plain, [99.0, 99.0, 99.0, 99.0, 99.0]) == 3, "no ship without a Spa or a Captain's Table has four stars, at any rating")

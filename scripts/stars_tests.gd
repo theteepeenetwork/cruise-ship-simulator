@@ -108,7 +108,7 @@ func run(game) -> void:
 	cruise(59.0, 40, 0)
 	star_ok = note(gz.stars == 1 and gz.moved == 0 and gz.next_wants(g).contains("60% or better over her last cruise (now 59%)"), "59: " + gz.next_wants(g)) and star_ok
 	cruise(64.0, 40, 0)
-	star_ok = note(gz.stars == 2 and gz.moved == 1 and gz.report_line(g) == "Shipping Gazette: two stars, the second new. Next star wants: 70% or better over her last two cruises (now 61%).\n", "two stars: " + gz.report_line(g)) and star_ok
+	star_ok = note(gz.stars == 2 and gz.moved == 1 and gz.report_line(g) == "Shipping Gazette: two stars, the second new. Next star wants: 75% or better over her last two cruises (now 61%).\n", "two stars: " + gz.report_line(g)) and star_ok
 	cruise(95.0, 40, 0)
 	cruise(95.0, 40, 0)
 	cruise(95.0, 40, 0)
@@ -259,6 +259,102 @@ func run(game) -> void:
 	g.pax.clear()
 	g.phase = g.PH_PORT
 
+	# ---- the awkward corners
+	# A report on which a great deal happened: the sheet takes its type down until it all fits (scripts/report_view.gd).
+	var long_report := "CRUISE 9 REPORT\n\nPassengers: 44      Rating: ** (10%)\nTicket sales:   $23857\nOnboard spend:  $12108\nExcursions:     $1193\nEvents:         -$3640\nProvisions:    -$1900\nShow fees:     -$270\nPort fees:     -$800\nRunning costs: -$11147  (fireworks $1,200)\nCrew wages:    -$5533\nRefunds:       -$9862  (37 furious)\nProfit:         $4006\n" \
+		+ "Shipping Gazette: two stars, one fewer than before. Next star wants: 75% or better over her last three cruises (now 61%).\nShelves: 2 customers found them empty, 50 units of food went off\nBreakdowns: 9. 4 still out of order: the shipyard will charge $800 to mend them.\nRowdy passengers: 2. Escorted to bed: 2.\nSuites: 4 guests, 1 went home happy, 1 went home cross. Word gets round: reputation -2.\nWeather: sailed through a storm. 6 rough days, 96 queasy.\n" \
+		+ "Spa: 55 treatments, 45 of them to calm somebody down, $2794. Captain's Table: 24 dinners, $2376.\nCharter lost: The Long Way Round (37 furious). Forfeit $1,950 and 4 reputation.\nTheatre: 5 shows, fees $270. 93 tickets, $1,496.\n  Hit: Quartet, 28 tickets, $706 for a $180 fee\n  Flop: Bingo, 21 tickets, $309 for a $90 fee\n  Bingo died on stage.\nExcursions: 29 sold, $1193 profit. Best seller: Chariot Ride, Mostly Controlled (11).\n11 passengers came back late on broken-down coaches. Worst: Chariot Ride, Mostly Controlled (11).\n\n" \
+		+ "Top complaints:\n  685x  Desperate for toilets\n  236x  The Toilets are out of order!\n  218x  The Pool is closed!\n  207x  The Gift Shop is out of order!\n\nLongest queue: Bar (31 people, 72 gave up)\n\nGoals met: Two Score and Seasick, Not a Fluke, Coach Party. Bonus $3250.\n\nReputation 42%. Next cruise: 56% full at $249 a ticket"
+	var rv = g.report_panel
+	rv.show_report(long_report, 4006.0)
+	var long_px: int = rv.font_px
+	var long_h: int = rv.body.get_content_height()
+	rv.show_report("CRUISE 1 REPORT\n\nPassengers: 30      Rating: **** (80%)\nTicket sales:   $5000\nProfit:         $2000\nShipping Gazette: two stars.\n\nReputation 60%. Next cruise: 80% full at $200 a ticket", 2000.0)
+	var sheet_ok: bool = note(long_px < 13 and long_px >= rv.SMALLEST and (long_h <= int(rv.body.size.y) or long_px == rv.SMALLEST) and rv.font_px == 13,
+		"the longest report: %d px of %d at %d pt, and a short one at %d pt" % [long_h, int(rv.body.size.y), long_px, rv.font_px])
+	# Home again after a display: the switch is free for the next cruise and the forecast counts the next box. In a storm the tannoy says so.
+	g.phase = g.PH_SEA
+	g.day = last
+	g.day_t = 0.75 * g.DAY_LEN
+	g.money = 10000.0
+	var sky_was: int = g.weather.today
+	g.weather.today = g.weather.STORM
+	fo.tick(g)
+	g.weather.today = sky_was
+	var edge_ok: bool = note(fo.fired and g.money == 8800.0 and g.lbl_tannoy.text.contains("It is blowing a bit"), "fireworks in a storm: " + g.lbl_tannoy.text) and sheet_ok
+	g.phase = g.PH_PORT
+	edge_ok = note(fo.shelf_lock(g) != "" and fo.cruise_cost() == 0.0, "the report is still up: last night's box is spent") and edge_ok
+	fo.home()
+	edge_ok = note(not fo.fired and not fo.showing() and fo.lit and fo.shelf_lock(g) == "" and fo.cruise_cost() == 1200.0 and fo.cost_note() == "" and fo.shelf_sub() == "Lit: $1,200", "back in port the switch is free again: " + fo.shelf_sub()) and edge_ok
+	fo.toggle(g)
+	edge_ok = note(not fo.lit and fo.cruise_cost() == 0.0 and fo.rows(g).is_empty(), "and can be thrown off for the next cruise") and edge_ok
+	fo.toggle(g)
+	# A cruise of one day (no route is that short, but the sum should not mind): up they go that evening, once. And with a commission aboard.
+	var ch_was := [g.charters.offer, g.charters.taken]
+	g.charters.offer = "temperance"
+	g.charters.taken = true
+	g.schedule = [{"type": "sea"}]
+	g.phase = g.PH_SEA
+	fo.sail(g)
+	g.day = 1
+	g.day_t = 0.5 * g.DAY_LEN
+	fo.tick(g)
+	edge_ok = note(not fo.fired, "a one-day cruise: not at noon") and edge_ok
+	g.day_t = 0.71 * g.DAY_LEN
+	fo.tick(g)
+	fo.tick(g)
+	edge_ok = note(fo.fired and g.money == 7600.0 and g.lbl_tannoy.text.contains("Fireworks off the starboard bow. Passengers are asked"), "a one-day cruise, chartered: $%d" % int(g.money)) and edge_ok
+	g.charters.offer = ch_was[0]
+	g.charters.taken = ch_was[1]
+	g.schedule = was[13]      # the ship's own days again: head office reads them when something is bought
+	g.phase = g.PH_PORT
+	fo.home()
+	# To the dollar: $29,999 does not buy Gold Taps and $30,000 does. An orchestra with no Theatre is sold, and the yard says what it thinks.
+	fo.owned.erase("taps")
+	fo.owned.erase("orchestra")
+	g.money = 29999.0
+	edge_ok = note(fo.block_reason(g, "taps") == "Can't afford" and not fo.buy(g, "taps") and g.money == 29999.0 and not fo.has("taps"), "a dollar short") and edge_ok
+	g.money = 30000.0
+	edge_ok = note(fo.buy(g, "taps") and g.money == 0.0 and not fo.buy(g, "orchestra") and not fo.has("orchestra"), "the exact money, and nothing left for the orchestra") and edge_ok
+	var stages: Array = []      # [where it was in the list, the room]: put ashore for a moment, and back exactly where they were
+	for i in range(g.rooms.size() - 1, -1, -1):
+		if g.rooms[i].type == "theatre":
+			stages.append([i, g.rooms[i]])
+			g.rooms.remove_at(i)
+	g.money = 25000.0
+	edge_ok = note(g.count_rooms("theatre") == 0 and fo.buy(g, "orchestra") and g.lbl_tannoy.text.contains("There is no Theatre for them to play in") and fo.daily() == 150.0, "an orchestra with no Theatre: " + g.lbl_tannoy.text) and edge_ok
+	stages.reverse()
+	for s in stages:
+		g.rooms.insert(s[0], s[1])
+	# A Helipad and nobody in a Suite: nobody is flown anywhere, and the fitter still flies.
+	var walker = guest(PaxTypes.default_type())
+	g.pax.append(walker)
+	fo.fly_out(g)
+	edge_ok = note(walker.state != g.ST_GONE and fo.callout_fee() == 150.0, "a Helipad with no Suite guests") and edge_ok
+	g.pax.clear()
+	if built:
+		# The stars after they are given: pull the Spa down in port and nothing changes until she next ties up, but the top bar says what is
+		# coming. The follies that waited for stars stay bolted on when the stars go.
+		gz.grant(5)
+		edge_ok = note(gz.rate(g) == 5 and gz.at_risk(g) == "" and not gz.tip(g).contains("As she stands"), "five stars, and safe: " + gz.at_risk(g)) and edge_ok
+		var spa_at: int = g.rooms.find(spa)      # as demolish() would leave the list, without the bulldozer's refund
+		g.rooms.remove_at(spa_at)
+		edge_ok = note(gz.stars == 5 and is_equal_approx(gz.fare_mult(), 1.06) and gz.at_risk(g) == "As she stands she will be down to four stars after the next cruise: the fifth wants a Spa."
+			and gz.tip(g).replace("\n", " ").ends_with(gz.at_risk(g)) and gz.tip(g).split("\n").size() >= 3 and gz.next_wants(g).begins_with("Next star wants: nothing."), "the Spa pulled down: " + gz.at_risk(g)) and edge_ok
+		var table_at: int = g.rooms.find(table)
+		g.rooms.remove_at(table_at)
+		edge_ok = note(gz.at_risk(g) == "As she stands she will be down to three stars after the next cruise: the fourth wants a Spa or a Captain's Table.", "and the Table: " + gz.at_risk(g)) and edge_ok
+		fo.page.refresh()
+		edge_ok = note(fo.page.lbl_next.text == gz.at_risk(g), "the Follies page says so too") and edge_ok
+		cruise(95.0, 100, 0)
+		edge_ok = note(gz.stars == 3 and gz.moved == -1 and gz.fare_mult() == 1.0 and gz.at_risk(g) == "" and gz.next_wants(g) == "Next star wants: a Spa or a Captain's Table.", "two stars gone in one cruise: %d, %s" % [gz.stars, gz.next_wants(g)]) and edge_ok
+		edge_ok = note(fo.has("funnel") and fo.has("helipad") and fo.count() == 5 and fo.block_reason(g, "funnel") == "Fitted" and fo.block_reason(g, "helipad") == "Fitted" and fo.callout_fee() == 150.0
+			and int(g.career.stats_of(g, false)["follies"]) == 5, "the Funnel and the Helipad outlast the stars they waited for") and edge_ok
+		g.rooms.insert(table_at, table)
+		g.rooms.insert(spa_at, spa)
+		gz.grant(5)
+	g.money = 305000.0
+
 	# ---- the Dry Dock's second page, the Cruise shelf's switch and the top bar
 	var panel = g.refit_panel
 	g.open_refit()
@@ -307,6 +403,9 @@ func run(game) -> void:
 	odd["gazette"] = {"stars": 99, "history": [{"r": 250.0, "n": -4}, "nonsense", {"n": 3}, {"r": 70.0}, {"r": 70.0}, {"r": 70.0}]}
 	odd["follies"] = {"owned": ["taps", "moat", 7], "lit": true}
 	old_ok = note(SaveGame.write(96, odd) and g.load_game(96) and gz.stars == 5 and gz.history.size() == 3 and float(gz.history[0]["r"]) == 70.0 and fo.count() == 1 and fo.has("taps") and not fo.lit, "a mangled save") and old_ok
+	var dark: Dictionary = data.duplicate(true)      # the barge, with its switch off: it comes back off
+	dark["follies"] = {"owned": ["barge"], "lit": false}
+	save_ok = note(SaveGame.write(96, dark) and g.load_game(96) and fo.has("barge") and not fo.lit and fo.cruise_cost() == 0.0 and fo.shelf_sub() == "Not lit", "the switch saved off") and save_ok
 	SaveGame.remove(96)
 
 	# ---- put the ship back as she was
@@ -333,6 +432,6 @@ func run(game) -> void:
 	for r in g.rooms:
 		r.wear = 0.0
 		r.dirt = 0.0
-	print("STARS TEST: ", "PASS" if off_ok and star_ok and top_ok and fare_ok and buy_ok and taps_ok and orch_ok and heli_ok and fire_ok and career_ok and page_ok and bar_ok and save_ok and old_ok else "FAIL",
+	print("STARS TEST: ", "PASS" if off_ok and star_ok and top_ok and fare_ok and buy_ok and taps_ok and orch_ok and heli_ok and fire_ok and edge_ok and career_ok and page_ok and bar_ok and save_ok and old_ok else "FAIL",
 		"  both off ", off_ok, ", stars ", star_ok, ", five ", top_ok, ", fares ", fare_ok, ", buying ", buy_ok, ", gold taps ", taps_ok, " (", snappedf(plain_dirt, 0.01), " -> ", snappedf(gold_dirt, 0.01), "), orchestra ", orch_ok,
-		", helipad ", heli_ok, ", fireworks ", fire_ok, ", goals ", career_ok, ", dock page ", page_ok, ", top bar ", bar_ok, ", saved ", save_ok, ", old save ", old_ok, why)
+		", helipad ", heli_ok, ", fireworks ", fire_ok, ", corners ", edge_ok, ", goals ", career_ok, ", dock page ", page_ok, ", top bar ", bar_ok, ", saved ", save_ok, ", old save ", old_ok, why)
