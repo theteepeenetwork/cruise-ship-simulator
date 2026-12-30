@@ -47,3 +47,7 @@ The white pixel icons in `assets/ui/` (build, crew, cruise, view, padlock, shoes
 
 - **Special Elite** typeface by Astigmatic, in `assets/fonts/`, under the Apache License 2.0 (`assets/fonts/LICENSE.txt`). Source: Google Fonts, https://fonts.google.com/specimen/Special+Elite
 - The 40 applicant portraits in `assets/portraits/` and the applicant list in `assets/candidates.json` came with the project owner's own design handover. No third-party source.
+
+## The angled view (prototype)
+
+The ship, rooms, people, plants and sea in `prototypes/look/` are original, built from simple shapes in code for this game. No models, textures or pictures from elsewhere.
