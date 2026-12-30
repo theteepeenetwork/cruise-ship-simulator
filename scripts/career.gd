@@ -604,4 +604,4 @@ static func stats_of(g, at_end: bool) -> Dictionary:
 		"ports_this_cruise": called if at_end else [], "unlocked_ports": g.unlocked.size(), "beds": g.total_beds(),
 		"rooms": counts, "stewards": g.count_crew("steward"), "cleaners": g.count_crew("cleaner"), "engineers": g.count_crew("engineer"), "officers": g.count_crew("officer"),
 		"refit_levels": levels, "refit_maxed": maxed, "tours_sold": tours if at_end else 0,
-		"casino_income": casino if at_end else 0.0, "shop_income": shop if at_end else 0.0, "suite_happy": g.v_suite_happy if at_end else 0}.merged(g.charters.stats(g)).merged(g.lux.stats(at_end)).merged(g.gazette.stats()).merged(g.follies.stats())
+		"casino_income": casino if at_end else 0.0, "shop_income": shop if at_end else 0.0, "suite_happy": g.v_suite_happy if at_end else 0}.merged({"pennants": g.season.pennants.duplicate()} if g.season.on else {}).merged(g.charters.stats(g)).merged(g.lux.stats(at_end)).merged(g.gazette.stats()).merged(g.follies.stats())

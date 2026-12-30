@@ -254,7 +254,7 @@ func step_cruise_button() -> void:
 	await shot("cruise_button_note")
 	await open_shelf()
 	var dock = g.menu.cruise["dock"]
-	check(dock.sub == "No bigger lifeboats", "Dry Dock on the shelf reads \"%s\"" % dock.sub)
+	check(dock.sub == "No bigger boats", "Dry Dock on the shelf reads \"%s\"" % dock.sub)
 	check(g.menu.cruise["voyage"].sub == "Pick the route" and Seats.route_note(g) == "", "the route (%s) still takes her: \"%s\"" % [str(g.stops), g.menu.cruise["voyage"].sub])
 	var shelf: Array = []
 	for k in g.menu.cruise:

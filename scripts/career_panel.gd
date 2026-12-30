@@ -5,6 +5,7 @@ extends Control
 # over the last column turns the page between the first three and the last three. Built in code. Read-only: the panel changes nothing, and Done (or
 # close()) hides it; Done also emits closed.
 
+const Pennants = preload("res://scripts/pennants.gd")
 const UITheme = preload("res://scripts/ui_theme.gd")
 
 signal closed
@@ -345,11 +346,19 @@ func _refresh() -> void:
 		lbl_hint.text = "Every goal done. Head office has run out of things to ask for, and is quietly alarmed."
 	else:
 		lbl_hint.text = "Within reach: " + ",  ".join(hints)
+	lbl_summary.size.x = RACK_X - 44.0 if stats.has("pennants") else 1000.0
+	lbl_hint.size.x = lbl_summary.size.x
 	canvas.queue_redraw()
 
 
 # ---------------------------------------------------------------- drawing
+const RACK_X := 812.0            # the rail of pennants, in the foot of the page
+
+
 func _draw_marks() -> void:
+	if stats.has("pennants"):      # the Gazette's Season (scripts/season.gd): the ones won in their colours, the rest as empty places
+		Pennants.rack(canvas, Vector2(RACK_X, 699), stats["pennants"], 1.0, 27.0)
+		canvas.draw_string(ThemeDB.fallback_font, Vector2(RACK_X, 744), "Pennants: %d of 8" % (stats["pennants"] as Array).size(), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UITheme.MUTED)
 	for m in marks:
 		var pos: Vector2 = m["pos"]
 		if m["kind"] == "tick":

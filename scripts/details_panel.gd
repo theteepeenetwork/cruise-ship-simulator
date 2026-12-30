@@ -514,6 +514,9 @@ func fill_forecast() -> void:
 	sub = "A rough guess for a %d-day cruise." % days
 	for cr in g.charters.rows(g):      # a commission on the desk or under way, and how its conditions stand
 		row(str(cr[0]), str(cr[1]), LOSS if cr[2] else CREAM)
+	for sr in g.season.rows(g):      # and the Season, in port and at sea
+		row(str(sr[0]), str(sr[1]), LOSS if sr[2] else CREAM)
+		items[-1]["spare"] = str(sr[0]) != "Season" and not sr[2] and g.phase == g.PH_PORT
 	if g.boats_short() > 0 and int(fc["pax"]) >= g.pax_limit():
 		row("Passengers", "%d, lifeboats full" % int(fc["pax"]), LOSS)
 	else:
@@ -621,7 +624,9 @@ func layout() -> void:
 	var y: float = measure()
 	var room: float = get_viewport_rect().size.y - position.y - BAR_H
 	while mode == "forecast" and y + PAD - 4.0 > room and items.size() > 4:
-		items.pop_back()
+		# In port the Season's small print goes first (it is all on its own panel), the least urgent of it foremost.
+		var spare: int = items.rfind_custom(func(it): return it.get("spare", false))
+		items.remove_at(spare if spare >= 0 else items.size() - 1)
 		y = measure()
 	if mode == "build":
 		# A card with a lot to say (a Suite) would hang over the shelf: the picture gives up the difference.

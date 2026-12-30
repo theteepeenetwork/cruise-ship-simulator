@@ -366,6 +366,7 @@ func pax_tick(g, p, dt: float) -> void:
 	var dec: Dictionary = p.T["decay"]
 	p.needs["loo"] = maxf(0.0, float(p.needs["loo"]) - float(g.DECAY["loo"]) * float(dec["loo"]) * (LOO - 1.0) * dt)
 	p.needs["food"] = minf(100.0, float(p.needs["food"]) + float(g.DECAY["food"]) * float(dec["food"]) * (1.0 - FOOD) * dt)
+	g.minded.sum[g.minded.SICK] += minf(maxf(p.happy, 0.0), float(DRAIN[today]) * dt)
 	p.happy -= float(DRAIN[today]) * dt
 
 

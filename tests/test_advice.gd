@@ -62,7 +62,7 @@ func _init() -> void:
 	var seen := {}
 	for id in o:
 		seen[id] = true
-	check(seen.size() == o.size() and o.size() == 22, "twenty-two rules, none twice")
+	check(seen.size() == o.size() and o.size() == 26, "twenty-six rules, none twice")
 	for up in Advice.YARD + Advice.REFIT_LAST:
 		check(not Refit.new().get_upgrade(up).is_empty(), "the yard sells %s" % up)
 

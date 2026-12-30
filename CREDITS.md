@@ -11,6 +11,7 @@ files in the project.
 
 - `scripts/ship_view.gd`, `scripts/room_art.gd`: the ship, rooms and people (the Spa's couches, hot tub and cucumber, and the Captain's Table with the Captain at the head of it, among them)
 - `scripts/follies_view.gd`: the five follies as they sit on the ship (the Fireworks Barge and its man in a tin hat, gold taps, the Helipad and its plum helicopter, the orchestra on the Theatre's stage, the Solid Gold Funnel) and the fireworks display; `scripts/follies_panel.gd` draws the same pictures in the Dry Dock
+- `scripts/pennants.gd`: the eight pennants of the Gazette's Season and the line they fly on
 - `scripts/stars.gd`: the Shipping Gazette's five stars in the top bar and the Dry Dock
 - `scripts/build_button.gd`, `scripts/report_view.gd`, `scripts/tannoy.gd`: HUD pieces
 - `scripts/ui_theme.gd`: colours, buttons, tick boxes and sliders

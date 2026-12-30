@@ -13,6 +13,7 @@ extends RefCounted
 const Advice = preload("res://scripts/advice.gd")
 const Ports = preload("res://scripts/ports.gd")
 const Seats = preload("res://scripts/seats.gd")
+const Swap = preload("res://scripts/swap.gd")
 
 const MARKS := [48, 80, 110, 150, 200]
 const CRUISES := 40
@@ -141,8 +142,28 @@ func act(a: Dictionary) -> bool:
 			ok = carpet(int(what[1]))
 		"folly":
 			ok = g.follies.buy(g, str(what[1]))
+		"swap":
+			ok = Swap.carry_out(g, what[1])
+		"route":      # the berthing rights if she has not got them, and the week it makes
+			if not g.unlocked.has(str(what[1])):
+				g._on_unlock(str(what[1]), a["price"])
+			if g.unlocked.has(str(what[1])):
+				g.stops = [str(what[1])]
+				ok = true
+		"pull":
+			ok = pull(str(what[1]))
 	spent += purse - g.money
 	return ok
+
+
+func pull(type: String) -> bool:
+	# "Which Cabin Block comes down he leaves to you": the last one that was built.
+	for i in range(g.rooms.size() - 1, -1, -1):
+		var r = g.rooms[i]
+		if r.type == "cabins":
+			g.demolish(r)
+			return g.place_room(type, r.rect.position, r.door) != null
+	return false
 
 
 func route() -> void:

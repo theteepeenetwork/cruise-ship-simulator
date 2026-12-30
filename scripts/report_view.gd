@@ -41,7 +41,8 @@ const TEXT_H := 516.0         # from under the header to just above the Back to 
 const ADVICE_H := 46.0
 const ADVICE_GAP := 8.0
 const ADVICE := "Purser's advice"
-const BOOKS := ["Shipping Gazette:", "PROMOTED", "Goals met", "Charter kept", "Charter lost", "Reputation "]      # lines that go with the ledger on a wide sheet
+const BOOKS := ["Shipping Gazette:", "PROMOTED", "Goals met", "Charter kept", "Charter lost", "Season", "Reputation "]      # lines that go with the ledger on a wide sheet
+const SPILL := ["Shelves:", "Longest queue"]      # and these, when the right-hand column is full to the brim
 
 
 func _init() -> void:
@@ -135,9 +136,9 @@ func show_report(text: String, cruise_profit: float) -> void:
 		i = 1
 	# Every line is set once and goes into three texts: the whole report in order (the narrow sheet), and the books
 	# and the rest (the two columns of the wide one). Ledger: "Name:   $123" lines become a two-column table.
-	var out := ["", "", ""]       # all, books, aboard
+	var out := ["", "", "", "", ""]       # all, books, aboard; and the last two again with the SPILL lines among the books
 	var in_table := false
-	var gap := [false, false, false]
+	var gap := [false, false, false, false, false]
 	advice = ""
 	while i < lines.size():
 		var ln: String = lines[i]
@@ -169,22 +170,23 @@ func show_report(text: String, cruise_profit: float) -> void:
 			if in_table:
 				out[0] += "[/table]\n"
 				out[1] += "[/table]\n"
+				out[3] += "[/table]\n"
 				in_table = false
 			if ln.strip_edges() == "":
-				gap = [true, true, true]      # half a line between sections: the sheet is only so tall
+				gap = [true, true, true, true, true]      # half a line between sections: the sheet is only so tall
 				continue
 			elif ln.strip_edges().ends_with(":") and not ln.begins_with(" "):
 				bit = "[b]%s[/b]\n" % ln
-			elif ln.begins_with("PROMOTED") or ln.begins_with("Goals met") or ln.begins_with("Charter kept"):
+			elif ln.begins_with("PROMOTED") or ln.begins_with("Goals met") or ln.begins_with("Charter kept") or ln.begins_with("Season won"):
 				bit = "[color=%s][b]%s[/b][/color]\n" % [hexc(UITheme.SEA), ln]
 			elif ln.begins_with("Shipping Gazette:"):      # the stars (scripts/stars.gd): the verdict in bold, then what the next star wants
 				var cut: int = ln.find(". ")
 				bit = "[b]" + (ln if cut < 0 else ln.substr(0, cut + 1) + "[/b]" + ln.substr(cut + 1)) + ("[/b]" if cut < 0 else "") + "\n"
-			elif ln.begins_with("Charter lost"):
+			elif ln.begins_with("Charter lost") or ln.begins_with("Season lost"):
 				bit = "[color=%s][b]%s[/b][/color]\n" % [hexc(UITheme.RED), ln]
 			else:
 				bit = ln + "\n"
-		for k in [0, to]:
+		for k in [0, to, 3 if to == 1 or SPILL.any(func(s): return ln.begins_with(s)) else 4]:
 			if gap[k] and out[k] != "":
 				out[k] += "[font_size=5]\n[/font_size]"
 			gap[k] = false
@@ -192,6 +194,7 @@ func show_report(text: String, cruise_profit: float) -> void:
 	if in_table:
 		out[0] += "[/table]\n"
 		out[1] += "[/table]\n"
+		out[3] += "[/table]\n"
 	# The narrow sheet at 13 pt if it all fits there, or at 12; if not, the wide one, at 13, at 12, and at 12 on the
 	# widest sheet there is. Lines wrap, so it is measured, not guessed.
 	advice_btn.visible = advice != ""
@@ -207,12 +210,13 @@ func show_report(text: String, cruise_profit: float) -> void:
 			break
 	if body.get_content_height() > int(body.size.y):
 		wide = true
-		for step in [[WIDE_W, 13], [WIDE_W, SMALLEST], [WIDEST_W, SMALLEST]]:
+		for step in [[WIDE_W, 13], [WIDE_W, SMALLEST], [WIDEST_W, SMALLEST], [WIDEST_W, SMALLEST, 2]]:
 			var fs: int = step[1]
 			font_px = fs
 			lay_out(text_h, step[0])
-			set_type(body, out[1].strip_edges(), fs)
-			set_type(side, out[2].strip_edges(), fs)
+			var more: int = step[2] if step.size() > 2 else 0
+			set_type(body, out[1 + more].strip_edges(), fs)
+			set_type(side, out[2 + more].strip_edges(), fs)
 			if body.get_content_height() <= int(body.size.y) and side.get_content_height() <= int(side.size.y):
 				break
 	body.scroll_to_line(0)

@@ -21,6 +21,7 @@ const Roster = preload("res://scripts/roster.gd")
 const SaveGame = preload("res://scripts/savegame.gd")
 const StarsTests = preload("res://scripts/stars_tests.gd")
 const AdviceTests = preload("res://scripts/advice_tests.gd")
+const SeasonTests = preload("res://scripts/season_tests.gd")
 const GangwayTests = preload("res://scripts/gangway_tests.gd")
 const Seats = preload("res://scripts/seats.gd")
 const Sickbay = preload("res://scripts/sickbay.gd")
@@ -172,6 +173,11 @@ func old_saves(dirs: PackedStringArray) -> void:
 				wrong.append("%d follies in a save that never had any" % g.follies.count())
 			elif had_follies and g.follies.count() != ((raw["follies"] as Dictionary)["owned"] as Array).size():
 				wrong.append("%d follies against %d" % [g.follies.count(), ((raw["follies"] as Dictionary)["owned"] as Array).size()])
+			var had_season: bool = raw.get("season") is Dictionary
+			if not had_season and (g.season.card != "" or g.season.begun or not g.season.offers.is_empty() or not g.season.pennants.is_empty()):
+				wrong.append("a Season in a save that never had one")
+			elif had_season and (g.season.card != str(raw["season"].get("card", "")) or g.season.pennants.size() != (raw["season"].get("pennants", []) as Array).size() or g.season.log.size() != (raw["season"].get("log", []) as Array).size()):
+				wrong.append("the Season is not the one saved")
 			if g.follies.fired or g.follies.showing() or g.prov.dry != (g.charters.taken and g.charters.offer == "temperance" and g.charters.on):
 				wrong.append("fireworks in the air, or the wrong shopping list, straight out of a save")
 			if g.prov.capacity != 360.0 + g.refit.value("hold_bonus"):
@@ -261,6 +267,7 @@ func save_self_test() -> void:
 	StarsTests.new().run(g)      # the Shipping Gazette's stars and the follies: scripts/stars_tests.gd
 	AdviceTests.new().run(g)     # the Purser's Advice: scripts/advice_tests.gd
 	GangwayTests.new().run(g)    # the gangways: scripts/gangway_tests.gd
+	SeasonTests.new().run(g)     # what the Purser learned, what the Gazette minded and the Season: scripts/season_tests.gd
 
 
 func callout_self_test() -> void:

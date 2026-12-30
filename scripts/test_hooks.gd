@@ -56,6 +56,7 @@ func begin(game) -> void:
 	g.gazette.setup(args, g.autotest)
 	g.follies.setup(args, g.autotest)
 	g.advice.setup(args, g.autotest)
+	g.season.setup(args, g.autotest)
 	for a in args:
 		if a.begins_with("--shot="):
 			g.shot_kind = a.get_slice("=", 1)
@@ -77,7 +78,7 @@ func begin(game) -> void:
 			g.set_deferred("money", float(a.substr(7)))
 		elif a.begins_with("--cruises="):
 			g.test_cruises = maxi(1, int(a.substr(10)))
-	no_tour = args.has("--notour") or args.has("--playtest=voyage") or args.has("--playtest=weather") or args.has("--playtest=lategame") or args.has("--playtest=advice") or g.autotest or perf_mode or (g.shot_mode and g.shot_kind != "tour")
+	no_tour = args.has("--notour") or args.has("--playtest=voyage") or args.has("--playtest=weather") or args.has("--playtest=lategame") or args.has("--playtest=advice") or args.has("--playtest=season") or g.autotest or perf_mode or (g.shot_mode and g.shot_kind != "tour")
 	if not (g.autotest or perf_mode or args.has("--mute") or DisplayServer.get_name() == "headless") and (not g.shot_mode or args.has("--silent")):
 		g.audio = GameAudio.new()
 		g.add_child(g.audio)
@@ -96,7 +97,7 @@ func begin(game) -> void:
 		var bot = load("res://tests/playtester.gd").new()
 		bot.g = g
 		g.add_child(bot)
-	if args.has("--playtest=voyage") or args.has("--playtest=weather") or args.has("--playtest=lategame") or args.has("--playtest=advice"):      # a scripted second voyage with a real mouse: tests/playtester_voyage.gd, two rough ones, the late game, or a captain who does as the Purser says
+	if args.has("--playtest=voyage") or args.has("--playtest=weather") or args.has("--playtest=lategame") or args.has("--playtest=advice") or args.has("--playtest=season"):      # a scripted second voyage with a real mouse: tests/playtester_voyage.gd, two rough ones, the late game, or a captain who does as the Purser says
 		# The pilot lives on the root, so it is still there after it clicks New game. Its saves go in a folder of their own.
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://playtest"))
 		SaveGame.stem = "user://playtest/save_"
@@ -138,6 +139,15 @@ func begin(game) -> void:
 			return
 		if g.shot_kind == "charter":      # a commission on the desk: --charter=<id> picks which
 			g.charters.shot(g)
+			return
+		if g.shot_kind == "inport" and g.season.auto != "":      # --season=<card>: two cruises into it
+			g.season.shot(g)
+		if g.shot_kind == "season":      # two cards on the desk, or --season=<card> under way
+			g.season.shot(g)
+			g.season_panel.show_season()
+			return
+		if g.shot_kind == "swap":      # a Theatre where something else stands
+			g.swap_panel.show_swap(load("res://scripts/swap.gd").find(g, "suite" if shot_sel == "suite" else "theatre"))
 			return
 		if g.shot_kind == "goals":
 			g.open_career()

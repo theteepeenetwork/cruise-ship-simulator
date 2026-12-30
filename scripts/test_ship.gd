@@ -14,8 +14,10 @@ const SelfTests = preload("res://scripts/selftests.gd")
 const CareerCaptain = preload("res://scripts/career_captain.gd")
 const Sickbay = preload("res://scripts/sickbay.gd")
 const Suites = preload("res://scripts/suites.gd")
+const SeasonCaptain = preload("res://scripts/season_captain.gd")
 
 var g
+static var season_man = null      # --season=<card> --prepare (scripts/season_captain.gd)
 static var career_man = null      # --career: the captain who buys what the Purser advises (scripts/career_captain.gd), kept from one cruise to the next
 
 
@@ -280,6 +282,9 @@ func build() -> void:
 	if args.has("--map"):
 		print_map()
 	charter_prep()      # --charters --prepare: the first letter comes to the gangway, and the captain reads it
+	season_man = SeasonCaptain.new()
+	season_man.setup(g)
+	season_man.ready_for_sea()
 	if g.autotest:
 		print("SHIP: %d beds, %d stewards, %d cleaners, money $%d" % [g.total_beds(), stewards, cleaners, int(g.money)])
 		if g.count_rooms("suite") > 0:
@@ -360,7 +365,9 @@ func captain() -> void:
 	var args := OS.get_cmdline_user_args()
 	if career_man != null and args.has("--career"):      # --career: he buys what the Purser advises, and nothing else
 		career_man.g = g
+		season_man.put_back()      # with --season as well: what was done for a card is undone, he goes shopping, and it is done again
 		career_man.home()
+		season_man.ready_for_sea()
 		return
 	if args.has("--latebay") and g.count_rooms("sickbay") == 0 and g.v_ill >= Sickbay.OUTBREAK:
 		if g.place_room("sickbay", Vector2i(6, 4), 0) != null:
@@ -372,6 +379,7 @@ func captain() -> void:
 				g.hire(role)
 			print("   LATE CREW: an engineer, a Master-at-Arms and a cleaner, before cruise %d" % (g.voyage + 1))
 	charter_prep()
+	season_man.ready_for_sea()
 
 
 func crew_to(role: String, n: int) -> int:

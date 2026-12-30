@@ -20,7 +20,7 @@ const Gangways = preload("res://scripts/gangways.gd")
 const ADVICE_STEPS := {
 	1: "The strip on the Cruise shelf: Lifeboats, and Dry Dock",
 	2: "A room she is short of: Build, with the tool in hand",
-	3: "A steward for it: the Purser's Office",
+	3: "A steward for it, and one to relieve them: the Purser's Office",
 	4: "Bare shelves last cruise: Provisions",
 	5: "No deck left: View, a second deck, and stairs to it",
 	6: "A port outgrown: Tenders",
@@ -150,6 +150,8 @@ func shelf_lifeboats() -> void:
 
 func shelf_build() -> void:
 	begin(2)
+	g.hire("steward")
+	faked("a relief steward is aboard already (hire): he would ask for one first, and step 3 is about stewards")
 	if not await strip_says("wants", "Purser's advice: a Buffet, $2,500. Buffets 1 of 2 for 40 aboard.", "Build"):
 		return
 	await click_strip()
@@ -165,6 +167,8 @@ func shelf_build() -> void:
 
 func shelf_steward() -> void:
 	begin(3)
+	g.dismiss(crew_of("steward")[-1])
+	faked("and is let go again (dismiss), so that a room is shut")
 	if not await strip_says("steward", "Purser's advice: a steward, $60 a day. 7 rooms want one and there are 6: the rest stay shut.", "Purser's Office"):
 		return
 	await click_strip()
@@ -173,7 +177,16 @@ func shelf_steward() -> void:
 	var n: int = g.count_crew("steward")
 	await click_ctrl(g.office.b["hire"], "Hire")
 	await sleep(0.4)
-	check(g.count_crew("steward") == n + 1 and g.advice.rule(g, "steward").is_empty(), "a seventh steward is aboard, and he asks for no more")
+	check(g.count_crew("steward") == n + 1 and g.advice.rule(g, "steward").is_empty(), "a seventh steward is aboard, and every room is open")
+	await close_office()
+	if not await strip_says("relief", "Purser's advice: a relief steward, $60 a day. 7 rooms, 7 stewards, and all of them sleep. She wants 1 to spare", "Purser's Office"):
+		return
+	await shot("strip_relief")
+	await click_strip()
+	check(g.office.visible and g.office.tab == "hire" and g.office.job == "steward", "the Purser's Office again, on stewards")
+	await click_ctrl(g.office.b["hire"], "Hire")
+	await sleep(0.4)
+	check(g.count_crew("steward") == n + 2 and g.advice.rule(g, "relief").is_empty(), "an eighth, to relieve the others, and he asks for no more")
 	await close_office()
 
 

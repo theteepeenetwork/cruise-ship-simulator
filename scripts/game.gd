@@ -52,6 +52,11 @@ const Stars = preload("res://scripts/stars.gd")
 const Follies = preload("res://scripts/follies.gd")
 const Advice = preload("res://scripts/advice.gd")
 const Gangways = preload("res://scripts/gangways.gd")
+const Minded = preload("res://scripts/minded.gd")
+const SwapPanel = preload("res://scripts/swap_panel.gd")
+const Season = preload("res://scripts/season.gd")
+const SeasonPanel = preload("res://scripts/season_panel.gd")
+const Pennants = preload("res://scripts/pennants.gd")
 
 # ---------------------------------------------------------------- layout
 const TILE := 30
@@ -281,6 +286,10 @@ var weather = Weather.new()  # the forecast, the sea state and what the captain 
 var seats = Seats.new()      # lifeboat seats against beds, and what the tannoy has said about them (scripts/seats.gd)
 var charters = Charters.new()   # commissions: the one on offer, the one accepted, and the tally (scripts/charters.gd). Off for --autotest unless --charters is given
 var charter_panel = null
+var minded = Minded.new()      # where the mood went, by cause (scripts/minded.gd): a tally and nothing else
+var swap_panel = null
+var season = Season.new()      # the Gazette's Season: the cards, the one under way and the pennants (scripts/season.gd). Off for --autotest unless --season is given
+var season_panel = null
 var detail = Detail.new()       # how much of the show to put on (scripts/detail.gd): looks only, never the rules
 var btn_detail: Button
 var lux = Luxury.new()       # the Spa and the Captain's Table (scripts/luxury.gd): nothing happens there on a ship with neither
@@ -1025,6 +1034,7 @@ func start_voyage() -> void:
 	v_sobered = 0
 	v_rowdy_gripes = 0
 	v_rowdy_mood = 0.0
+	minded.sail()
 	v_suite_left = 0
 	v_suite_happy = 0
 	v_suite_cross = 0
@@ -1052,6 +1062,7 @@ func start_voyage() -> void:
 		r.dirt = 0.0
 		r.wanted = 0.0
 		r.wear_from = r.wear
+	season.sail(self)
 	charters.sail(self)      # a commission is taken or it is gone, before the tickets are counted: one of them leaves some in the drawer
 	exc.fit(Ports.tender_stops(stops, ship_size(), Seats.reach(self)), ship_size())      # ports she is too big to berth in, and calls at by tender; and coaches enough for the people she carries
 	lux.sail(self)
@@ -1280,6 +1291,7 @@ func finish_voyage() -> void:
 		v_rep += v_suite_rep
 	reputation = rating if voyage <= 1 else 0.6 * rating + 0.4 * reputation
 	reputation = clampf(reputation + v_rep, 0.0, 100.0)      # what the events did to your name
+	minded.close(self)
 	gazette.record(self)      # the Shipping Gazette prints its stars, and the next fare follows them
 	demand = clampf(0.2 + reputation / 100.0, 0.2, 1.0)
 	ticket_price = quote_ticket()
@@ -1317,7 +1329,7 @@ func finish_voyage() -> void:
 		t += Suites.report_line(v_suite_n, v_suite_happy, v_suite_cross, v_suite_rep) + "\n"
 	if weather.report_line() != "":
 		t += weather.report_line() + "\n"
-	t += lux.report_line(self) + charters.settle(self)      # a commission is judged: the fee or the forfeit, and a line for the report
+	t += lux.report_line(self) + charters.settle(self) + season.settle(self)      # a commission is judged: the fee or the forfeit, and a line for the report; and the Season has one more cruise in its log
 	var late_goals: Array = career.check(career_stats(true))      # a goal that counts commissions kept is met here, not a cruise late
 	pay_goals(late_goals)
 	goals_done.append_array(late_goals)
@@ -1337,6 +1349,8 @@ func finish_voyage() -> void:
 	t += "\n"
 	var keys: Array = complaints.keys()
 	keys.sort_custom(func(a, b): return complaints[a] > complaints[b])
+	if gazette.on:
+		t += minded.report(self)
 	if keys.is_empty():
 		t += "Complaints: none. Suspicious.\n"
 	else:
@@ -1404,6 +1418,7 @@ func next_cruise() -> void:
 	crew_homecoming(yard if yard != "" else posted)
 	quay_refill()
 	charters.home(self)      # the post has come: perhaps a commission, once the forecast is up
+	season.home(self)      # and, between Seasons, the Gazette with two cards
 	if not (autotest or shot_mode):
 		SaveGame.write(0, save_data())
 
@@ -2286,7 +2301,9 @@ func step_officer(c, dt: float) -> void:
 func complain(p, text: String, hit: float = 0.0) -> void:
 	p.thought = text
 	p.thought_t = 3.0
+	var before: float = p.happy
 	p.happy = clampf(p.happy - hit * float(p.T.get("fuss", 1.0)), 0.0, 100.0)
+	minded.hear(text, before - p.happy)
 	if ledger_on:
 		led(text, -hit * float(p.T.get("fuss", 1.0)))
 	complaints[text] = int(complaints.get(text, 0)) + 1
@@ -2598,6 +2615,8 @@ func step_pax(p, dt: float) -> void:
 			needs[k] = left
 			if left < CRITICAL and k != "shop":
 				miserable = true
+				if p.happy > 0.0:
+					minded.sum[Minded.NEEDS[k]] += 1.2 * dt
 				p.happy -= 1.2 * dt
 				if ledger_on:
 					led("desperate for " + k, -1.2 * dt)
@@ -2610,6 +2629,7 @@ func step_pax(p, dt: float) -> void:
 		if p.frail_t > 0.0:
 			p.frail_t -= dt
 		if p.ill and sick_on:
+			minded.sum[Minded.SICK] += minf(maxf(p.happy, 0.0), Sickbay.DRAIN * dt)
 			p.happy -= Sickbay.DRAIN * dt
 			p.ill_t += dt
 			if p.ill_t >= Sickbay.alone_time(DAY_LEN):
@@ -2624,6 +2644,7 @@ func step_pax(p, dt: float) -> void:
 		var on: Vector2i = tile_of(p.pos)
 		in_crush = int(occ.get(on, 0)) >= CROWD_LIMIT and on.x > 2 and not entries.has(on) and not stairs.has(on)
 	if in_crush:
+		minded.sum[Minded.CRUSH] += minf(maxf(p.happy, 0.0), 0.8 * dt)
 		p.happy -= 0.8 * dt
 		if ledger_on:
 			led("in a crush", -0.8 * dt)
@@ -2740,6 +2761,7 @@ func step_queue(p, dt: float) -> void:
 					p.timer = 0.1
 					return
 		if p.wait > 15.0:
+			minded.sum[Minded.BOARDING] += minf(maxf(p.happy, 0.0), 0.6 * dt)
 			p.happy -= 0.6 * dt
 			if p.gripe_t <= 0.0:
 				p.gripe_t = 12.0
@@ -3013,6 +3035,15 @@ func build_hud() -> void:
 	charter_panel = ChartersPanel.new()
 	layer.add_child(charter_panel)
 	charter_panel.setup(self)
+	swap_panel = SwapPanel.new()
+	swap_panel.g = self
+	layer.add_child(swap_panel)
+	season_panel = SeasonPanel.new()
+	season_panel.g = self
+	layer.add_child(season_panel)
+	var flags = Pennants.new()
+	flags.setup(self)
+	view.add_child(flags)      # on their line off the starboard bow
 	build_menu(layer)
 	planner = VoyageMap.new()
 	layer.add_child(planner)      # last, so it draws over the rest of the HUD
@@ -3464,7 +3495,7 @@ func suggest_spot(type: String) -> Rect2:
 
 
 func modal_open() -> bool:
-	return event_popup.visible or prices_panel.visible or menu_bg.visible or (charter_panel != null and charter_panel.visible)
+	return event_popup.visible or prices_panel.visible or menu_bg.visible or (charter_panel != null and charter_panel.visible) or (swap_panel != null and swap_panel.visible) or (season_panel != null and season_panel.visible)
 
 
 func mood_colour(h: float) -> Color:
@@ -3519,6 +3550,7 @@ func _on_unlock(port_id: String, cost: float) -> void:
 func start_day(first: bool = false) -> void:
 	port_today = {}
 	charters.day_begins(self)
+	season.day_begins(self)
 	var d: Dictionary = schedule[day - 1]
 	if d["type"] != "port":
 		announce("sail" if first else "day")
@@ -4170,7 +4202,7 @@ func save_data() -> Dictionary:
 		"upper_deck": upper_deck, "stairs": SaveGame.cells_to(stair_feet()), "lifts": SaveGame.cells_to(lifts.keys()),
 		"signed_acts": signed_acts, "learned_rate": learned_rate, "v_prov": v_prov,
 		"exc": exc.save_state(), "prices": prices.save_state(), "refit": refit.save_state(),
-		"prov": prov.save_state(), "ent": ent.save_state(), "career": career.save_state(), "weather": weather.save_state(), "charters": charters.save_state(), "gazette": gazette.save_state(), "follies": follies.save_state()}
+		"prov": prov.save_state(), "ent": ent.save_state(), "career": career.save_state(), "weather": weather.save_state(), "charters": charters.save_state(), "gazette": gazette.save_state(), "follies": follies.save_state(), "season": season.save_state()}
 
 
 func stair_feet() -> Array:
@@ -4201,7 +4233,7 @@ func load_game(slot: int) -> bool:
 		announce_text("There is nothing saved in that slot.")
 		return false
 	loading = true
-	for panel in [planner, prov_panel, ent_panel, exc_panel, prices_panel, refit_panel, career_panel, charter_panel]:
+	for panel in [planner, prov_panel, ent_panel, exc_panel, prices_panel, refit_panel, career_panel, charter_panel, swap_panel, season_panel]:
 		if panel != null:
 			panel.visible = false
 	var refund := 0.0
@@ -4244,8 +4276,11 @@ func load_game(slot: int) -> bool:
 	weather.load_state(save_dict(d, "weather"), hash([save_num(d, "voyage", 0.0), save_num(d, "money", 0.0), save_arr(d, "rooms").size()]))
 	charters.load_state(save_dict(d, "charters"))      # a save from before there were commissions has none
 	charters.larder(self)      # a Temperance Outing accepted before the save still wants no drink bought
+	minded.forget()
 	gazette.load_state(save_dict(d, "gazette"))      # and one from before the Gazette or the follies: one star, and none
 	follies.load_state(save_dict(d, "follies"))
+	season.load_state(save_dict(d, "season"))
+	season_panel.pending = false
 	seats.home()
 	unlocked = []
 	for u in Ports.free_ports():

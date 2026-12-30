@@ -29,6 +29,7 @@ const TOOLS := [
 	["lift", "Lift", "Between decks: one car that carries eight."],
 	["bulldoze", "Bulldoze", "Click a room, or drag over walls and corridor. Half your money back."],
 ]
+const CRUISE_W := 129.0       # nine buttons across the Cruise shelf
 const CRUISE := [
 	["voyage", "Voyage", "Pick the route"],
 	["tours", "Tours", "Trips ashore"],
@@ -37,6 +38,7 @@ const CRUISE := [
 	["prices", "Prices", "What guests pay"],
 	["dock", "Dry Dock", "Upgrade the ship"],
 	["charter", "Charter", "Commissions"],
+	["season", "Season", "Five cruises"],      # the Gazette's cards (scripts/season.gd)
 	["fireworks", "Fireworks", "No barge yet"],      # a switch, not a door: it wants a Fireworks Barge (scripts/follies.gd)
 ]
 
@@ -140,15 +142,15 @@ func setup(game) -> void:
 		x += w2 + 2.0
 
 	# ---- the Cruise shelf
-	var cs: Panel = panel(Vector2(12, 620), Vector2(24 + CRUISE.size() * 146 - 6, 85), true)
+	var cs: Panel = panel(Vector2(12, 620), Vector2(24 + CRUISE.size() * (CRUISE_W + 6) - 6, 85), true)
 	shelves["cruise"] = cs
 	x = 12.0
 	for e in CRUISE:
-		var b3 := make("shelf", e[1], Vector2(x, 11), Vector2(140, 64), cs)
+		var b3 := make("shelf", e[1], Vector2(x, 11), Vector2(CRUISE_W, 64), cs)
 		b3.sub = e[2]
 		b3.chosen.connect(cruise_go.bind(e[0]))
 		cruise[e[0]] = b3
-		x += 146.0
+		x += CRUISE_W + 6.0
 	advice_strip = make("advice", "", Vector2(12, 9), Vector2(cs.size.x - 24.0, ADVICE_H), cs)
 	advice_strip.visible = false
 	advice_strip.chosen.connect(func(): g.advice.go(g, g.advice.best(g)))
@@ -255,6 +257,8 @@ func cruise_go(id: String) -> void:
 			g.open_refit()
 		"charter":
 			g.charter_panel.show_offer()
+		"season":
+			g.season_panel.show_season()
 
 
 func refresh(delta: float) -> void:
@@ -281,9 +285,10 @@ func refresh(delta: float) -> void:
 	var quiet: String = Seats.quiet_note(g)
 	var route: String = Seats.route_note(g) if port else ""
 	var letter: String = g.charters.note(g)
-	var notes: Array = [boats if boats_buy else quiet, route, letter].filter(func(s): return s != "")
+	var cards: String = g.season.note(g)
+	var notes: Array = [boats if boats_buy else quiet, route, letter, cards].filter(func(s): return s != "")
 	btn["cruise"].badge = "!" if not notes.is_empty() else ""
-	btn["cruise"].badge_hot = boats_buy or route != "" or letter != ""
+	btn["cruise"].badge_hot = boats_buy or route != "" or letter != "" or cards != ""
 	btn["cruise"].tip = "\n".join(PackedStringArray(notes))
 
 	if open == "build":
@@ -329,13 +334,15 @@ func refresh(delta: float) -> void:
 		var no_theatre: bool = port and g.count_rooms("theatre") == 0
 		lock(cruise["shows"], not port or no_theatre, "Build a Theatre first." if no_theatre else "The bill is set before you sail.")
 		lock(cruise["dock"], not port, "The ship is in the water, and in use. Only while you are tied up at home.")
-		cruise["dock"].sub = "Lifeboats are full" if boats_buy else ("No bigger lifeboats" if quiet != "" else "Upgrade the ship")
+		cruise["dock"].sub = "Lifeboats are full" if boats_buy else ("No bigger boats" if quiet != "" else "Upgrade the ship")
 		if port and (boats_buy or quiet != ""):
 			cruise["dock"].tip = boats if boats_buy else quiet
 		cruise["voyage"].sub = "A port is too small" if route != "" else "Pick the route"
 		cruise["voyage"].tip = route
 		lock(cruise["charter"], g.charters.current().is_empty(), g.charters.shelf_tip(g))
 		cruise["charter"].sub = g.charters.shelf_sub()
+		lock(cruise["season"], g.season.shelf_lock(g) != "", g.season.shelf_lock(g))
+		cruise["season"].sub = g.season.shelf_sub()
 		lock(cruise["fireworks"], g.follies.shelf_lock(g) != "", g.follies.shelf_lock(g))
 		cruise["fireworks"].sub = g.follies.shelf_sub()
 		cruise["fireworks"].active = g.follies.lit and not cruise["fireworks"].locked

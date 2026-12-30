@@ -23,23 +23,41 @@ const Sickbay = preload("res://scripts/sickbay.gd")
 const Provisions = preload("res://scripts/provisions.gd")
 const Luxury = preload("res://scripts/luxury.gd")
 const Gangways = preload("res://scripts/gangways.gd")
+const Swap = preload("res://scripts/swap.gd")
 
 const TITLE := "Purser's advice"
 const LATER := ", when funds allow"
 const NOTHING := "Purser's advice: nothing wants buying. He has checked twice, and is as surprised as you are."
+const MINDED := "Purser's advice: nothing more to buy today. The Gazette minded %s most, %s. %s"
+const WAIT_SEE := "Purser's advice: sail her as she is. The Gazette minded %s most last time, %s: see what today's purchases do for it."
+const UNREAD := "Purser's advice: nothing more to buy today. Bring her home once more, and he will say what the Gazette minded most."
+const CONTENT := "Purser's advice: nothing more to buy, and nothing the Gazette minded worth the ink. The next star is a matter of keeping it up."
 const FULL_UP := "Purser's advice: nothing that will fit. She is short of %s, and there is no deck left. A Cabin Block fewer would make room."
 
 # What the Purser looks at, first to last.
-const ORDER := ["steward", "engineer", "stairs", "lifeboats", "port", "stores", "wants", "checkin", "hold", "cleaner", "officer", "sickbay", "corridor", "weather", "gangway",
-	"bargain", "trade", "cabins", "rank", "refit", "star", "folly"]
+const ORDER := ["steward", "relief", "engineer", "stairs", "lifeboats", "port", "stores", "theatre", "wants", "checkin", "hold", "cleaner", "officer", "sickbay", "corridor", "weather", "gangway",
+	"week", "bargain", "trade", "cabins", "rank", "refit", "star", "minded", "folly"]
 
 # What may be bought while the till saves up for something dearer further up the list: the cheap things a ship is short of.
 # More beds, the luxuries and the yard's odds and ends wait their turn.
-const JUMPS := ["steward", "engineer", "stairs", "stores", "wants", "checkin", "hold", "cleaner", "officer", "sickbay", "corridor", "weather", "gangway", "bargain", "trade"]
+const JUMPS := ["steward", "relief", "engineer", "stairs", "stores", "theatre", "wants", "checkin", "hold", "cleaner", "officer", "sickbay", "corridor", "weather", "gangway", "week", "bargain", "trade"]
 
 # What he does not save up for: named when the till can pay, passed over when it cannot, so that a shop never keeps beds waiting.
-const OPTIONAL := ["gangway", "stores", "weather", "bargain", "trade", "refit"]
+const OPTIONAL := ["gangway", "stores", "weather", "week", "bargain", "trade", "refit", "minded"]
 
+# Suggestions rather than wants: said on two homecomings running, and then not again for five, so that a captain who
+# would rather not is not nagged, and hears what comes after them on the list.
+const SUGGESTED := ["week", "suites"]
+const SAID_FOR := 2
+const QUIET_FOR := 5
+
+const RELIEF_FROM := 40          # seats: from here one spare steward for every ROOMS_A_SPARE staffed rooms, or every room shuts whenever its steward sleeps
+const ROOMS_A_SPARE := 5         # six spares on a ship of 200 were worth seven points of rating (measured, README)
+const THEATRE_FROM := 60         # aboard: the first Theatre, before any more Bars or Pools
+const THEATRES_FROM := 140       # and the second: the two with the spares were worth eleven points
+const WEEK_FROM := 150           # aboard: a well-run ship of 200 was rated twelve points higher on a week than on three days
+const SHORT_TRIP := 5            # days: a route shorter than this is a short one
+const WEEK := 7
 const FULL := 0.9               # with nine beds in ten booked there is custom for more
 const DESK_FROM := 25           # one Check-in for 40 cost five points of rating and $1,400 a cruise, and eight points for 72: a second from 25 aboard
 const BEDS_A_CLEANER := 20.0    # the test ships that stay clean have a cleaner for every 18 to 20 beds
@@ -82,6 +100,9 @@ var order: Array = ORDER
 var bars_over := BARS_OVER
 var carpet_from := CARPET_FROM
 var spotter := Callable()       # where a room would go, [cell, door] or []: the test captain has his own ideas (scripts/career_captain.gd)
+var said := {}                  # SUGGESTED rule -> the voyage it was first named on
+var swaps := {}                 # type -> what Swap.find() found, for the layout in swaps_for
+var swaps_for := ""
 var cached := {}
 var cached_at := -1.0
 var spots := {}                 # type -> what scan() found, for the layout in spots_for
@@ -114,6 +135,8 @@ static func commas(n: int) -> String:
 
 
 static func price_text(a: Dictionary) -> String:
+	if float(a["price"]) <= 0.0:
+		return "nothing to pay"
 	return "$%s%s" % [commas(int(a["price"])), " a day" if a.get("daily", false) else ""]
 
 
@@ -121,7 +144,7 @@ static func say(a: Dictionary) -> String:
 	# The whole line. "when funds allow" is said in so many words whenever the till cannot pay.
 	if a.is_empty():
 		return NOTHING
-	return "%s%s: %s, %s. %s" % [TITLE, "" if a.get("afford", true) else LATER, str(a["name"]), price_text(a), str(a["why"])]
+	return "%s%s: %s, %s%s. %s" % [TITLE, "" if a.get("afford", true) else LATER, str(a["name"]), price_text(a), str(a.get("where", "")), str(a["why"])]
 
 
 static func door_word(a: Dictionary) -> String:
@@ -131,7 +154,7 @@ static func door_word(a: Dictionary) -> String:
 		return "Build"
 	if open.begins_with("crew:"):
 		return "Purser's Office"
-	return {"dock": "Dry Dock", "follies": "Dry Dock", "view": "View", "voyage": "Voyage", "stores": "Provisions"}.get(open, "")
+	return {"dock": "Dry Dock", "follies": "Dry Dock", "view": "View", "voyage": "Voyage", "stores": "Provisions", "swap": "Show me"}.get(open, "")
 
 
 static func item(id: String, name: String, price: float, why: String, open: String, act: Array, daily: bool = false) -> Dictionary:
@@ -317,6 +340,29 @@ func room(g, id: String, type: String, why: String) -> Dictionary:
 	return more_deck(g, id, str(d["name"]))
 
 
+func swap(g, id: String, type: String, why: String) -> Dictionary:
+	# No deck, and none to be had: what could be pulled down for one (scripts/swap.gd). In port only.
+	if g.phase != g.PH_PORT and g.phase != g.PH_REPORT:
+		return {}
+	var key := "%d|%d|%s|%s" % [g.layout_rev, g.hull_w, g.upper_deck, g.rooms.size()]
+	if key != swaps_for:
+		swaps_for = key
+		swaps.clear()
+	if not swaps.has(type):
+		swaps[type] = Swap.find(g, type)
+	var s: Dictionary = swaps[type]
+	if s.is_empty():
+		return {}
+	var a: Dictionary = item(id, "a " + str(g.DEFS[type]["name"]), float(s["cost"]), why, "swap", ["swap", s])
+	a["where"] = ", where %s stands" % Swap.whereabouts(g, s["room"])
+	return a
+
+
+func room_or_swap(g, id: String, type: String, why: String) -> Dictionary:
+	var a: Dictionary = room(g, id, type, why)
+	return a if not a.is_empty() else swap(g, id, type, why)
+
+
 func more_deck(g, id: String, what_for: String) -> Dictionary:
 	# No deck left: a longer hull first (no stairs to climb), then a second deck, then the last of the hull.
 	var why: String = "There is no clear deck left for %s %s." % ["another" if what_for != "Toilets" else "more", what_for]
@@ -350,6 +396,12 @@ func rule(g, id: String) -> Dictionary:
 			var have: int = g.count_crew("steward")
 			if have < rooms:
 				return item(id, "a steward", float(g.WAGE["steward"]), "%d rooms want one and there %s %d: the rest stay shut." % [rooms, "is" if have == 1 else "are", have], "crew:steward", ["hire", "steward"], true)
+		"relief":
+			var rooms: int = staffed_rooms(g)
+			var have: int = g.count_crew("steward")
+			var spares: int = int(rooms / float(ROOMS_A_SPARE))
+			if g.ship_size() >= RELIEF_FROM and have >= rooms and have < rooms + spares:
+				return item(id, "a relief steward", float(g.WAGE["steward"]), "%d rooms, %d stewards, and all of them sleep. She wants %d to spare, or a room shuts every time one lies down." % [rooms, have, spares], "crew:steward", ["hire", "steward"], true)
 		"engineer":
 			if not g.wear_on:
 				return {}
@@ -392,28 +444,13 @@ func rule(g, id: String) -> Dictionary:
 			var plan: Dictionary = g.prov.autofill_plan(aboard(g), days, "decent", Ports.HOME, 1e9)
 			if int(plan["total"]) > STORES_SHORT:
 				return item(id, "stores for the hold", float(plan["cost"]), "%d customers found the shelves bare last cruise. The shopping list has been put right since." % g.last_missed, "stores", ["stores"])
+		"theatre":
+			var n: int = aboard(g)
+			var houses: int = g.count_rooms("theatre")
+			if n >= THEATRE_FROM and houses < (2 if n >= THEATRES_FROM else 1):
+				return room_or_swap(g, id, "theatre", "%d aboard and %s. It amuses more people than any four Bars, and quietly." % [n, "no Theatre" if houses == 0 else "one Theatre"])
 		"wants":
-			var w: Dictionary = Forecast.wants(g, aboard(g))
-			for s in w["short"]:
-				var key: String = str(s[0])
-				var why: String = "%s %d of %d for %d aboard." % [str(Forecast.WANT_NAMES[key][1]).substr(0, 1).to_upper() + str(Forecast.WANT_NAMES[key][1]).substr(1), int(s[1]), int(s[2]), int(w["n"])]
-				var type: String = key
-				if key == "fun":
-					var amuses := {}
-					var costs := {}
-					for t in FUN_ROOMS:
-						if g.lux.may_build(g, t):
-							amuses[t] = Forecast.amuses(g, t)
-							costs[t] = float(g.DEFS[t]["cost"])
-					type = fun_room(int(s[2]) - int(s[1]), amuses, costs, g.count_rooms("bar"), g.count_rooms("pool") + g.count_rooms("theatre") + g.count_rooms("casino"), bars_over)
-					why = "There is enough to do for %d of the %d aboard. Bored passengers write letters." % [int(s[1]), int(w["n"])]
-				var a: Dictionary = room(g, id, type, why)
-				if a.is_empty() and key == "fun":      # no deck for that one: whatever amuses somebody and does fit
-					for t in FUN_ROOMS:
-						if a.is_empty() and t != type and g.lux.may_build(g, t):
-							a = room(g, id, t, why)
-				if not a.is_empty():
-					return a
+			return want(g)
 		"checkin":
 			var n: int = aboard(g)
 			if n >= DESK_FROM and g.count_rooms("checkin") < 2:
@@ -453,6 +490,10 @@ func rule(g, id: String) -> Dictionary:
 			var n: int = aboard(g)
 			if g.refit.level("gangway") == 0 and gangway_saves(g, n) >= float(GANG_SAVES[0]):
 				return next_gangway(g, id, n)
+		"week":
+			return week(g)
+		"minded":
+			return minded(g)
 		"bargain":
 			# The two Dry Dock upgrades whose worth is a sum: they are named as soon as they would come back in three cruises.
 			var n: int = aboard(g)
@@ -528,7 +569,10 @@ func rule(g, id: String) -> Dictionary:
 			elif level == g.gazette.TOP:
 				types = (["spa"] if not spa else []) + (["table"] if not table else []) + (["suite"] if g.count_rooms("suite") == 0 else [])
 			for type in types:
-				var a: Dictionary = room(g, id, type, "The Gazette's %s star wants one." % nth)
+				# A Suite sooner than this did not pay for itself (README). No deck for it: something may make way, or a Cabin Block could.
+				var a: Dictionary = room(g, id, type, "The Gazette's %s star wants one." % nth) if type != "suite" else room_or_swap(g, id, type, "The Gazette's %s star wants one, and its guests pay two and a half fares." % nth)
+				if a.is_empty() and type == "suite" and not hushed(g, "suites"):
+					a = by_hand(g)
 				if not a.is_empty():
 					return a
 		"folly":
@@ -550,10 +594,93 @@ func rule(g, id: String) -> Dictionary:
 	return {}
 
 
+func want(g, only: String = "") -> Dictionary:
+	# What the forecast says she is short of for her headcount, first to last; or of one thing only.
+	var w: Dictionary = Forecast.wants(g, aboard(g))
+	for s in w["short"]:
+		var key: String = str(s[0])
+		if only != "" and key != only:
+			continue
+		var why: String = "%s %d of %d for %d aboard." % [str(Forecast.WANT_NAMES[key][1]).substr(0, 1).to_upper() + str(Forecast.WANT_NAMES[key][1]).substr(1), int(s[1]), int(s[2]), int(w["n"])]
+		var type: String = key
+		if key == "fun":
+			var amuses := {}
+			var costs := {}
+			for t in FUN_ROOMS:
+				if g.lux.may_build(g, t):
+					amuses[t] = Forecast.amuses(g, t)
+					costs[t] = float(g.DEFS[t]["cost"])
+			type = fun_room(int(s[2]) - int(s[1]), amuses, costs, g.count_rooms("bar"), g.count_rooms("pool") + g.count_rooms("theatre") + g.count_rooms("casino"), bars_over)
+			why = "There is enough to do for %d of the %d aboard. Bored passengers write letters." % [int(s[1]), int(w["n"])]
+		var a: Dictionary = room(g, "wants", type, why)
+		if a.is_empty() and key == "fun":      # no deck for that one: whatever amuses somebody and does fit
+			for t in FUN_ROOMS:
+				if a.is_empty() and t != type and g.lux.may_build(g, t):
+					a = room(g, "wants", t, why)
+		if not a.is_empty():
+			return a
+	return {}
+
+
+func week(g) -> Dictionary:
+	# The cheapest port that takes her and makes a week of it, berthing rights included. Named once the ship is fit for a week
+	# (a long cruise on a ship short of stewards is only a longer complaint), and only when the till can lay in the stores too.
+	if g.phase != g.PH_PORT and g.phase != g.PH_REPORT:
+		return {}
+	var n: int = aboard(g)
+	if n < WEEK_FROM or Ports.plan_days(g.stops).size() >= SHORT_TRIP or g.count_rooms("theatre") < 2 or g.count_crew("steward") < staffed_rooms(g) + int(staffed_rooms(g) / float(ROOMS_A_SPARE)):
+		return {}
+	var pick := {}
+	for p in Ports.PORTS:
+		var pid: String = str(p["id"])
+		if pid == Ports.HOME:
+			continue
+		var cost: float = 0.0 if g.unlocked.has(pid) else float(p["unlock"])
+		if (pick.is_empty() or cost < float(pick["cost"])) and Ports.plan_days([pid]).size() >= WEEK and Ports.validate([pid], g.unlocked + [pid], g.ship_size(), Seats.reach(g)) == "":
+			pick = {"id": pid, "name": str(p["name"]), "cost": cost, "days": Ports.plan_days([pid]).size()}
+	if pick.is_empty() or g.money < float(pick["cost"]) + float(g.prov.autofill_plan(n, int(pick["days"]), "decent", Ports.HOME, 1e9)["cost"]):
+		return {}
+	return item("week", "%s to %s" % ["berthing rights" if float(pick["cost"]) > 0.0 else "a week", str(pick["name"])], float(pick["cost"]), "%d days there and back, where her route now is %d. A ship this well run is worth a longer holiday." % [int(pick["days"]), Ports.plan_days(g.stops).size()], "voyage", ["route", str(pick["id"])])
+
+
+func by_hand(g) -> Dictionary:
+	# The rails are full of Cabins. Which of them comes down is the captain's to say, and he only says that it would do.
+	if (g.phase != g.PH_PORT and g.phase != g.PH_REPORT) or g.count_rooms("cabins") < 2 or g.DEFS["suite"]["size"] != g.DEFS["cabins"]["size"]:
+		return {}
+	return item("suites", "a Suite", float(g.DEFS["suite"]["cost"]), "It fits where a Cabin Block stands, and there is nowhere else. Which one comes down he leaves to you.", "build:bulldoze", ["pull", "suite"])
+
+
+func minded(g) -> Dictionary:
+	# Nothing left on his own list, and not yet five stars: the first of the three things the Gazette minded that money would mend.
+	# One purchase, then sail her and see.
+	var m = g.minded
+	if not g.gazette.on or g.gazette.stars >= g.gazette.TOP or m.heads == 0 or m.rooms_then != g.rooms.size() or m.crew_then != g.crew.size():
+		return {}
+	for i in mini(m.NAMED, m.tops.size()):
+		var a: Dictionary = m.cure(g, m.tops[i][0])
+		if not a.is_empty() and not ["steward", "relief", "wants", "theatre"].has(str(a["id"])):
+			a = a.duplicate()
+			a["id"] = "minded"
+			a["why"] = "The Gazette minded %s: %s." % [m.THE[m.tops[i][0]], m.points_text(m.tops[i][1])]
+			return a
+	return {}
+
+
+func hushed(g, id: String) -> bool:
+	# A suggestion that has been made on two homecomings, and not taken, rests for five.
+	if not SUGGESTED.has(id) or not said.has(id):
+		return false
+	var since: int = g.voyage - int(said[id])
+	if since >= SAID_FOR + QUIET_FOR or since < 0:
+		said.erase(id)
+		return false
+	return since >= SAID_FOR
+
+
 func candidates(g) -> Array:
 	var found: Array = []
 	for id in order:
-		var a: Dictionary = rule(g, id)
+		var a: Dictionary = {} if hushed(g, id) else rule(g, id)
 		if not a.is_empty():
 			found.append(a)
 	return found
@@ -567,12 +694,18 @@ func best(g, funds: float = -1e9) -> Dictionary:
 		funds = g.money
 	# choose() takes the first thing that can be paid for, so when that is the first thing on the list there is no need for the rest.
 	for id in order:
-		var a: Dictionary = rule(g, id)
+		var a: Dictionary = {} if hushed(g, id) else rule(g, id)
 		if not a.is_empty():
 			if float(a["price"]) <= funds:
-				return choose([a], funds)
+				return named(g, choose([a], funds))
 			break
-	return choose(candidates(g), funds)
+	return named(g, choose(candidates(g), funds))
+
+
+func named(g, a: Dictionary) -> Dictionary:
+	if not a.is_empty() and a["afford"] and SUGGESTED.has(str(a["id"])) and not said.has(str(a["id"])):
+		said[str(a["id"])] = g.voyage
+	return a
 
 
 func words(g, a: Dictionary) -> String:
@@ -581,6 +714,16 @@ func words(g, a: Dictionary) -> String:
 		var short: Array = Forecast.wants(g, aboard(g))["short"]
 		if not short.is_empty():
 			return FULL_UP % str(Forecast.WANT_NAMES[str(short[0][0])][1]).trim_suffix(" for")
+		if g.gazette.on and g.gazette.stars < g.gazette.TOP:      # below five stars there is always something
+			var m = g.minded
+			if m.heads == 0:
+				return UNREAD
+			if m.tops.is_empty():
+				return CONTENT
+			var top: Array = m.tops[0]
+			if m.rooms_then != g.rooms.size() or m.crew_then != g.crew.size():
+				return WAIT_SEE % [m.THE[top[0]], m.points_text(top[1])]
+			return MINDED % [m.THE[top[0]], m.points_text(top[1]), m.remedy(g, top[0])["text"]]
 	return say(a)
 
 
@@ -623,7 +766,11 @@ func go(g, a: Dictionary) -> void:
 	var open: String = str(a.get("open", ""))
 	g.menu.set_open("")
 	g.office.visible = false
-	if open == "dock" or open == "follies":
+	if SUGGESTED.has(str(a.get("id", ""))):
+		said[str(a["id"])] = g.voyage - SAID_FOR      # he has made his point: taken or not, he says no more about it for a while
+	if open == "swap":
+		g.swap_panel.show_swap(a["do"][1])
+	elif open == "dock" or open == "follies":
 		g.open_refit()
 		if g.refit_panel.visible:
 			g.refit_panel.show_page(1 if open == "follies" else 0)
@@ -645,4 +792,6 @@ func go(g, a: Dictionary) -> void:
 		g.open_provisions()
 	elif open == "voyage":
 		g.open_planner()
+		if str(a["do"][0]) == "route":
+			g.planner.select_port(str(a["do"][1]))
 	cached_at = -1.0
