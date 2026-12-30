@@ -376,6 +376,10 @@ var perf_mode := false       # --perf: time 900 frames at 4x and print the avera
 var perf_n := 0
 var perf_t := 0.0
 var perf_worst := 0.0
+var perf_frames := 900       # --perf=long: 6000 frames, which is two and a half sea days with the dinner gong in each
+var perf_all: Array = []
+var ledger_on := false       # --autotest --ledger: where the mood went, printed with each report
+var ledger := {}
 var shot_mode := false
 var shot_kind := ""
 var shot_t := 0.0
@@ -419,7 +423,10 @@ func _ready() -> void:
 		if a.begins_with("--shot="):
 			shot_kind = a.get_slice("=", 1)
 	shot_mode = shot_kind != ""
-	perf_mode = args.has("--perf")
+	perf_mode = args.has("--perf") or args.has("--perf=long")
+	if args.has("--perf=long"):
+		perf_frames = 6000
+	ledger_on = args.has("--ledger")
 	for a in args:      # for screenshots: --shelf=build opens a shelf, --tool=casino picks from it
 		if a.begins_with("--shelf="):
 			menu.set_open.call_deferred(a.substr(8))
@@ -431,7 +438,7 @@ func _ready() -> void:
 			set_deferred("money", float(a.substr(7)))
 		elif a.begins_with("--cruises="):
 			test_cruises = maxi(1, int(a.substr(10)))
-	no_tour = args.has("--notour") or args.has("--playtest=voyage") or args.has("--playtest=weather") or autotest or perf_mode or (shot_mode and shot_kind != "tour")
+	no_tour = args.has("--notour") or args.has("--playtest=voyage") or args.has("--playtest=weather") or args.has("--playtest=lategame") or autotest or perf_mode or (shot_mode and shot_kind != "tour")
 	if not (autotest or perf_mode or args.has("--mute") or DisplayServer.get_name() == "headless") and (not shot_mode or args.has("--silent")):
 		audio = GameAudio.new()
 		add_child(audio)
@@ -450,14 +457,14 @@ func _ready() -> void:
 		var bot = load("res://tests/playtester.gd").new()
 		bot.g = self
 		add_child(bot)
-	if args.has("--playtest=voyage") or args.has("--playtest=weather"):      # a scripted second voyage with a real mouse: tests/playtester_voyage.gd, or two rough ones: tests/playtester_weather.gd
+	if args.has("--playtest=voyage") or args.has("--playtest=weather") or args.has("--playtest=lategame"):      # a scripted second voyage with a real mouse: tests/playtester_voyage.gd, two rough ones: tests/playtester_weather.gd, or the late game: tests/playtester_lategame.gd
 		# The pilot lives on the root, so it is still there after it clicks New game. Its saves go in a folder of their own.
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://playtest"))
 		SaveGame.stem = "user://playtest/save_"
 		var pilot = get_tree().root.get_node_or_null("VoyagePilot")
 		if pilot == null:
 			build_demo_ship()
-			pilot = load("res://tests/playtester_%s.gd" % ("weather" if args.has("--playtest=weather") else "voyage")).new()
+			pilot = load("res://tests/playtester_%s.gd" % ("weather" if args.has("--playtest=weather") else ("lategame" if args.has("--playtest=lategame") else "voyage"))).new()
 			pilot.name = "VoyagePilot"
 			get_tree().root.add_child.call_deferred(pilot)
 		pilot.g = self
@@ -498,6 +505,13 @@ func _ready() -> void:
 		if shot_kind == "menu":
 			open_menu()
 			return
+		for a in args:
+			if a.begins_with("--oldsaves="):      # load every save in these folders (separated by ";") and say whether each came back whole: nothing is written
+				var old = SelfTests.new()
+				old.setup(self)
+				old.old_saves(a.get_slice("=", 1).split(";", false))
+				get_tree().quit()
+				return
 		if args.has("--savetest"):
 			var tests = SelfTests.new()
 			tests.setup(self)
@@ -661,8 +675,12 @@ func _process(delta: float) -> void:
 		perf_t += delta
 		if perf_n > 30:
 			perf_worst = maxf(perf_worst, delta)
-		if perf_n >= 900:
+		perf_all.append(delta)
+		if perf_n >= perf_frames:
+			perf_all.sort()
 			print("PERF: %d aboard, %.2f ms a frame, %.0f fps, worst frame %.1f ms" % [pax.size(), perf_t / perf_n * 1000.0, perf_n / perf_t, perf_worst * 1000.0])
+			if perf_frames > 900:
+				print("PERF LONG: %d frames to day %d, 99 in 100 frames under %.1f ms, 999 in 1000 under %.1f ms, %d frames over 16 ms, %d over 33 ms" % [perf_n, day, float(perf_all[int(perf_n * 0.99)]) * 1000.0, float(perf_all[int(perf_n * 0.999)]) * 1000.0, perf_all.filter(func(x): return x > 0.016).size(), perf_all.filter(func(x): return x > 0.033).size()])
 			get_tree().quit()
 	update_hud()
 	present(delta)
@@ -1619,6 +1637,12 @@ func finish_voyage() -> void:
 			print("   " + Suites.summary(count_rooms("suite"), v_suite_n, v_suite_happy, v_suite_cross, v_suite_mood / maxf(1.0, v_suite_left), v_suite_fares, v_suite_spend, v_suite_rep))
 		if weather.on:
 			print("   " + weather.summary())
+		if ledger_on:
+			var lk: Array = ledger.keys()
+			lk.sort_custom(func(a, b): return float(ledger[a]) < float(ledger[b]))
+			for k in lk:
+				print("   LEDGER %8.2f a head  %s" % [float(ledger[k]) / maxf(1.0, v_n), k])
+			ledger.clear()
 		print("   money now $%d\n" % int(money))
 		if voyage >= test_cruises or game_over:
 			get_tree().quit()
@@ -2529,6 +2553,8 @@ func complain(p, text: String, hit: float = 0.0) -> void:
 	p.thought = text
 	p.thought_t = 3.0
 	p.happy = clampf(p.happy - hit * float(p.T.get("fuss", 1.0)), 0.0, 100.0)
+	if ledger_on:
+		led(text, -hit * float(p.T.get("fuss", 1.0)))
 	complaints[text] = int(complaints.get(text, 0)) + 1
 	if seen(tile_of(p.pos)):
 		sfx("complaint", 0.55)
@@ -2771,6 +2797,15 @@ func dinner_gong() -> void:
 		announce_text("Dinner is served. %d passengers have dropped everything." % n)
 
 
+func led(key: String, amount: float) -> void:
+	# --ledger: every point of mood won or lost, by cause, and the passenger-seconds spent walking, queueing and so on.
+	if phase == PH_BOARDING:
+		key = "BOARDING " + key.strip_edges()
+	elif phase == PH_SEA and not port_today.is_empty():
+		key = "PORT DAY " + key.strip_edges()
+	ledger[key] = float(ledger.get(key, 0.0)) + amount
+
+
 func leave_ship(p) -> void:
 	p.state = ST_GONE
 	v_happy_sum += p.happy
@@ -2824,6 +2859,9 @@ func step_pax(p, dt: float) -> void:
 			if k != "shop" and float(p.needs[k]) < CRITICAL:
 				miserable = true
 				p.happy -= 1.2 * dt
+				if ledger_on:
+					led("desperate for " + k, -1.2 * dt)
+					led("  while %s%s" % [["idle", "walking", "queueing", "inside", "gone", "ashore"][p.state], (" (" + p.goal + " " + str(p.room.type if p.room != null else "") + ")") if p.state != ST_IDLE else ""], -1.2 * dt)
 				if p.gripe_t <= 0.0:
 					p.gripe_t = 10.0
 					complain(p, "Desperate for %s" % NEED_WORD[k])
@@ -2843,10 +2881,16 @@ func step_pax(p, dt: float) -> void:
 	# Queues and the gangway scrum are judged separately, so they do not count as a crush.
 	if p.state == ST_WALK and tile_of(p.pos).x > 2 and not entries.has(tile_of(p.pos)) and not stairs.has(tile_of(p.pos)) and int(occ.get(tile_of(p.pos), 0)) >= CROWD_LIMIT:
 		p.happy -= 0.8 * dt
+		if ledger_on:
+			led("in a crush", -0.8 * dt)
 		if p.gripe_t <= 0.0:
 			p.gripe_t = 10.0
 			complain(p, "It's a crush out here")
 	p.happy = clampf(p.happy, 0.0, 100.0)
+	if ledger_on and p.checked_in and phase == PH_SEA:
+		led("time " + ["idle", "walking", "queueing", "inside", "gone", "ashore"][p.state], dt)
+		if p.state != ST_IDLE:
+			led("  time %s (%s %s)" % [["idle", "walking", "queueing", "inside", "gone", "ashore"][p.state], p.goal, str(p.room.type if p.room != null else "")], dt)
 
 	if p.riding:
 		return      # in the lift: nothing to do but study the ceiling
@@ -3078,6 +3122,8 @@ func leave_room(p) -> void:
 			complain(p, str(res["complaint"]), -float(res["happy"]))
 	p.needs[p.need] = minf(100.0, float(p.needs[p.need]) + gain)
 	p.happy = clampf(p.happy + joy, 0.0, 100.0)
+	if ledger_on:
+		led("joy from the " + str(DEFS[r.type]["name"]), joy)
 	r.served += 1
 	price *= spend
 	if price != 0.0:

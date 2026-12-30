@@ -70,6 +70,7 @@ func show_offer() -> void:
 	if c.is_empty():
 		visible = false
 		return
+	g.charters.measure(g)      # the fee and a few of the conditions are written for the ship
 	var taken: bool = g.charters.taken
 	lbl_kicker.text = "COMMISSION ACCEPTED" if taken else "A COMMISSION  -  BY THE MORNING POST"
 	lbl_title.text = str(c["title"])
@@ -80,10 +81,10 @@ func show_offer() -> void:
 		child.queue_free()
 	for cond in c["conds"]:
 		var l := _label(box_conds, 15, UITheme.CREAM)
-		l.text = "-  %s: %s" % [str(cond[3]), str(cond[4])]
+		l.text = "-  %s: %s" % [str(cond[3]), g.charters.want_text(c, cond, g.charters.size)]
 	lbl_terms.text = str(c.get("terms", ""))
 	lbl_terms.visible = lbl_terms.text != ""
-	lbl_money.text = "Keep every condition and the fee is %s, paid when you are home. Miss one and it is a forfeit of %s and %d reputation." % [g.charters.cash(c["fee"]), g.charters.cash(c["forfeit"]), int(c["rep"])]
+	lbl_money.text = "Keep every condition and the fee is %s for the %d days now planned, paid when you are home: a longer route pays more. Miss one and it is a forfeit of %s and %d reputation." % [g.charters.cash(g.charters.fee()), g.charters.days, g.charters.cash(g.charters.forfeit()), int(c["rep"])]
 	var can: bool = not taken and g.phase == g.PH_PORT
 	btn_accept.visible = can
 	btn_decline.visible = can

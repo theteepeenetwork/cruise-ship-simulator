@@ -90,6 +90,82 @@ func input_self_test() -> void:
 	print("INPUT SELF-TEST: ", "PASS" if ok else "FAIL")
 
 
+func old_saves(dirs: PackedStringArray) -> void:
+	# --autotest --oldsaves=<folder>;<folder>: every save_N.json in each folder is loaded through the game's own loader and
+	# compared with what the file says. The saves are read where they lie (SaveGame.stem), and nothing is written anywhere.
+	var stem_was: String = SaveGame.stem
+	var bad := 0
+	var seen := 0
+	for dir in dirs:
+		SaveGame.stem = dir.replace("\\", "/").trim_suffix("/") + "/save_"
+		for slot in 4:
+			if not SaveGame.exists(slot):
+				continue
+			seen += 1
+			var raw: Dictionary = SaveGame.read(slot)
+			var name: String = SaveGame.path(slot)
+			g.phase = g.PH_PORT
+			g.money = -1.0
+			if raw.is_empty() or not g.load_game(slot):
+				bad += 1
+				print("OLDSAVE FAIL  %s: the loader would not take it" % name)
+				continue
+			var wrong: Array = []
+			if not is_equal_approx(g.money, float(raw.get("money", 0.0))):
+				wrong.append("money %s against %s" % [g.money, raw.get("money")])
+			if g.voyage != int(raw.get("voyage", 0)):
+				wrong.append("cruise %d against %s" % [g.voyage, raw.get("voyage")])
+			if not is_equal_approx(g.reputation, float(raw.get("reputation", 0.0))):
+				wrong.append("reputation %s against %s" % [g.reputation, raw.get("reputation")])
+			var want_rooms: Array = []
+			for it in raw.get("rooms", []):
+				want_rooms.append("%s@%s d%d" % [it.get("type"), str(SaveGame.cell_from(it.get("cell", [0, 0]))), int(it.get("door", 0))])
+			var got_rooms: Array = []
+			for r in g.rooms:
+				got_rooms.append("%s@%s d%d" % [r.type, str(r.rect.position), r.door])
+			want_rooms.sort()
+			got_rooms.sort()
+			if want_rooms != got_rooms:
+				wrong.append("rooms: %d saved, %d loaded" % [want_rooms.size(), got_rooms.size()])
+			var want_crew: Array = []
+			if raw.get("crew") is Array:
+				for c in raw["crew"]:
+					want_crew.append("%s|%s|%.2f|%d" % [c.get("name"), c.get("job"), float(c.get("wage", 0.0)), int(c.get("trips", 0))])
+			var got_crew: Array = []
+			for c in g.crew:
+				got_crew.append("%s|%s|%.2f|%d" % [c.name, c.role, c.wage, c.trips])
+			want_crew.sort()
+			got_crew.sort()
+			if raw.get("crew") is Array and want_crew != got_crew:
+				wrong.append("crew: %d saved, %d loaded" % [want_crew.size(), got_crew.size()])
+			elif not (raw.get("crew") is Array) and g.crew.size() != int(raw.get("stewards", 0)) + int(raw.get("cleaners", 0)) + int(raw.get("engineers", 0)) + int(raw.get("officers", 0)):
+				wrong.append("crew: %d loaded against the old head counts" % g.crew.size())
+			var levels: Dictionary = {}
+			if raw.get("refit") is Dictionary and (raw["refit"] as Dictionary).get("levels") is Dictionary:
+				levels = raw["refit"]["levels"]
+			var lv_text := ""
+			for u in g.refit.UPGRADES:
+				var id: String = u["id"]
+				var want: int = int(levels.get(id, 0))
+				lv_text += "%s %d " % [id, g.refit.level(id)]
+				if g.refit.level(id) != want:
+					wrong.append("refit %s at %d against %d" % [id, g.refit.level(id), want])
+			if g.refit.level("tenders") != 0 and not levels.has("tenders"):
+				wrong.append("tenders at %d in a save that never had them" % g.refit.level("tenders"))
+			var had_charter: bool = raw.get("charters") is Dictionary
+			if not had_charter and (g.charters.offer != "" or g.charters.taken or g.charters.won + g.charters.lost != 0 or g.charters.size != 0):
+				wrong.append("a charter (%s) in a save that never had one" % g.charters.offer)
+			if g.prov.capacity != 360.0 + g.refit.value("hold_bonus"):
+				wrong.append("hold of %d against %d" % [int(g.prov.capacity), int(360.0 + g.refit.value("hold_bonus"))])
+			seen += 0
+			if not wrong.is_empty():
+				bad += 1
+			print("OLDSAVE %s  %s: cruise %d, $%d, %d rooms, %d beds, %d crew, %d seats, hold %d; refit %s; tenders %d; charter %s%s" % ["PASS" if wrong.is_empty() else "FAIL", name, g.voyage + 1, int(g.money), g.rooms.size(), g.total_beds(), g.crew.size(), g.pax_limit(), int(g.prov.capacity),
+				lv_text.strip_edges(), g.refit.level("tenders"), ("\"%s\"" % g.charters.offer) if g.charters.offer != "" else "none", "" if wrong.is_empty() else "\n     " + "; ".join(PackedStringArray(wrong))])
+	SaveGame.stem = stem_was
+	print("OLDSAVES: %s  (%d saves read, %d did not come back whole)" % ["PASS" if bad == 0 and seen > 0 else "FAIL", seen, bad])
+
+
 func save_self_test() -> void:
 	# Save the demo ship, wreck it, load it back and compare.
 	g.prices.set_level("bar", 3)
@@ -2813,16 +2889,27 @@ func charter_self_test() -> void:
 	var live = Charters.new()
 	live.setup(PackedStringArray(["--seed=7", "--charters"]), true)
 	off_ok = off_ok and live.on and live.auto and live.quiet
-	# ---- the letters: eight of them, fees from $6,000 to $20,000, a quarter of it forfeit with 3 to 6 reputation
+	# ---- the letters: eight of them, a fee that follows the ship and the length of the cruise, a quarter of it forfeit with 3 to 6 reputation
 	var data_ok: bool = Charters.CHARTERS.size() == 8
 	var ids := {}
 	for c in Charters.CHARTERS:
 		ids[str(c["id"])] = true
-		data_ok = data_ok and float(c["fee"]) >= 6000.0 and float(c["fee"]) <= 20000.0 and is_equal_approx(float(c["forfeit"]), float(c["fee"]) * 0.25) and float(c["rep"]) >= 3.0 and float(c["rep"]) <= 6.0 \
+		data_ok = data_ok and not c.has("fee") and float(c["worth"]) >= 0.9 and float(c["worth"]) <= 2.0 and Charters.fee_for(c, 40) >= 3600.0 and Charters.fee_for(c, 40) <= 8000.0 and Charters.fee_for(c, 200) >= 26600.0 and Charters.fee_for(c, 200) <= 59200.0 \
+			and is_equal_approx(Charters.forfeit_for(c, 132, 5), Charters.fee_for(c, 132, 5) * 0.25) and Charters.fee_for(c, 72, 7) > Charters.fee_for(c, 72, 3) and Charters.fee_for(c, 72, 3) == Charters.fee_for(c, 72) and float(c["rep"]) >= 3.0 and float(c["rep"]) <= 6.0 \
 			and not (c["conds"] as Array).is_empty() and str(c["letter"]).length() > 80 and str(c["accept"]) != "" and Charters.find(str(c["id"])) == c
 		for cond in c["conds"]:
 			data_ok = data_ok and (cond as Array).size() == 6 and (str(cond[1]) == ">=" or str(cond[1]) == "<=")
 	data_ok = data_ok and ids.size() == 8 and Charters.find("nobody").is_empty() and Charters.cash(16000.0) == "$16,000" and Charters.cash(1750.0) == "$1,750"
+	# The sums themselves: $160 a seat past the first 15 (never fewer than 12 seats' worth), times the worth, times (days + 3) / 6, to the nearest $200.
+	var coupon: Dictionary = Charters.find("thrift")
+	data_ok = data_ok and Charters.fee_for(coupon, 40) == 4800.0 and Charters.fee_for(coupon, 200) == 35600.0 and Charters.fee_for(coupon, 200, 7) == 59200.0 and Charters.fee_for(coupon, 10) == 2400.0 and Charters.fee_for(coupon, 27) == 2400.0 \
+		and Charters.fee_for(coupon, 40, 99) == Charters.fee_for(coupon, 40, Ports.MAX_DAYS) and Charters.fee_for(Charters.find("recluse"), 40) == 8000.0 and Charters.forfeit_for(coupon, 40) == 1200.0
+	# And the conditions that follow the ship: an eighth of her seats may come home furious, a hundredth ill or broken, and three tickets wanted for every ten seats.
+	var maps: Dictionary = Charters.find("cartographers")
+	var stones: Dictionary = Charters.find("antiquarians")
+	data_ok = data_ok and Charters.need_of(maps, maps["conds"][1], 40) == 5.0 and Charters.need_of(maps, maps["conds"][1], 200) == 25.0 and Charters.need_of(maps, maps["conds"][0], 200) == 7.0 \
+		and Charters.want_text(maps, maps["conds"][1], 200) == "25 or fewer" and Charters.want_text(maps, maps["conds"][1], 7) == "none" and Charters.want_text(maps, maps["conds"][0], 200) == "7 days or more" \
+		and Charters.need_of(stones, stones["conds"][1], 40) == 24.0 and Charters.need_of(stones, stones["conds"][1], 200) == 60.0 and Charters.want_text(stones, stones["conds"][1], 200) == "60 or more" and Charters.want_text(stones, stones["conds"][1], 40) == "24 or more"
 	# ---- the post: from the third rank, on dice of its own, and never the same letter twice running
 	var desk := Desk.new()
 	var ch = Charters.new()
@@ -2867,8 +2954,12 @@ func charter_self_test() -> void:
 	g.lbl_tannoy.text = ""
 	ch.offer = "thrift"
 	ch.taken = false
+	ch.size = 0      # a letter with no size is measured when it is first read
 	var ask: Array = ch.rows(g)
-	var answer_ok: bool = ask.size() == 1 and str(ask[0][0]) == "Charter offered" and str(ask[0][1]) == "The Coupon Club, $7,000" and ch.act(g) == "Read the letter" and ch.note(g).begins_with("A charter is on offer: The Coupon Club, for $7,000.") \
+	var tf: float = Charters.fee_for(coupon, g.ship_size(), Ports.plan_days(g.stops).size())
+	var tf_text: String = Charters.cash(tf)
+	var answer_ok: bool = ch.size == g.ship_size() and ch.days == Ports.plan_days(g.stops).size() and ch.fee() == tf and tf >= 2400.0 and ch.forfeit() == tf * 0.25 \
+		and ask.size() == 1 and str(ask[0][0]) == "Charter offered" and str(ask[0][1]) == "The Coupon Club, " + tf_text and ch.act(g) == "Read the letter" and ch.note(g).begins_with("A charter is on offer: The Coupon Club, for %s." % tf_text) \
 		and ch.shelf_sub() == "A letter is waiting" and ch.pax_cap(g) == Charters.NO_CAP
 	ch.accept(g)
 	var terms: Array = ch.rows(g)
@@ -2882,6 +2973,28 @@ func charter_self_test() -> void:
 	ch.offer = "thrift"
 	ch.sail(g)      # unanswered: gone
 	answer_ok = answer_ok and ch.offer == "" and not ch.taken
+	# The fee follows the route while she is in port, and the ship that sails if she has been cut down since the letter came.
+	ch.offer = "thrift"
+	ch.taken = true
+	var route_was: Array = g.stops.duplicate()
+	g.stops = []
+	var short_fee: float = ch.fee() if ch.rows(g).size() > 0 else -1.0
+	g.stops = route_was
+	ch.measure(g)
+	answer_ok = answer_ok and short_fee == Charters.fee_for(coupon, g.ship_size(), Ports.plan_days([]).size()) and short_fee < tf and ch.fee() == tf
+	ch.size = g.ship_size() + 40      # as if the letter had come to a bigger ship
+	var big_fee: float = ch.fee()
+	ch.sail(g)
+	answer_ok = answer_ok and big_fee > tf and ch.size == g.ship_size() and ch.fee() == tf
+	g.phase = g.PH_SEA
+	g.stops = []
+	ch.measure(g)      # at sea the length is settled: a route planned for next time changes nothing
+	answer_ok = answer_ok and ch.fee() == tf
+	g.stops = route_was
+	g.phase = g.PH_PORT
+	g.closed_until.clear()
+	ch.offer = ""
+	ch.taken = false
 	# ---- the two that change the cruise: a padlocked Bar and Casino, and four tickets in ten left in the drawer
 	g.reputation = 80.0
 	g.demand = 1.0
@@ -2903,10 +3016,36 @@ func charter_self_test() -> void:
 	ch.taken = false
 	ch.lock_up(g)
 	cruise_ok = cruise_ok and g.closed_until.is_empty() and g.room_open(bar) == open_was
+	# The forecast knows what a padlock costs: about half of what the shut rooms take, and nothing for any other commission or one not yet accepted.
+	ch.offer = "temperance"
+	ch.taken = false
+	ch.settled = false
+	var open_in: float = float(g.forecast()["income"])
+	var all_w := 0.0
+	var shut_w := 0.0
+	for r in g.rooms:
+		all_w += float(Charters.TAKINGS.get(r.type, 0.0))
+		shut_w += float(Charters.TAKINGS.get(r.type, 0.0)) if (r.type == "bar" or r.type == "casino") else 0.0
+	cruise_ok = cruise_ok and ch.spend_share(g) == 1.0
+	ch.taken = true
+	var dry: float = ch.spend_share(g)
+	var dry_in: float = float(g.forecast()["income"])
+	var fc_days: int = Ports.plan_days(g.stops).size()
+	cruise_ok = cruise_ok and shut_w > 0.0 and is_equal_approx(dry, 1.0 - 0.5 * shut_w / all_w) and dry < 1.0 and dry > 0.5 and absf((open_in - dry_in) - int(g.forecast()["pax"]) * fc_days * 28.0 * (1.0 - dry)) < 1.0
+	ch.offer = "thrift"
+	cruise_ok = cruise_ok and ch.spend_share(g) == 1.0 and is_equal_approx(float(g.forecast()["income"]), open_in)
+	ch.offer = "temperance"
+	ch.settled = true
+	cruise_ok = cruise_ok and ch.spend_share(g) == 1.0
+	ch.settled = false
+	ch.taken = false
 	# ---- the judging: every condition kept, or the first one missed, in a few words
 	var duchess: Dictionary = Charters.find("duchess")
-	var judge_ok: bool = Charters.judge(duchess, {"suite_happy": 6, "rating": 85.0, "rowdy": 0}) == "" and Charters.judge(duchess, {"suite_happy": 6, "rating": 85.0, "rowdy": 2}) == "2 singing" \
-		and Charters.judge(duchess, {"suite_happy": 5, "rating": 99.0, "rowdy": 0}) == "5 Suite guests happy" and Charters.judge(duchess, {"suite_happy": 6, "rating": 84.9, "rowdy": 0}) == "rating 84%" \
+	var judge_ok: bool = Charters.judge(duchess, {"suite_happy": 6, "rating": 75.0, "sang_on": 0, "rowdy": 9}) == "" and Charters.judge(duchess, {"suite_happy": 6, "rating": 85.0, "sang_on": 2}) == "2 left singing" \
+		and Charters.judge(duchess, {"suite_happy": 5, "rating": 99.0, "sang_on": 0}) == "5 Suite guests happy" and Charters.judge(duchess, {"suite_happy": 6, "rating": 74.9, "sang_on": 0}) == "rating 74%" \
+		and Charters.judge(maps, {"days": 7, "furious": 5}, 40) == "" and Charters.judge(maps, {"days": 7, "furious": 6}, 40) == "6 furious" and Charters.judge(maps, {"days": 7, "furious": 25}, 200) == "" and Charters.judge(maps, {"days": 7, "furious": 26}, 200) == "26 furious" \
+		and Charters.judge(Charters.find("inspectors"), {"ill": 2, "breakdowns": 2, "rating": 70.0}, 200) == "" and Charters.judge(Charters.find("inspectors"), {"ill": 0, "breakdowns": 3, "rating": 80.0}, 200) == "3 breakdowns" and Charters.judge(Charters.find("inspectors"), {"ill": 1, "breakdowns": 0, "rating": 80.0}, 99) == "1 taken ill" \
+		and Charters.judge(stones, {"ruins_ports": 2, "tours_sold": 59}, 200) == "59 excursion tickets" and Charters.judge(stones, {"ruins_ports": 2, "tours_sold": 60, "rating": 60.0}, 200) == "" and Charters.judge(stones, {"ruins_ports": 2, "tours_sold": 24, "rating": 60.0}, 40) == "" and Charters.judge(stones, {"ruins_ports": 2, "tours_sold": 24, "rating": 2.0}, 40) == "rating 2%" \
 		and Charters.judge(Charters.find("storm"), {"storm_through": 0, "rating": 90.0}) == "went round the storm" and Charters.judge(Charters.find("storm"), {"storm_through": 1, "rating": 65.0}) == "" \
 		and Charters.judge(Charters.find("cartographers"), {"days": 7, "furious": 0}) == "" and Charters.judge(Charters.find("cartographers"), {"days": 6, "furious": 0}) == "6 days" \
 		and Charters.judge(Charters.find("inspectors"), {"ill": 0, "breakdowns": 1, "rating": 80.0}) == "1 breakdowns" and Charters.judge(Charters.find("antiquarians"), {"ruins_ports": 2, "tours_sold": 23}) == "23 excursion tickets" \
@@ -2922,16 +3061,45 @@ func charter_self_test() -> void:
 	ch.lost = 0
 	ch.earned = 0.0
 	var purse: float = g.money
+	ch.measure(g)
 	var kept_line: String = ch.settle(g)
-	var pay_ok: bool = kept_line == "Charter kept: The Coupon Club. Fee of $7,000 paid.\n" and is_equal_approx(g.money, purse + 7000.0) and g.reputation == 70.0 and ch.won == 1 and ch.lost == 0 and ch.earned == 7000.0 \
-		and ch.settle(g) == "" and is_equal_approx(g.money, purse + 7000.0) and ch.result == {"id": "thrift", "kept": true, "miss": ""}
+	var pay_ok: bool = ch.fee() == tf and kept_line == "Charter kept: The Coupon Club. Fee of %s paid.\n" % tf_text and is_equal_approx(g.money, purse + tf) and g.reputation == 70.0 and ch.won == 1 and ch.lost == 0 and ch.earned == tf \
+		and ch.settle(g) == "" and is_equal_approx(g.money, purse + tf) and ch.result == {"id": "thrift", "kept": true, "miss": ""}
 	ch.settled = false
 	ch.fare = 2
 	var lost_line: String = ch.settle(g)
-	pay_ok = pay_ok and lost_line == "Charter lost: The Coupon Club (fares were not Cheap). Forfeit $1,750 and 3 reputation.\n" and is_equal_approx(g.money, purse + 7000.0 - 1750.0) and is_equal_approx(g.reputation, 67.0) \
-		and is_equal_approx(g.demand, 0.87) and ch.won == 1 and ch.lost == 1 and int(g.career_stats(true)["charters_won"]) == 1 and int(g.career_stats(true)["charters_lost"]) == 1 and float(g.career_stats(true)["charters_fees"]) == 7000.0
+	pay_ok = pay_ok and lost_line == "Charter lost: The Coupon Club (fares were not Cheap). Forfeit %s and 3 reputation.\n" % Charters.cash(tf * 0.25) and is_equal_approx(g.money, purse + tf - tf * 0.25) and is_equal_approx(g.reputation, 67.0) \
+		and is_equal_approx(g.demand, 0.87) and ch.won == 1 and ch.lost == 1 and int(g.career_stats(true)["charters_won"]) == 1 and int(g.career_stats(true)["charters_lost"]) == 1 and float(g.career_stats(true)["charters_fees"]) == tf
+	# The Duchess is accepted and the Suites are then bulldozed (this ship has none): lost, in so many words, and nothing falls over.
+	ch.offer = "duchess"
+	ch.taken = true
+	ch.settled = false
+	var purse_d: float = g.money
+	var no_suites: String = ch.settle(g)
+	pay_ok = pay_ok and g.count_rooms("suite") == 0 and no_suites.begins_with("Charter lost: The Duchess's Birthday (0 Suite guests happy). Forfeit ") and is_equal_approx(g.money, purse_d - ch.forfeit()) and ch.lost == 2
+	ch.lost = 1
+	g.money = purse_d
+	g.reputation = 67.0
+	g.demand = 0.87
+	# Declining for ever: fifty homecomings, fifty letters sent back. The post keeps coming, never the same letter twice running, and the tally does not move.
+	var postman = Charters.new()
+	postman.setup(PackedStringArray(["--seed=7"]), true)
+	postman.on = true
+	postman.auto = true      # any rank
+	var came := 0
+	var twice := 0
+	var prev_letter := ""
+	for i in 50:
+		postman.home(g)
+		came += 1 if postman.offer != "" else 0
+		twice += 1 if postman.offer == prev_letter else 0
+		prev_letter = postman.offer
+		var asked: float = postman.fee() if postman.rows(g).size() == 1 else -1.0
+		postman.decline(g)
+		pay_ok = pay_ok and asked > 0.0 and postman.offer == "" and postman.rows(g).is_empty() and postman.settle(g) == "" and postman.pax_cap(g) == Charters.NO_CAP
+	pay_ok = pay_ok and came == 50 and twice == 0 and postman.won == 0 and postman.lost == 0 and postman.earned == 0.0 and is_equal_approx(g.money, purse_d)
 	g.open_career()      # and the Goals panel keeps the tally
-	pay_ok = pay_ok and g.career_panel.lbl_summary.text.contains(" Charters kept: 1 of 2, for ") and g.career_panel.lbl_summary.text.contains("7,000")
+	pay_ok = pay_ok and g.career_panel.lbl_summary.text.contains(" Charters kept: 1 of 2, for ") and g.career_panel.lbl_summary.text.contains(tf_text)
 	g.career_panel.visible = false
 	g.money = purse
 	# A real end of cruise: ten contented passengers walk off a cruise too short for the Cartographers, and the report says so.
@@ -2942,7 +3110,7 @@ func charter_self_test() -> void:
 	var crowd: Array = [80, 80, 80, 80, 80, 80, 80, 80, 80, 80]
 	var home_rep: float = gangway(crowd, 0, null)
 	var days: int = g.schedule.size()
-	pay_ok = pay_ok and days < 7 and g.last_report.contains("Charter lost: The Long Way Round (%d days). Forfeit $3,000 and 4 reputation." % days) and is_equal_approx(home_rep, 0.6 * 80.0 + 0.4 * 60.0 - 4.0) and ch.lost == 2 and ch.settled
+	pay_ok = pay_ok and days < 7 and g.last_report.contains("Charter lost: The Long Way Round (%d days). Forfeit %s and 4 reputation." % [days, Charters.cash(ch.forfeit())]) and ch.forfeit() == Charters.forfeit_for(maps, g.ship_size(), ch.days) and ch.forfeit() >= 600.0 and is_equal_approx(home_rep, 0.6 * 80.0 + 0.4 * 60.0 - 4.0) and ch.lost == 2 and ch.settled
 	g.phase = g.PH_SEA
 	ch.settled = false
 	ch.offer = "inspectors"
@@ -2951,7 +3119,7 @@ func charter_self_test() -> void:
 	var live_rows: Array = ch.rows(g)
 	g.v_ill = 3
 	var ill_rows: Array = ch.rows(g)
-	var words_ok: bool = live_rows.size() == 4 and str(live_rows[1][1]) == "nobody" and not live_rows[1][2] and str(ill_rows[1][1]) == "nobody: 3 so far" and ill_rows[1][2] and not ill_rows[2][2] and str(ill_rows[3][1]) == "75% or better"
+	var words_ok: bool = live_rows.size() == 4 and str(live_rows[1][1]) == "nobody" and not live_rows[1][2] and str(ill_rows[1][1]) == "nobody: 3 so far" and ill_rows[1][2] and not ill_rows[2][2] and str(ill_rows[3][1]) == "70% or better"
 	g.v_ill = 0
 	g.phase = g.PH_PORT
 	ch.offer = ""
@@ -2966,9 +3134,11 @@ func charter_self_test() -> void:
 	var state: Dictionary = ch.save_state()
 	var back = Charters.new()
 	back.load_state(state)
-	var save_ok: bool = back.offer == "duchess" and back.taken and back.last == "duchess" and back.won == ch.won and back.lost == ch.lost and back.earned == ch.earned and back.fare == 1
+	var save_ok: bool = back.offer == "duchess" and back.taken and back.last == "duchess" and back.won == ch.won and back.lost == ch.lost and back.earned == ch.earned and back.fare == 1 and int(state["size"]) == ch.size and back.size == ch.size and ch.size > 0
 	back.load_state({})
-	save_ok = save_ok and back.offer == "" and not back.taken and back.won == 0 and back.lost == 0 and back.earned == 0.0 and back.fare == 2
+	save_ok = save_ok and back.offer == "" and not back.taken and back.won == 0 and back.lost == 0 and back.earned == 0.0 and back.fare == 2 and back.size == 0
+	back.load_state({"offer": "thrift", "size": "enormous"})      # a letter saved before fees followed the ship: she is measured when it is next read
+	save_ok = save_ok and back.offer == "thrift" and back.size == 0 and back.rows(g).size() == 1 and back.size == g.ship_size() and back.fee() == tf
 	back.load_state({"offer": "the moon", "taken": true, "won": -4, "lost": "lots", "earned": -1.0})
 	save_ok = save_ok and back.offer == "" and not back.taken and back.won == 0 and back.lost == 0 and back.earned == 0.0
 	var data: Dictionary = g.save_data()

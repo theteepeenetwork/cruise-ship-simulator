@@ -1,0 +1,583 @@
+extends "res://tests/playtester_weather.gd"
+# Cruise Shipulator - the late game, played by a pilot made of code.
+#
+# Run in a real window:
+#   godot --path . -- --playtest=lategame --silent
+#
+# It starts where a long game ends up: the big two-deck test ship (the careless one, which
+# has deck to spare), Lifeboats at their largest, and $60,000. With real mouse events, the
+# way tests/playtester_voyage.gd plays the rest, it builds Cabin Blocks past the lifeboat
+# seats and reads the build card and the tannoy; reads what the Cruise button has to say
+# when there are no bigger boats to buy; buys Tenders in Dry Dock; opens the chart, finds a
+# port still too small and one reached by tender, and plans a route through it; sails it;
+# comes home to a commission that opens by itself, accepts it with a click, sails again and
+# reads its conditions at sea and its line in the report; reads the tally in the Goals
+# footer; then saves, starts a New game and loads the save back.
+# All along it checks that nothing lies over anything else, that every announcement fits
+# the banner and that every panel is inside 1280x764.
+# What it SETS UP rather than waits for is printed as LATEGAME SETUP lines.
+# Screenshots go to lategame_NN_name.png in the project folder (git ignores them), and its
+# saves to a "playtest" folder of their own, which it removes.
+
+const Charters = preload("res://scripts/charters.gd")
+const Seats = preload("res://scripts/seats.gd")
+
+const LATE_STEPS := {
+	1: "Cabin Blocks past the lifeboat seats: the build card, the tannoy",
+	2: "The Cruise button when there are no bigger boats to buy",
+	3: "Dry Dock: the bigger Hold, and two sets of Tenders",
+	4: "The chart: a port too small, a port by tender, a route",
+	5: "The provisions for 200, and a cruise that anchors off",
+	6: "A commission opens by itself, and is accepted with a click",
+	7: "The chartered cruise: conditions at sea, the report's line",
+	8: "The Goals footer, then save, New game and load",
+}
+const LETTER := "inspectors"
+const LIMIT := 1500.0      # two cruises with most of 200 aboard take longer than the voyage pilot's quarter of an hour
+
+var fee := 0.0
+var kept := false
+
+
+func _ready() -> void:
+	steps = LATE_STEPS
+	tag = "LATEGAME"
+	stem = "lategame"
+	run()
+
+
+func _process(delta: float) -> void:
+	t += delta
+	listen()
+	if t > LIMIT and not over:
+		check(false, "ran out of time (%d minutes)" % int(LIMIT / 60.0))
+		finish()
+
+
+# ---------------------------------------------------------------- reading the screen
+func no_overlap(things: Array, what: String) -> void:
+	# [name, Control] pairs: where each puts its ink, none may lie on another, and all must be on screen.
+	var clash := ""
+	var off := ""
+	for i in things.size():
+		var a: Rect2 = ink_of(things[i][1])
+		if not SCREEN.encloses(a):
+			off += "%s %s; " % [things[i][0], str(a)]
+		for j in range(i + 1, things.size()):
+			if a.intersects(ink_of(things[j][1])):
+				clash += "%s on %s; " % [things[i][0], things[j][0]]
+	check(clash == "", "%s: nothing lies on anything else (%d things)%s" % [what, things.size(), "" if clash == "" else ": " + clash])
+	check(off == "", "%s: all of it is inside 1280x764%s" % [what, "" if off == "" else ": " + off])
+
+
+func ink_of(c: Control) -> Rect2:
+	# A label that wraps is as tall as its lines; one that does not is as wide as its words.
+	if c is Label and c.autowrap_mode != TextServer.AUTOWRAP_OFF:
+		var f: Font = c.get_theme_font("font")
+		var fs: int = c.get_theme_font_size("font_size")
+		var sz: Vector2 = f.get_multiline_string_size(c.text, HORIZONTAL_ALIGNMENT_LEFT, c.size.x, fs)
+		return Rect2(c.global_position, Vector2(minf(sz.x, c.size.x), sz.y))
+	return ink(c)
+
+
+func fits_box(l: Label, what: String) -> void:
+	# A label with a box of a fixed size: do its words fit inside it?
+	var r: Rect2 = ink_of(l)
+	check(r.size.y <= l.size.y + 2.0 and r.size.x <= l.size.x + 2.0, "%s fits its box (%d by %d px of words in %d by %d)" % [what, int(r.size.x), int(r.size.y), int(l.size.x), int(l.size.y)])
+
+
+func free_spot(type: String) -> Vector2i:
+	# Somewhere on the main deck the room in hand would fit, clear of the panels, as a player would find by eye.
+	for y in range(3, 16):
+		for x in range(8, 31):
+			var c := Vector2i(x, y)
+			var px: Vector2 = tile_px(c)
+			if px.x > 880.0 or px.y < 150.0 or px.y > 600.0:
+				continue
+			if g.can_place(type, c, g.door):
+				return c
+	return Vector2i(-1, -1)
+
+
+func open_shelf() -> void:
+	if g.menu.open != "cruise":
+		await click_ctrl(g.menu.btn["cruise"], "Cruise on the bottom bar")
+		await sleep(0.4)
+	check(g.menu.open == "cruise", "the Cruise shelf is open")
+
+
+func shut_shelf() -> void:
+	if g.menu.open != "":
+		await click_ctrl(g.menu.btn[g.menu.open], "%s again, to put the shelf away" % str(g.menu.open).capitalize())
+		await sleep(0.3)
+
+
+func board(what: String) -> bool:
+	# Board, pressed until the ship sails: a warning costs one press, and is read out.
+	await click_ctrl(g.menu.btn["board"], "BOARD")
+	await sleep(0.5)
+	var presses := 1
+	while g.phase == g.PH_PORT and presses < 5:
+		note("%s: press %d of Board did not sail. The tannoy said: \"%s\"" % [what, presses, g.tannoy.text])
+		banner_whole("Board's warning")
+		if g.prov_panel.visible:
+			await click_ctrl(g.prov_panel.btn_done, "Done, on the provisions panel Board opened")
+		await click_ctrl(g.menu.btn["board"], "BOARD, press %d" % (presses + 1))
+		await sleep(0.5)
+		presses += 1
+	return check(g.phase != g.PH_PORT, "%s: the cruise starts (after %d presses)" % [what, presses])
+
+
+# ================================================================ the session
+func run() -> void:
+	Input.warp_mouse(Vector2(640.0, 400.0))
+	await sleep(1.5)
+	step = 1
+	if not check(g.phase == g.PH_PORT and g.upper_deck and g.total_beds() == 200 and g.refit.is_maxed("lifeboats") and g.refit.is_maxed("hull") and g.pax_limit() == 200,
+			"started in port on the big two-deck test ship (--bigship=careless): %d beds, %d lifeboat seats, hull and Lifeboats at their largest" % [g.total_beds(), g.pax_limit()]):
+		finish()
+		return
+	g.money = 60000.0
+	faked("the purse holds $60,000 (g.money)")
+	for goal in g.career.GOALS:      # far enough up the ladder for the post to bring commissions
+		if g.career.rank() < Charters.FROM_RANK - 1:
+			g.career.done[goal["id"]] = true
+	faked("enough goals are ticked off for the rank of %s (career.done), which is when commissions start to come" % g.career.rank_name())
+	g.charters.forced = LETTER
+	faked("the post will bring one particular letter, The Spotless Voyage (charters.forced), so that its conditions can be read at sea")
+	g.weather.force = Weather.CALM
+	faked("every forecast is calm (weather.force = CALM): this session is not about the weather")
+	await frames(4)
+	say("Ship: %d rooms, %d beds, %d seats, %d crew, $%d. Top bar: %s" % [g.rooms.size(), g.total_beds(), g.pax_limit(), g.crew.size(), int(g.money), g.lbl_status.text])
+	await shot("start")
+	await step_build()
+	await step_cruise_button()
+	await step_dock()
+	await step_chart()
+	await step_first_cruise()
+	if g.phase != g.PH_REPORT:
+		finish()
+		return
+	await step_letter()
+	await step_chartered()
+	if g.phase != g.PH_REPORT:
+		finish()
+		return
+	await step_goals_and_save()
+	finish()
+
+
+func step_build() -> void:
+	begin(1)
+	top_bar_clear("in port")
+	await click_ctrl(g.menu.btn["build"], "Build on the bottom bar")
+	await sleep(0.3)
+	var tile = g.menu.tiles["cabins"]
+	await click_ctrl(tile, "the Cabin Block tile on the shelf")
+	await sleep(0.4)
+	if not check(g.tool == "cabins" and g.details.visible and g.details.mode == "build", "a Cabin Block is in hand and the info box describes it"):
+		return
+	var r: Dictionary = rows()
+	check(str(r.get("Lifeboat seats", "")) == "200, beds 200", "the card's Lifeboat seats row reads \"%s\"" % r.get("Lifeboat seats", "(missing)"))
+	var card: Dictionary = Seats.card(g, "cabins")
+	var para := ""
+	for line in r["text"]:
+		if str(line).begins_with("No seat for these beds"):
+			para = str(line)
+	check(para == str(card["note"]) and para.ends_with("The yard sells no bigger lifeboats.") and not para.contains("Dry Dock has more seats"), "and under it: \"%s\"" % para)
+	details_fit("Cabin Block in hand, beds at the seats")
+	check(g.details.global_position.y + g.details.size.y <= g.menu.shelves["build"].global_position.y, "the info box ends above the Build shelf (%d of %d)" % [int(g.details.global_position.y + g.details.size.y), int(g.menu.shelves["build"].global_position.y)])
+	await shot("card_at_the_limit")
+	var mark: String = newest()
+	var built := 0
+	for i in 2:
+		var spot: Vector2i = free_spot("cabins")
+		if not check(spot.x >= 0, "there is room on the main deck for Cabin Block %d" % (i + 1)):
+			break
+		await point_at(tile_px(spot))
+		await move(tile_px(spot) + Vector2(2, 0))
+		await move(tile_px(spot))
+		check(g.hover == spot and g.can_place("cabins", spot, g.door), "the pointer is over %s and the ghost fits there" % str(spot))
+		check(get_viewport().gui_get_hovered_control() == null, "nothing lies over the deck there (found %s)" % under_pointer())
+		var beds: int = g.total_beds()
+		var money: float = g.money
+		await click_at(tile_px(spot), "the deck at %s, to place Cabin Block %d" % [str(spot), i + 1])
+		await sleep(0.5)
+		if check(g.total_beds() == beds + 4 and is_equal_approx(g.money, money - float(g.DEFS["cabins"]["cost"])), "a Cabin Block stands there: %d beds for %d seats, $%d paid" % [g.total_beds(), g.pax_limit(), int(g.DEFS["cabins"]["cost"])]):
+			built += 1
+		if i == 0:
+			var want: String = Seats.line(204, 200, true, 0.0)
+			check(g.tannoy.text == want and want == "That makes 204 beds for 200 lifeboat seats, and the yard sells no bigger boats. The law is unmoved by extra pillows.", "the tannoy says: \"%s\"" % g.tannoy.text)
+			banner_whole("the lifeboat announcement")
+			check(str(rows().get("Lifeboat seats", "")) == "200, beds 204", "the card follows: \"%s\"" % rows().get("Lifeboat seats", "(missing)"))
+			await shot("past_the_limit")
+	check(built == 2 and g.total_beds() == 208, "two built: %d beds" % g.total_beds())
+	var times := 0
+	for line in said_since(mark):
+		if line.contains("lifeboat seats"):
+			times += 1
+	check(times == 1, "the tannoy said it once, not once a block (%d times)" % times)
+	details_fit("Cabin Block in hand, beds past the seats")
+	var out: Vector2 = tile_px(Vector2i(20, 9))
+	await move(out)
+	await press(out, MOUSE_BUTTON_RIGHT)
+	check(g.tool == "", "a right-click puts the tool down")
+	await shut_shelf()
+	check(g.lbl_status.text.contains("Aboard 0 / 200 lifeboat seats"), "the top bar reads \"%s\"" % g.lbl_status.text)
+	top_bar_clear("beds past the seats")
+	await shot("two_blocks_too_many")
+
+
+func step_cruise_button() -> void:
+	begin(2)
+	var cb = g.menu.btn["cruise"]
+	var want: String = Seats.quiet_note(g)
+	await move(centre_of(cb))
+	await sleep(0.6)
+	check(want == "208 beds and 200 lifeboat seats, the most the yard sells. The spare beds sell only when demand is short.", "the note for the Cruise button is \"%s\"" % want)
+	check(g.menu.hovered == cb and cb.tip == want, "the Cruise button's tooltip reads \"%s\"" % cb.tip)
+	check(cb.badge == "!" and not cb.badge_hot, "it wears a quiet \"!\": there is nothing to buy, so nothing to shout about")
+	await shot("cruise_button_note")
+	await open_shelf()
+	var dock = g.menu.cruise["dock"]
+	check(dock.sub == "No bigger lifeboats", "Dry Dock on the shelf reads \"%s\"" % dock.sub)
+	check(g.menu.cruise["voyage"].sub == "Pick the route" and Seats.route_note(g) == "", "the route (%s) still takes her: \"%s\"" % [str(g.stops), g.menu.cruise["voyage"].sub])
+	var shelf: Array = []
+	for k in g.menu.cruise:
+		shelf.append([k, g.menu.cruise[k]])
+	no_overlap(shelf, "the Cruise shelf")
+	await move(centre_of(dock))
+	await sleep(0.6)
+	check(g.menu.hovered == dock and dock.tip == want, "Dry Dock's own tooltip says the same")
+	await shot("cruise_shelf")
+	var fr: Dictionary = await forecast_rows("208 beds, 200 seats")
+	check(str(fr.get("Passengers", "")).contains("for 208 beds"), "the forecast's Passengers row reads \"%s\"" % fr.get("Passengers", "(missing)"))
+	var tip := ""
+	for line in fr["text"]:
+		if str(line).contains("lifeboat"):
+			tip = str(line)
+	check(tip == g.boats_tip() and tip.ends_with("there are no bigger lifeboats to buy."), "and under it: \"%s\"" % tip)
+	await shot("forecast_past_the_seats")
+	await close_details()
+
+
+func step_dock() -> void:
+	begin(3)
+	await open_shelf()
+	await click_ctrl(g.menu.cruise["dock"], "Dry Dock on the shelf")
+	await sleep(0.5)
+	if not check(g.refit_panel.visible, "the Dry Dock opens"):
+		return
+	var boats: Dictionary = g.refit_panel.rows["lifeboats"]
+	check(boats["now"].text == "Seats for 200 passengers" and boats["next"].text == "Nothing left to bolt on" and boats["buy"].text == "Fitted" and boats["buy"].disabled, "the Lifeboats row reads \"%s\", \"%s\", and its button \"%s\"" % [boats["now"].text, boats["next"].text, boats["buy"].text])
+	var hold: Dictionary = g.refit_panel.rows["hold"]
+	check(g.refit.max_level("hold") == 5 and hold["now"].text == "Hold +1,640 units" and hold["buy"].text == "Fitted" and g.prov.capacity == 2000, "the Bigger Hold has five levels and is at the top: \"%s\", a hold of %d" % [hold["now"].text, g.prov.capacity])
+	var everything: Array = []
+	for id in g.refit_panel.rows:
+		var row: Dictionary = g.refit_panel.rows[id]
+		check(SCREEN.encloses(Rect2(row["panel"].global_position, row["panel"].size)), "the %s row is on screen" % id)
+		for k in ["now", "next"]:
+			fits_box(row[k], "%s: \"%s\"" % [id, row[k].text])
+		everything.append([id, row["panel"]])
+	everything.append(["Done", g.refit_panel.btn_done])
+	no_overlap(everything, "the Dry Dock's rows")
+	var t: Dictionary = g.refit_panel.rows["tenders"]
+	check(t["next"].text == "Anchor off ports up to 60 too small" and t["cost"].text == "$9,000", "the Tenders row offers \"%s\" for %s" % [t["next"].text, t["cost"].text])
+	await shot("dry_dock")
+	var money: float = g.money
+	await click_ctrl(t["buy"], "Buy, on the Tenders row")
+	await sleep(0.4)
+	check(g.refit.level("tenders") == 1 and is_equal_approx(g.money, money - 9000.0), "Tenders are fitted: $9,000 paid ($%d left)" % int(g.money))
+	check(t["now"].text == "Anchor off ports up to 60 too small" and t["next"].text == "Anchor off ports up to 150 too small" and t["cost"].text == "$16,000", "the row moves on: now \"%s\", next \"%s\" for %s" % [t["now"].text, t["next"].text, t["cost"].text])
+	await click_ctrl(t["buy"], "Buy again, on the Tenders row")
+	await sleep(0.4)
+	check(g.refit.is_maxed("tenders") and is_equal_approx(g.money, money - 25000.0) and Seats.reach(g) == 150, "and the bigger ones: $16,000 more ($%d left), a reach of %d" % [int(g.money), Seats.reach(g)])
+	check(t["buy"].text == "Fitted" and t["buy"].disabled and t["next"].text == "Nothing left to bolt on", "the row is finished: \"%s\"" % t["next"].text)
+	await shot("tenders_bought")
+	await click_ctrl(g.refit_panel.btn_done, "Done")
+	await sleep(0.5)
+	check(not g.refit_panel.visible, "the Dry Dock shuts")
+
+
+func hover_port(id: String) -> void:
+	var px: Vector2 = g.planner.global_position + g.planner._port_px(id)
+	await move(px + Vector2(3, 0))
+	await move(px)
+	await sleep(0.3)
+	check(g.planner.hovered == id, "the pointer is on %s" % Ports.get_port(id)["name"])
+
+
+func step_chart() -> void:
+	begin(4)
+	await open_shelf()
+	await click_ctrl(g.menu.cruise["voyage"], "Plan Voyage on the shelf")
+	await sleep(0.6)
+	var pl = g.planner
+	if not check(pl.visible, "the chart opens"):
+		return
+	check(pl.ship_text == "Ship carries 200 (208 beds, 200 lifeboat seats)" and pl.beds == 200 and pl.reach == 150, "its header says \"%s\"" % pl.ship_text)
+	var head := "Funds %s    %s    Reputation %d" % [pl._money(pl.money), pl.ship_text, int(round(pl.reputation))]
+	var head_end: float = 236.0 + pl.font.get_string_size(head, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+	check(head_end <= pl.MAP.end.x, "and all of the header is on its strip (\"%s\" ends at %d of %d)" % [head, int(head_end), int(pl.MAP.end.x)])
+	# A port she is too big for even with the boats running.
+	await hover_port("lilo_lagoon")
+	check(pl.lbl_port.text == "Lilo Lagoon" and pl.lbl_port_stats.text.contains("Takes ships up to 48. Yours carries 200: too big."), "Lilo Lagoon: \"%s\"" % pl.lbl_port_stats.text.replace("\n", " | "))
+	await shot("chart_too_small")
+	# And one she reaches by tender.
+	await hover_port("sangria_sands")
+	check(pl.lbl_port_stats.text.contains("(double, by tender)") and pl.lbl_port_stats.text.contains("Takes ships up to 120. Yours carries 200: by tender."), "Sangria Sands: \"%s\"" % pl.lbl_port_stats.text.replace("\n", " | "))
+	check(pl.lbl_excursions.text.begins_with("Excursions by tender, a quarter fewer seats"), "its excursions are headed \"%s\"" % pl.lbl_excursions.text.get_slice("\n", 0))
+	for l in [[pl.lbl_port_desc, "the port's description"], [pl.lbl_port_stats, "the port's figures"], [pl.lbl_excursions, "the excursions"]]:
+		fits_box(l[0], l[1])
+	if not pl.stops.is_empty():
+		await click_ctrl(pl.btn_clear, "Clear route")
+		await sleep(0.3)
+	check(pl.stops.is_empty(), "the route is cleared")
+	var px: Vector2 = pl.global_position + pl._port_px("sangria_sands")
+	await move(px)
+	await click_at(px, "Sangria Sands on the chart")
+	await sleep(0.4)
+	check(pl.stops == ["sangria_sands"], "Sangria Sands is on the route")
+	check(pl.lbl_days.text.contains("Sangria Sands  (by tender)"), "the itinerary reads: %s" % pl.lbl_days.text.strip_edges().replace("\n", " | "))
+	check(pl.lbl_problem.text == "" and not pl.btn_sail.disabled, "nothing is wrong with it, and it can be used")
+	for l in [[pl.lbl_days, "the itinerary"], [pl.lbl_totals, "the totals"]]:
+		fits_box(l[0], l[1])
+	no_overlap([["port", pl.lbl_port], ["status", pl.lbl_port_status], ["description", pl.lbl_port_desc], ["figures", pl.lbl_port_stats], ["excursions", pl.lbl_excursions],
+		["itinerary", pl.lbl_days], ["totals", pl.lbl_totals], ["undo", pl.btn_undo], ["clear", pl.btn_clear], ["use", pl.btn_sail]], "the chart's side panel")
+	await shot("chart_by_tender")
+	await click_ctrl(pl.btn_sail, "Use this itinerary")
+	await sleep(0.6)
+	check(not pl.visible and g.stops == ["sangria_sands"], "the route is set: %s" % str(g.stops))
+	check(g.tannoy.text.begins_with("Itinerary set: 3 days"), "the tannoy says \"%s\"" % g.tannoy.text)
+	var fr: Dictionary = await forecast_rows("a route by tender")
+	check(str(fr.get("By tender", "")).begins_with("Sangria Sands: $") and str(fr.get("By tender", "")).ends_with("more in berth fees"), "the forecast has a By tender row: \"%s\"" % fr.get("By tender", "(missing)"))
+	await shot("forecast_by_tender")
+	await close_details()
+
+
+func step_first_cruise() -> void:
+	begin(5)
+	await open_shelf()
+	await click_ctrl(g.menu.cruise["provisions"], "Provisions on the shelf")
+	await sleep(0.5)
+	if check(g.prov_panel.visible, "the provisions panel opens"):
+		await click_ctrl(g.prov_panel.btn_auto, "Auto-fill")
+		await sleep(0.4)
+		var hold: String = g.prov_panel.lbl_hold.text
+		check(hold.contains(" of 2000 units used") and g.prov.total_units() > 780, "the hold reads \"%s\": more than the old hold of 780 could take" % hold)
+		fits_box(g.prov_panel.lbl_hold, "the hold's line")
+		check(g.prov.total_units() <= g.prov.capacity, "and it is not over-filled (%d of %d)" % [g.prov.total_units(), g.prov.capacity])
+		await shot("provisions_for_200")
+		await click_ctrl(g.prov_panel.btn_done, "Done")
+		await sleep(0.3)
+	await shut_shelf()
+	var fc: Dictionary = g.forecast()
+	say("   forecast: %d passengers, net $%d" % [int(fc["pax"]), g.forecast_net()])
+	check(int(fc["pax"]) <= 200, "no more are booked than there are lifeboat seats (%d)" % int(fc["pax"]))
+	if not await board("the first cruise"):
+		return
+	check(g.exc.tender.has("sangria_sands"), "Sangria Sands is down as a tender port for this cruise")
+	await set_speed(4)
+	var ok: bool = await wait_for(func(): return g.phase == g.PH_SEA and not g.port_today.is_empty(), 400.0, "the port day")
+	if check(ok and str(g.port_today.get("id", "")) == "sangria_sands", "the ship reaches Sangria Sands"):
+		await set_speed(1)
+		check(tannoy_said("Anchored off Sangria Sands.") and tannoy_said("double for the anchorage. The tenders are running."), "the tannoy: \"%s\"" % (g.tannoy.text if g.tannoy.text.begins_with("Anchored") else "Anchored off Sangria Sands... (in the log)"))
+		check(g.v_n <= 200 and g.v_n > 100, "%d aboard, for 200 seats" % g.v_n)
+		top_bar_clear("at anchor")
+		await shot("at_anchor")
+	await to_report(500.0)
+	if g.phase != g.PH_REPORT:
+		return
+	var rep: String = await report_fits("the cruise by tender")
+	check(not rep.contains("Charter"), "no commission was under way, and the report has no line about one")
+	await shot("report_by_tender")
+
+
+func step_letter() -> void:
+	begin(6)
+	var cp = g.charter_panel
+	check(not cp.visible, "no letter yet: the ship is not home")
+	var mark: String = newest()
+	await click_ctrl(g.btn_next, "Back to port")
+	await sleep(1.2)
+	if not check(g.phase == g.PH_PORT and cp.visible and g.charters.offer == LETTER and not g.charters.taken, "back in port, and a commission has opened by itself: \"%s\"" % cp.lbl_title.text):
+		return
+	var c: Dictionary = g.charters.current()
+	fee = g.charters.fee()
+	check(g.charters.size == g.ship_size() and is_equal_approx(fee, Charters.fee_for(c, 200, 3)) and g.charters.days == 3 and fee > 10000.0, "the fee is written for a ship of %d on the 3 days planned: %s" % [g.charters.size, Charters.cash(fee)])
+	check(cp.lbl_kicker.text == "A COMMISSION  -  BY THE MORNING POST" and cp.lbl_title.text == "The Spotless Voyage", "it is headed \"%s\" / \"%s\"" % [cp.lbl_kicker.text, cp.lbl_title.text])
+	var conds: Array = []
+	for l in cp.box_conds.get_children():
+		conds.append(str(l.text))
+	say("   conditions: %s" % " | ".join(PackedStringArray(conds)))
+	check(conds.size() == 3 and conds[0] == "-  Taken ill: 2 or fewer" and conds[1] == "-  Breakdowns: 2 or fewer" and conds[2] == "-  Rating: 70% or better", "the conditions are sized for 200: two may be ill and two things may break")
+	check(cp.lbl_money.text == "Keep every condition and the fee is %s for the 3 days now planned, paid when you are home: a longer route pays more. Miss one and it is a forfeit of %s and 4 reputation." % [Charters.cash(fee), Charters.cash(fee * 0.25)], "the money line reads \"%s\"" % cp.lbl_money.text)
+	var card := Rect2(cp.card.global_position, cp.card.size)
+	check(SCREEN.encloses(card) and card.size.y < 700.0, "the card is inside 1280x764 (%s)" % str(card))
+	var parts: Array = [["kicker", cp.lbl_kicker], ["title", cp.lbl_title], ["from", cp.lbl_from], ["letter", cp.lbl_letter], ["money", cp.lbl_money], ["accept", cp.btn_accept], ["decline", cp.btn_decline], ["later", cp.btn_later]]
+	for l in cp.box_conds.get_children():
+		parts.append(["condition", l])
+	no_overlap(parts, "the letter")
+	for p in parts:
+		check(card.encloses(Rect2(p[1].global_position, p[1].size)), "the %s is inside the card" % p[0])
+	await shot("letter_by_itself")
+	await click_ctrl(cp.btn_later, "Decide later")
+	await sleep(0.4)
+	check(not cp.visible and g.charters.offer == LETTER and not g.charters.taken, "Decide later puts it on the desk, unanswered")
+	var cb = g.menu.btn["cruise"]
+	await move(centre_of(cb))
+	await sleep(0.6)
+	var want: String = "A charter is on offer: The Spotless Voyage, for %s. It goes elsewhere when you sail." % Charters.cash(fee)
+	check(cb.badge == "!" and cb.badge_hot and cb.tip.contains(want), "the Cruise button now shouts, and says: \"%s\"" % cb.tip.replace("\n", " | "))
+	await shot("letter_waiting")
+	var fr: Dictionary = await forecast_rows("a letter on the desk")
+	check(str(fr.get("Charter offered", "")) == "The Spotless Voyage, %s" % Charters.cash(fee), "the forecast's first row reads \"%s\"" % fr.get("Charter offered", "(missing)"))
+	check(g.details.act == "charter" and g.details.btn_act.is_visible_in_tree() and g.details.btn_act.title == "Read the letter", "and its button reads \"%s\"" % g.details.btn_act.title)
+	await click_ctrl(g.details.btn_act, "Read the letter")
+	await sleep(0.4)
+	check(cp.visible and cp.btn_accept.visible, "the letter opens again, still to be answered")
+	mark = newest()
+	await click_ctrl(cp.btn_accept, "Accept the commission")
+	await sleep(0.5)
+	check(not cp.visible and g.charters.taken, "accepted")
+	check(g.tannoy.text == str(c["accept"]), "the tannoy says \"%s\"" % g.tannoy.text)
+	banner_whole("the acceptance")
+	await sleep(0.4)
+	fr = rows()
+	say("   forecast with the commission taken: %s" % str(fr))
+	check(str(fr.get("Charter", "")) == "The Spotless Voyage, %s" % Charters.cash(fee) and str(fr.get("Taken ill", "")) == "2 or fewer" and str(fr.get("Breakdowns", "")) == "2 or fewer" and str(fr.get("Rating", "")) == "70% or better", "the forecast lists the commission and its three conditions")
+	details_fit("the forecast with a commission")
+	await shot("forecast_chartered")
+	await close_details()
+	await open_shelf()
+	check(g.menu.cruise["charter"].sub == "Spotless Voyage" and not g.menu.cruise["charter"].locked, "the shelf's Charter button reads \"%s\"" % g.menu.cruise["charter"].sub)
+	await click_ctrl(g.menu.cruise["charter"], "Charter on the shelf")
+	await sleep(0.4)
+	check(cp.visible and cp.lbl_kicker.text == "COMMISSION ACCEPTED" and not cp.btn_accept.visible and cp.btn_later.text == "Close", "it shows the letter again, accepted, with only \"%s\" to press" % cp.btn_later.text)
+	await shot("letter_accepted")
+	await click_ctrl(cp.btn_later, "Close")
+	await sleep(0.3)
+
+
+func step_chartered() -> void:
+	begin(7)
+	await stock_hold()
+	var money: float = g.money
+	if not await board("the chartered cruise"):
+		return
+	check(g.charters.taken and g.charters.size == mini(200, g.ship_size()), "the commission sails with her (written for %d)" % g.charters.size)
+	await set_speed(4)
+	await wait_for(func(): return g.phase == g.PH_SEA and g.day_t > 20.0, 300.0, "the first morning at sea")
+	if not check(g.phase == g.PH_SEA, "at sea: %s" % g.lbl_status.text):
+		return
+	await set_speed(1)
+	var fr: Dictionary = await forecast_rows("at sea, under charter")
+	check(str(fr.get("Charter", "")) == "The Spotless Voyage, %s" % Charters.cash(fee), "the forecast still heads with \"%s\"" % fr.get("Charter", "(missing)"))
+	var ill: String = str(fr.get("Taken ill", ""))
+	var broke: String = str(fr.get("Breakdowns", ""))
+	check(ill == ("2 or fewer" if g.v_ill == 0 else "2 or fewer: %d so far" % g.v_ill) and broke == ("2 or fewer" if g.v_breaks == 0 else "2 or fewer: %d so far" % g.v_breaks), "the conditions count as she goes: Taken ill \"%s\", Breakdowns \"%s\" (%d ill, %d broken)" % [ill, broke, g.v_ill, g.v_breaks])
+	details_fit("the forecast at sea, under charter")
+	await shot("conditions_at_sea")
+	await close_details()
+	await to_report(600.0)
+	if g.phase != g.PH_REPORT:
+		return
+	var rep: String = await report_fits("the chartered cruise")
+	kept = bool(g.charters.result.get("kept", false))
+	var line := ""
+	for l in rep.split("\n"):
+		if l.begins_with("Charter "):
+			line = l
+	if kept:
+		check(line == "Charter kept: The Spotless Voyage. Fee of %s paid." % Charters.cash(fee), "the report says: \"%s\"" % line)
+	else:
+		check(line == "Charter lost: The Spotless Voyage (%s). Forfeit %s and 4 reputation." % [str(g.charters.result.get("miss", "")), Charters.cash(fee * 0.25)], "the report says: \"%s\"" % line)
+		note("the commission was lost (%s): %d ill, %d breakdowns, rating %d%%. The careless ship has three engineers and nine cleaners for 200" % [str(g.charters.result.get("miss", "")), g.v_ill, g.v_breaks, int(g.rating)])
+	check(g.report_panel.body.get_parsed_text().contains(line) and line != "", "and the line is in the text the report draws")
+	check(g.charters.won + g.charters.lost == 1 and is_equal_approx(g.charters.earned, fee if kept else 0.0), "the tally: %d kept, %d lost, %s in fees" % [g.charters.won, g.charters.lost, Charters.cash(g.charters.earned)])
+	say("   money: $%d before Board, $%d now" % [int(money), int(g.money)])
+	await shot("report_chartered")
+
+
+func step_goals_and_save() -> void:
+	begin(8)
+	var cp = g.charter_panel
+	await click_ctrl(g.btn_next, "Back to port")
+	await sleep(1.2)
+	check(g.phase == g.PH_PORT and cp.visible and not g.charters.taken and g.charters.offer == LETTER, "home again, and the next letter has opened by itself")
+	if cp.visible:
+		await click_ctrl(cp.btn_later, "Decide later")
+		await sleep(0.4)
+	await click_ctrl(g.hud["goals"], "Goals on the top bar")
+	await sleep(0.6)
+	var gp = g.career_panel
+	if check(gp.visible, "the Goals panel opens"):
+		var tally := " Charters kept: %d of 1, for %s." % [1 if kept else 0, g.career.money_text(fee if kept else 0.0)]
+		check(gp.lbl_summary.text.ends_with(tally), "its footer ends \"%s\"" % tally.strip_edges())
+		say("   footer: %s" % gp.lbl_summary.text)
+		fits_box(gp.lbl_summary, "the footer's line")
+		no_overlap([["summary", gp.lbl_summary], ["hint", gp.lbl_hint], ["Done", gp.btn_done]], "the Goals footer")
+		await shot("goals_tally")
+		await click_ctrl(gp.btn_done, "Done")
+		await sleep(0.4)
+	# ---- save, New game, load
+	var money: float = g.money
+	var voyage: int = g.voyage
+	var rooms: int = g.rooms.size()
+	var crew: Array = crew_sheet()
+	var won: int = g.charters.won
+	var lost: int = g.charters.lost
+	var earned: float = g.charters.earned
+	var size: int = g.charters.size
+	await click_ctrl(g.hud["menu"], "Menu on the top bar")
+	await sleep(0.4)
+	check(g.menu_bg.visible, "the menu opens")
+	var slot: Array = g.menu_rows[3]
+	await click_ctrl(slot[2], "Save, on the Slot 3 row")
+	await sleep(0.5)
+	check(SaveGame.exists(3) and SaveGame.path(3).begins_with("user://playtest/"), "slot 3 is written (in the playtest's own folder)")
+	check(g.tannoy.text == "Game saved in slot 3.", "the tannoy says \"%s\"" % g.tannoy.text)
+	await shot("saved")
+	var ng: Button = null
+	for ch in g.menu_panel.get_children():
+		if ch is Button and ch.text == "New game":
+			ng = ch
+	await click_ctrl(ng, "New game")
+	await sleep(0.3)
+	check(ng.text == "Sure? Click again", "it asks \"%s\"" % ng.text)
+	var old_id: int = g.get_instance_id()
+	await click_ctrl(ng, "New game, again")
+	var fresh: bool = await wait_for(func(): return is_instance_valid(g) and g.get_instance_id() != old_id and g.menu != null, 20.0, "a new game")
+	await sleep(1.5)
+	if not check(fresh and g.rooms.is_empty() and g.crew.is_empty() and g.voyage == 0, "a brand new game: no rooms, no crew, cruise 1"):
+		return
+	check(g.charters.won == 0 and g.charters.lost == 0 and g.charters.earned == 0.0 and g.charters.offer == "" and not g.charters.taken and g.charters.size == 0, "the new game has no commission and no tally (%s)" % g.charters.summary())
+	check(g.refit.level("tenders") == 0 and g.refit.level("hold") == 0 and g.refit.level("lifeboats") == 0 and g.prov.capacity == 360, "and nothing bought in Dry Dock: no Tenders, the hold she was launched with (%d)" % g.prov.capacity)
+	check(not g.charter_panel.visible and g.menu.btn["cruise"].tip == "", "no letter is showing and the Cruise button has nothing to say")
+	await click_ctrl(g.hud["goals"], "Goals on the top bar")
+	await sleep(0.6)
+	check(g.career_panel.visible and not g.career_panel.lbl_summary.text.contains("Charters kept"), "the new game's Goals footer has no tally: \"%s\"" % g.career_panel.lbl_summary.text)
+	await shot("new_game_goals")
+	await click_ctrl(g.career_panel.btn_done, "Done")
+	await sleep(0.4)
+	await click_ctrl(g.hud["menu"], "Menu on the top bar")
+	await sleep(0.4)
+	slot = g.menu_rows[3]
+	check(slot[1].text.begins_with("Slot 3: Cruise %d, " % voyage), "Slot 3 is still listed: \"%s\"" % slot[1].text)
+	await click_ctrl(slot[3], "Load, on the Slot 3 row")
+	await sleep(1.0)
+	check(not g.menu_bg.visible and g.phase == g.PH_PORT and g.voyage == voyage, "the save loads: in port, after cruise %d" % voyage)
+	check(is_equal_approx(g.money, money) and g.rooms.size() == rooms and g.total_beds() == 208 and g.upper_deck, "the money and the ship are the same ($%d, %d rooms, %d beds on two decks)" % [int(g.money), g.rooms.size(), g.total_beds()])
+	check(crew_sheet() == crew, "every crew member is back (%d of them)" % g.crew.size())
+	check(g.refit.is_maxed("tenders") and g.refit.is_maxed("hold") and g.refit.is_maxed("lifeboats") and g.prov.capacity == 2000 and g.pax_limit() == 200, "the Tenders, the Hold of %d and the Lifeboats are still fitted" % g.prov.capacity)
+	check(g.stops == ["sangria_sands"], "the route by tender is still planned: %s" % str(g.stops))
+	check(g.charters.won == won and g.charters.lost == lost and is_equal_approx(g.charters.earned, earned), "the tally is back: %d kept, %d lost, %s" % [g.charters.won, g.charters.lost, Charters.cash(g.charters.earned)])
+	check(g.charters.offer == LETTER and not g.charters.taken and g.charters.size == size and is_equal_approx(g.charters.fee(), fee), "and so is the letter left on the desk, at the same fee (%s for a ship of %d)" % [Charters.cash(g.charters.fee()), g.charters.size])
+	check(not g.charter_panel.visible, "it does not open by itself a second time: it was read before the save")
+	var cb = g.menu.btn["cruise"]
+	await move(centre_of(cb))
+	await sleep(0.6)
+	check(cb.badge_hot and cb.tip.contains("A charter is on offer: The Spotless Voyage"), "the Cruise button remembers it: \"%s\"" % cb.tip.replace("\n", " | "))
+	top_bar_clear("loaded")
+	every_banner_fits()
+	await shot("loaded")

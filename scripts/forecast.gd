@@ -93,13 +93,14 @@ static func sums(g) -> Dictionary:
 	var upkeep: float = 100.0 + g.fuel_per_bed() * g.total_beds()
 	for r in g.rooms:
 		upkeep += float(g.DEFS[r.type]["upkeep"])
-	var income: float = n * g.quote_ticket() + n * days * 28.0      # fares plus typical onboard spend
+	var spend: float = 28.0 * g.charters.spend_share(g)      # typical onboard spend a head a day, less what a commission has padlocked
+	var income: float = n * g.quote_ticket() + n * days * spend      # fares plus typical onboard spend
 	var fury: Dictionary = fury_guess(g, n)
 	var refunds: float = float(fury["share"]) * n * g.quote_ticket() * 0.5
 	var swells: int = mini(g.suite_bookings(), n) if g.phase == g.PH_PORT else g.v_suite_n
 	if swells > 0:
 		# Suite guests pay the fare several times over and spend twice as much. A furious one wants all of it back.
-		income += Suites.extra_income(swells, g.quote_ticket(), days, 28.0)
+		income += Suites.extra_income(swells, g.quote_ticket(), days, spend)
 		refunds += float(fury["share"]) * swells * (Suites.fare(g.quote_ticket()) * Suites.REFUND - g.quote_ticket() * 0.5)
 	var surprises: float = event_allowance(g, n)
 	# The two newer ways to lose g.money, and only the cases simple enough to call: g.rooms about to
@@ -108,7 +109,7 @@ static func sums(g) -> Dictionary:
 	var lurgy: float = Sickbay.refund_guess(n, g.quote_ticket(), days, g.count_crew("cleaner"), g.count_rooms("sickbay") > 0) if g.sick_on else 0.0
 	# And rough seas: what a chop or a storm costs besides the fuel for going round it (which is a running cost, below).
 	# It comes in two parts: refunds on the cruise itself, set aside here, and the bookings after it, which are shown but not taken off this cruise.
-	var fares: float = income - n * days * 28.0
+	var fares: float = income - n * days * spend
 	var toll: Dictionary = g.weather.toll_ahead(g, fares, refunds)
 	var rough: float = float(toll["now"])
 	# Wages run through boarding and going ashore as well (about 0.9 of a day); running costs are billed once a day.

@@ -27,12 +27,13 @@ func build() -> void:
 	# what a new player can afford and pays for it properly.
 	var args := OS.get_cmdline_user_args()
 	var starter: bool = args.has("--starter")
-	var big: bool = args.has("--bigship") and not starter      # 200 beds on two decks: big_plan() below
+	var careless: bool = (args.has("--bigship=careless") or args.has("--playtest=lategame")) and not starter      # the same 200 beds with too little of everything else
+	var big: bool = (args.has("--bigship") or careless) and not starter      # 200 beds on two decks: big_plan() below
 	var blocks := 5
-	var stewards := 3 if starter else (26 if big else 6)
-	var cleaners := 1 if starter else (9 if big else 2)
-	var engineers := 3 if big else 0
-	var officers := 2 if big else 0
+	var stewards := 3 if starter else ((26 if careless else 37) if big else 6)
+	var cleaners := 1 if starter else ((9 if careless else 11) if big else 2)
+	var engineers := (3 if careless else 6) if big else 0
+	var officers := (2 if careless else 3) if big else 0
 	if big:
 		g.stops = ["toga_major"]      # the default port takes 120 and she carries 200: this one takes her alongside
 		g.unlocked.append("toga_major")
@@ -68,6 +69,9 @@ func build() -> void:
 			g.prices.set_level("fare", int(a.get_slice("=", 1)))
 		elif a.begins_with("--extras="):
 			extras = a.get_slice("=", 1).split(",")
+		elif a.begins_with("--rep="):      # the ship's name before the first cruise: --rep=85 fills every bed
+			g.reputation = clampf(float(a.get_slice("=", 1)), 0.0, 100.0)
+			g.demand = clampf(0.2 + g.reputation / 100.0, 0.2, 1.0)
 		elif a == "--noshows":
 			g.no_shows = true
 		elif a == "--plainpax":
@@ -100,7 +104,7 @@ func build() -> void:
 		for i in sc:
 			plan.append(["cabins", Vector2i(2 + i * 3, 0), 0])
 	elif big:
-		plan = big_plan()
+		plan = big_plan(careless)
 	else:
 		plan = [
 			["checkin", Vector2i(3, 7), 1], ["checkin", Vector2i(3, 11), 1],
@@ -115,6 +119,13 @@ func build() -> void:
 			plan.append(["cabins", Vector2i(2 + i * 3, 18), 2])
 	for a in args:
 		if a.begins_with("--suites="):      # Suites carry on where the cabins leave off, top row then bottom: --blocks=6 is the same floor as --suites=2
+			if big:      # the big ship has no rail left: her inboard Cabin Blocks upstairs become Suites, up to six of them
+				var turned := 0
+				for item in plan:
+					if item[0] == "cabins" and (item[1].y == g.DECK_OFF + 3 or item[1].y == g.DECK_OFF + 15) and turned < clampi(int(a.get_slice("=", 1)), 0, 6):
+						item[0] = "suite"
+						turned += 1
+				continue
 			var first: int = blocks
 			for item in plan:
 				if item[0] == "cabins" and item[1].y == 0:
@@ -145,11 +156,12 @@ func build() -> void:
 		stewards += 1
 	if big:
 		g.upper_deck = true
-		for i in BIG_STAIRS.size():      # three flights of stairs, then two lifts
-			g.stairs[BIG_STAIRS[i]] = BIG_STAIRS[i] + Vector2i(0, g.DECK_OFF)
-			g.stairs[BIG_STAIRS[i] + Vector2i(0, g.DECK_OFF)] = BIG_STAIRS[i]
-			if i >= 3:
-				g.lifts[BIG_STAIRS[i]] = g.new_lift()
+		var feet: Array = BIG_STAIRS + ([] if careless else BIG_MORE_STAIRS)
+		for i in feet.size():      # three flights of stairs, then two lifts, then (on the sensible ship) two more flights
+			g.stairs[feet[i]] = feet[i] + Vector2i(0, g.DECK_OFF)
+			g.stairs[feet[i] + Vector2i(0, g.DECK_OFF)] = feet[i]
+			if i == 3 or i == 4:
+				g.lifts[feet[i]] = g.new_lift()
 		g.rebuild_nav()
 	elif args.has("--upper"):
 		g.upper_deck = true
@@ -206,6 +218,16 @@ func build() -> void:
 			if big:      # and the same again upstairs
 				g.paint(Vector2i(x, g.DECK_OFF + 9))
 				g.paint(Vector2i(x, g.DECK_OFF + 10))
+		if big and not careless:
+			# The sensible ship carpets the cabin fronts and the ways across as well, and runs the spine on into the bow.
+			g.money += 6000.0
+			for deck in [0, g.DECK_OFF]:
+				for x in range(2, 39):
+					for y in ([2, 17] if x < 36 else [9, 10]):
+						g.paint(Vector2i(x, deck + y))
+				for x in [9, 21, 26, 33]:
+					for y in range(3, 17):
+						g.paint(Vector2i(x, deck + y))
 		g.tool = "wall"
 		for x in range(1, 3):
 			g.paint(Vector2i(x, 6))
@@ -228,6 +250,9 @@ func build() -> void:
 		for r in g.rooms:
 			if r.type == "pool":
 				r.wear = Engineering.BROKEN
+	if args.has("--map"):
+		print_map()
+	charter_prep()      # --charters --prepare: the first letter comes to the gangway, and the captain reads it
 	if g.autotest:
 		print("SHIP: %d beds, %d stewards, %d cleaners, money $%d" % [g.total_beds(), stewards, cleaners, int(g.money)])
 		if g.count_rooms("suite") > 0:
@@ -259,16 +284,97 @@ func captain() -> void:
 			for role in ["engineer", "officer", "cleaner"]:
 				g.hire(role)
 			print("   LATE CREW: an engineer, a Master-at-Arms and a cleaner, before cruise %d" % (g.voyage + 1))
+	charter_prep()
+
+
+func crew_to(role: String, n: int) -> int:
+	var hired := 0
+	while g.count_crew(role) < n and hired < 20:
+		g.hire(role)
+		hired += 1
+	return hired
+
+
+func charter_prep() -> void:
+	# --charters --prepare: a captain who reads the letter and gets the ship ready for it, where plain --charters
+	# accepts everything and changes nothing. What he changes for one commission he puts back before the next:
+	# the route, the ticket price and how he meets a storm. Anybody he hires, he keeps.
+	var ch = g.charters
+	if not (g.autotest and ch.on and ch.auto and ch.prepare):
+		return
+	if ch.undo.has("stops"):
+		g.stops = ch.undo["stops"]
+	if ch.undo.has("fare"):
+		g.prices.set_level("fare", int(ch.undo["fare"]))
+	if ch.undo.has("captain"):
+		g.weather.captain = str(ch.undo["captain"])
+	ch.undo = {}
+	ch.first_post(g)
+	var did: Array = []
+	var beds: int = g.total_beds()
+	match str(ch.offer):
+		"thrift":
+			ch.undo["fare"] = g.prices.level("fare")
+			g.prices.set_level("fare", 1)
+			did.append("tickets at Cheap")
+		"duchess":      # every singer is to be seen to bed: a Master-at-Arms for every 40 beds, and one over
+			var more: int = crew_to("officer", int(ceil(beds / 40.0)) + 1)
+			if more > 0:
+				did.append("%d more Masters-at-Arms" % more)
+		"cartographers":
+			for route in [["toga_major"], ["columnopolis"], ["scaffoldia", "crumblios"]]:
+				if take_route(route, 7):
+					did.append("a route of %d days" % Ports.plan_days(g.stops).size())
+					break
+		"antiquarians":
+			var ruins: Array = []
+			for p in Ports.PORTS:
+				if str(p["region"]) == "ruins" and Ports.access(str(p["id"]), g.ship_size(), int(g.refit.value("tender_beds"))) != "" and ruins.size() < 2:
+					ruins.append(str(p["id"]))
+			if ruins.size() == 2 and take_route(ruins, 0):
+				did.append("a route by %s and %s" % [Ports.get_port(ruins[0])["name"], Ports.get_port(ruins[1])["name"]])
+		"storm":
+			ch.undo["captain"] = g.weather.captain
+			g.weather.captain = ""
+			did.append("straight through the storm")
+			if not g.refit.is_maxed("stabilisers"):
+				g.refit.set_level("stabilisers", g.refit.max_level("stabilisers"))
+				g.apply_refit()
+				did.append("Stabilisers fitted")
+		"inspectors":
+			var eng: int = crew_to("engineer", int(ceil(beds / 30.0)) + 1)
+			var cl: int = crew_to("cleaner", int(ceil(beds / 12.0)))
+			if eng + cl > 0:
+				did.append("%d more engineers and %d more cleaners" % [eng, cl])
+	print("   CHARTER PREP before cruise %d: %s: %s" % [g.voyage + 1, ch.offer if ch.offer != "" else "no letter", ", ".join(PackedStringArray(did)) if not did.is_empty() else "nothing to change"])
+
+
+func take_route(route: Array, least_days: int) -> bool:
+	# Plan this route if the ship can sail it, buying nothing: the test captain is handed the berthing rights.
+	var rights: Array = g.unlocked.duplicate()
+	for s in route:
+		if not rights.has(s):
+			rights.append(s)
+	if Ports.validate(route, rights, g.ship_size(), int(g.refit.value("tender_beds"))) != "" or Ports.plan_days(route).size() < least_days:
+		return false
+	g.charters.undo["stops"] = g.stops.duplicate()
+	g.unlocked = rights
+	g.stops = route.duplicate()
+	return true
 
 
 const BIG_STAIRS := [Vector2i(8, 6), Vector2i(20, 12), Vector2i(26, 6), Vector2i(14, 12), Vector2i(32, 12)]
+const BIG_MORE_STAIRS := [Vector2i(5, 12), Vector2i(33, 13)]
 
 
-func big_plan() -> Array:
+func big_plan(careless: bool = false) -> Array:
 	# --bigship: the ship a player ends up with. 200 beds in 50 Cabin Blocks over two decks of the full hull, with
-	# 6 Buffets, 14 Toilets, 2 Theatres, 2 Pools, 4 Bars, a Casino and 2 Shops, 3 flights of stairs and 2 lifts, and
-	# Lifeboats bought up to match. Both decks keep the corridor down the middle; the cabins line the rails, with
-	# six more blocks inboard upstairs. Use with --autotest or --perf.
+	# Lifeboats and the Hold bought up to match. Both decks keep the corridor down the middle; the cabins line the
+	# rails, with six more blocks inboard upstairs. Use with --autotest or --perf.
+	# --bigship=careless is what 200 beds get from a captain who only ever built cabins: 6 Buffets, 14 Toilets,
+	# 2 Theatres, 2 Pools, 4 Bars, a Casino, 2 Gift Shops and one Tour Desk, 3 flights of stairs and 2 lifts.
+	# --bigship is the same ship built for her headcount: 9 Buffets, 20 Toilets, 6 Bars, 3 Pools, 2 Casinos, 8 Gift Shops and a
+	# Duty Free, 5 Tour Desks, 2 Sick Bays and 2 more flights of stairs (BIG_MORE below), in the space the first left empty.
 	var up: int = g.DECK_OFF
 	var plan: Array = [
 		["checkin", Vector2i(3, 7), 1], ["checkin", Vector2i(3, 11), 1],
@@ -291,7 +397,55 @@ func big_plan() -> Array:
 	for i in 3:      # and six blocks inboard, upstairs
 		plan.append(["cabins", Vector2i(10 + i * 3, up + 3), 0])
 		plan.append(["cabins", Vector2i(12 + i * 3, up + 15), 2])
+	if not careless:
+		plan.append_array(BIG_MORE.map(func(it): return [it[0], Vector2i(it[1].x, it[1].y + (up if it[3] == 1 else 0)), it[2]]))
 	return plan
+
+
+# What the sensible big ship has that the careless one has not: [type, cell, door, deck].
+const BIG_MORE := [
+	["shop", Vector2i(10, 3), 0, 0], ["desk", Vector2i(18, 3), 0, 0], ["shop", Vector2i(26, 3), 0, 0], ["shop", Vector2i(30, 3), 3, 0],
+	["boutique", Vector2i(34, 5), 0, 0], ["bar", Vector2i(34, 11), 2, 0], ["pool", Vector2i(34, 13), 3, 0],
+	["sickbay", Vector2i(17, 14), 2, 0], ["desk", Vector2i(28, 15), 3, 0], ["desk", Vector2i(10, 15), 2, 0], ["buffet", Vector2i(1, 14), 2, 0],
+	["casino", Vector2i(1, 6), 0, 1], ["desk", Vector2i(6, 11), 2, 1], ["shop", Vector2i(26, 3), 0, 1], ["shop", Vector2i(30, 3), 3, 1],
+	["sickbay", Vector2i(34, 5), 0, 1], ["bar", Vector2i(34, 11), 2, 1], ["shop", Vector2i(34, 14), 2, 1], ["buffet", Vector2i(1, 14), 2, 1],
+	["toilet", Vector2i(38, 7), 0, 0], ["toilet", Vector2i(38, 11), 2, 0], ["toilet", Vector2i(31, 15), 2, 0],
+	["toilet", Vector2i(38, 7), 0, 1], ["toilet", Vector2i(31, 15), 2, 1], ["toilet", Vector2i(28, 15), 1, 1], ["buffet", Vector2i(37, 11), 2, 1],
+]
+
+
+func print_map() -> void:
+	# --map: the decks as letters, for laying out a test ship. A room is the first letter of its type (its door's
+	# square is a small letter), = is carpet, ^ stairs, L a lift, + a wall, . open deck and a space is not deck at all.
+	var letter := {"checkin": "K", "cabins": "C", "suite": "U", "buffet": "B", "toilet": "T", "bar": "R", "theatre": "H", "shop": "G", "pool": "P",
+		"mess": "M", "desk": "D", "boutique": "F", "casino": "N", "sickbay": "S"}
+	for y in g.GT:
+		if y == g.GH or y == g.GH + 1:
+			continue
+		var row := "%2d " % (y % g.DECK_OFF)
+		for x in g.GW:
+			var c := Vector2i(x, y)
+			var ch := " "
+			if g.is_deck(c):
+				ch = "."
+				if g.grid_room.has(c):
+					ch = str(letter.get(g.grid_room[c].type, "?"))
+				elif g.is_lift(c):
+					ch = "L"
+				elif g.stairs.has(c):
+					ch = "^"
+				elif g.walls.has(c):
+					ch = "+"
+				elif g.entries.has(c):
+					for r in g.rooms:
+						if r.entry == c:
+							ch = str(letter.get(r.type, "?")).to_lower()
+				elif g.carpets.has(c):
+					ch = "="
+			row += ch
+		print("MAP ", row)
+		if y == g.GH - 1:
+			print("MAP")
 
 
 func beds_planned(plan: Array) -> int:

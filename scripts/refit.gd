@@ -48,6 +48,8 @@ const UPGRADES := [
 			{"cost": 800.0, "value": 120.0, "text": "Hold +120 units"},
 			{"cost": 1600.0, "value": 260.0, "text": "Hold +260 units"},
 			{"cost": 3000.0, "value": 420.0, "text": "Hold +420 units"},
+			{"cost": 6000.0, "value": 840.0, "text": "Hold +840 units"},
+			{"cost": 11000.0, "value": 1640.0, "text": "Hold +1,640 units"},
 		],
 	},
 	{
