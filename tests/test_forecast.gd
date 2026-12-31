@@ -22,6 +22,7 @@ class Dock:
 class Ship:
 	# As much of the game as the weather's sums ask about.
 	const PH_PORT := 0
+	var hull := ""
 	var phase := 0
 	var voyage := 5
 	var stops: Array = ["sangria_sands"]

@@ -1114,6 +1114,9 @@ func finish() -> void:
 	for slot in 4:
 		if SaveGame.path(slot).begins_with("user://playtest/") and SaveGame.exists(slot):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(SaveGame.path(slot)))
+	for slot in SaveGame.kept():      # the copies of ships it retired
+		if SaveGame.path(slot).begins_with("user://playtest/"):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(SaveGame.path(slot)))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://playtest"))
 	print("")
 	var bad := 0

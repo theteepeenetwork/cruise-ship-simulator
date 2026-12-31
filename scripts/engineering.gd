@@ -63,11 +63,11 @@ static func broken(r) -> bool:
 	return r.wear >= BROKEN
 
 
-static func use(r) -> bool:
-	# One more visit. True at the moment the room gives up, and only then.
+static func use(r, mult: float = 1.0) -> bool:
+	# One more visit. True at the moment the room gives up, and only then. mult: what her hull makes of it (scripts/hulls.gd).
 	if not WEAR.has(r.type) or r.wear >= BROKEN:
 		return false
-	r.wear = minf(BROKEN, r.wear + float(WEAR[r.type]))
+	r.wear = minf(BROKEN, r.wear + float(WEAR[r.type]) * mult)
 	return r.wear >= BROKEN
 
 

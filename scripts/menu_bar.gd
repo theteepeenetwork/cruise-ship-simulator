@@ -6,6 +6,7 @@ extends Control
 # open at a time. The game (game.gd) owns the rules: this only reads its state and
 # calls its functions.
 
+const Hulls = preload("res://scripts/hulls.gd")
 const ShelfButton = preload("res://scripts/shelf_button.gd")
 const Engineering = preload("res://scripts/engineering.gd")
 const Order = preload("res://scripts/order.gd")
@@ -298,7 +299,7 @@ func refresh(delta: float) -> void:
 			if (id == "stairs" or id == "lift") and not g.upper_deck:
 				b.locked = true
 				b.dear = false
-				b.tip = "Needs an upper deck. Add one from View."
+				b.tip = "Needs an upper deck. Add one from View." if Hulls.can(g, "second_deck") else Hulls.text(g, "no_deck")
 				continue
 			if g.DEFS.has(id) and not g.lux.may_build(g, id):      # the Spa and the Captain's Table wait for rank
 				b.locked = true
@@ -359,7 +360,9 @@ func refresh(delta: float) -> void:
 		viewb["jam"].active = g.show_heat
 		viewb["main"].active = g.view_deck == 0
 		viewb["upper"].active = g.view_deck == 1
-		lock(viewb["deck"], not port, "A whole new deck is a job for the shipyard. Ask again in port.")
+		var room_up: bool = Hulls.can(g, "second_deck")
+		lock(viewb["deck"], not port or not room_up, "A whole new deck is a job for the shipyard. Ask again in port." if room_up else Hulls.text(g, "no_deck"))
+		viewb["deck"].sub = "%s, in port" % g.cash(g.UPPER_COST) if room_up else "Not on this hull"
 	lock(btn["board"], not port, "They are coming up the gangway as we speak. Ready again when this cruise ends." if g.phase == g.PH_BOARDING else "Everyone is already aboard. Ready again when this cruise ends.")
 
 	fc_t -= delta

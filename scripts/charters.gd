@@ -27,6 +27,7 @@ extends RefCounted
 # its own, so the main seed never notices, and holds the offer, the answer and the tally.
 # Off under --autotest unless --charters is given, so old test runs still match.
 
+const Hulls = preload("res://scripts/hulls.gd")
 const Ports = preload("res://scripts/ports.gd")
 const Suites = preload("res://scripts/suites.gd")
 const Order = preload("res://scripts/order.gd")
@@ -63,7 +64,7 @@ const CHARTERS := [
 		"accept": "The Cartographers are aboard with a great many pencils. Seven days, and they are to come home speaking to us."},
 	{"id": "storm", "title": "The Storm Chasers", "from": "The Tempest Appreciation Circle",
 		"letter": "We understand a storm is forecast, and that sensible captains go round such things. Do not be sensible. Sail straight through, and bring back a ship whose passengers would still recommend her. We shall be on deck, in the good waterproofs.",
-		"worth": 0.9, "rep": 3.0, "form": 1, "needs": {"storm": true},
+		"worth": 0.9, "rep": 3.0, "form": 1, "small": 3, "needs": {"storm": true},
 		"conds": [["storm_through", ">=", 1, "The storm", "sailed straight through", "went round the storm"], ["rating", ">=", 70, "Rating", "70% or better", "rating %d%%"]],
 		"accept": "The Storm Chasers are aboard and facing the wrong way on purpose. Straight through it, Captain."},
 	{"id": "recluse", "title": "The Exclusive Sailing", "from": "Mr Auberon Pemberton-Hush",
@@ -84,7 +85,7 @@ const CHARTERS := [
 		"accept": "The Coupon Club is coming, with its own sandwiches. Set the tickets to Cheap before you sail."},
 	{"id": "antiquarians", "title": "The Antiquarians' Outing", "from": "The Society for Looking at Old Stones",
 		"letter": "We wish to call at two ports of the Crumbling Coast and to be taken round them properly: a proper number of excursion tickets sold across the cruise, set out below. Members will ask the guide questions. The guide should be warned. We should also like to come home in a tolerable temper.",
-		"worth": 1.0, "rep": 4.0, "form": -3, "needs": {"ruins": 2}, "scale": {"tours_sold": 0.3},
+		"worth": 1.0, "rep": 4.0, "form": -3, "small": 3, "needs": {"ruins": 2}, "scale": {"tours_sold": 0.3},
 		"conds": [["ruins_ports", ">=", 2, "Crumbling Coast ports", "2 or more", "%d Crumbling Coast ports"], ["tours_sold", ">=", 24, "Excursion tickets", "24 or more", "%d excursion tickets"],
 			["rating", ">=", 65, "Rating", "65% or better", "rating %d%%"]],      # a ship that sold the tickets and starved the members kept the fee at 2%
 		"accept": "The Antiquarians are aboard. Two ports of old stones, and they want to be shown every one."},
@@ -105,7 +106,7 @@ var in_hand := 0            # singers a Master-at-Arms had by the elbow, or had 
 var last := ""              # the one offered before, so the post does not repeat itself
 var fare := 2               # the ticket price level when the ship sailed
 var size := 0               # the seats the letter was written for: the fee and the conditions that scale follow it
-var asked := 0              # the rating written into this letter: 0 for a ship of BIG seats or fewer, or a letter from an old save, which go by the table
+var asked := 0              # the rating written into this letter: 0 for most letters to a ship of BIG seats or fewer, and any from an old save, which go by the table
 var every := 1              # --charterevery=N: a letter for cruises N+1, 2N+1 and so on, with ordinary cruises between them, for tuning
 var days := 0               # the length of the cruise the fee is for: the route as planned, until she sails
 var prepare := false        # --charters --prepare: the test captain gets the ship ready for each commission (scripts/test_ship.gd)
@@ -148,13 +149,15 @@ static func find(id: String) -> Dictionary:
 static func ask_for(c: Dictionary, seats: int, form: float) -> int:
 	# The rating a letter to this ship asks for: her form and the letter's "form" on top, but never under the bar in the table.
 	# `form` is 0 until she has three cruises behind her.
-	if seats <= BIG or not c.has("form"):
+	# On a ship of BIG seats or fewer the table's own bars do, except for the letters with a "small": those were kept too often by anybody with a storm to hand.
+	var points: int = int(c.get("form", 0) if seats > BIG else c.get("small", 0))
+	if not c.has("form") or (seats <= BIG and (not c.has("small") or form <= 0.0)):
 		return 0
 	var floor_at: int = int(c.get("least", 0))
 	for cond in c["conds"]:
 		if str(cond[0]) == "rating":
 			floor_at = int(need_of(c, cond, seats))
-	return floor_at if form <= 0.0 else clampi(roundi(form) + int(c["form"]), floor_at, MOST)
+	return floor_at if form <= 0.0 else clampi(roundi(form) + points, floor_at, MOST)
 
 
 static func written(c: Dictionary, bar: int) -> Dictionary:
@@ -247,7 +250,7 @@ func fits(g, c: Dictionary) -> bool:
 	var needs: Dictionary = c.get("needs", {})
 	if needs.has("suite_beds") and g.count_rooms("suite") * Suites.BEDS < int(needs["suite_beds"]):
 		return false
-	if needs.has("storm") and not (g.weather.on and g.weather.outlook(g) == g.weather.STORM):
+	if needs.has("storm") and (not (g.weather.on and g.weather.outlook(g) == g.weather.STORM) or Hulls.sea_legs(g)):      # they come for the drama, and an icebreaker has none
 		return false
 	if needs.has("ruins"):
 		var n := 0

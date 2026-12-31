@@ -3,6 +3,7 @@ extends RefCounted
 # to set aside. They were part of game.gd and still read the game's state, handed in as `g`; game.gd keeps
 # forecast(), forecast_net() and forecast_line() as one-line doors to them, so nothing that asks has changed.
 
+const Hulls = preload("res://scripts/hulls.gd")
 const Ports = preload("res://scripts/ports.gd")
 const Events = preload("res://scripts/events.gd")
 const Engineering = preload("res://scripts/engineering.gd")
@@ -237,7 +238,7 @@ static func sums(g) -> Dictionary:
 	var toll: Dictionary = g.weather.toll_ahead(g, fares, refunds)
 	var rough: float = float(toll["now"])
 	# Wages run through boarding and going ashore as well (about 0.9 of a day, and longer with a crowd at the gangway); running costs are billed once a day.
-	var costs: float = wages * (days + 0.9 + gangway_days(g, n)) + upkeep * days + Ports.itinerary_fees(g.stops, g.ship_size(), Seats.reach(g)) * g.refit.value("port_fee_mult") + n * days * 9.0 + g.weather.cost_ahead(g) + g.follies.cruise_cost()      # and the fireworks, if they are lit
+	var costs: float = wages * (days + 0.9 + gangway_days(g, n)) + upkeep * days + Ports.itinerary_fees(g.stops, g.ship_size(), Seats.reach(g), Hulls.text(g, "free_region")) * g.refit.value("port_fee_mult") + n * days * 9.0 + g.weather.cost_ahead(g) + g.follies.cruise_cost()      # and the fireworks, if they are lit
 	# Beds needed to cover the costs that do not depend on passengers.
 	var per_bed: float = g.fill() * (g.quote_ticket() + days * (spend - 9.0)) - g.fuel_per_bed() * days
 	var fixed: float = costs - n * days * 9.0 - g.fuel_per_bed() * g.total_beds() * days
@@ -245,7 +246,7 @@ static func sums(g) -> Dictionary:
 	# to turn a forecast profit into a loss, so the net now sets g.money aside for both.
 	return {"pax": n, "suite_pax": swells, "income": income, "costs": costs, "plain_net": income - costs,
 		"refunds": refunds, "events": surprises, "furious": float(fury["share"]) * n, "why": str(fury["why"]),
-		"yard": yard, "lurgy": lurgy, "tender": (Ports.itinerary_fees(g.stops, g.ship_size(), Seats.reach(g)) - Ports.itinerary_fees(g.stops)) * g.refit.value("port_fee_mult"), "weather": g.weather.cost_ahead(g), "rough": rough, "after": float(toll["after"]), "saved": g.weather.saving(g, fares, refunds), "luxury": float(lux["total"]), "spa": float(lux["spa"]), "table": float(lux["table"]),
+		"yard": yard, "lurgy": lurgy, "tender": (Ports.itinerary_fees(g.stops, g.ship_size(), Seats.reach(g), Hulls.text(g, "free_region")) - Ports.itinerary_fees(g.stops, 0, 0, Hulls.text(g, "free_region"))) * g.refit.value("port_fee_mult"), "weather": g.weather.cost_ahead(g), "rough": rough, "after": float(toll["after"]), "saved": g.weather.saving(g, fares, refunds), "luxury": float(lux["total"]), "spa": float(lux["spa"]), "table": float(lux["table"]),
 		"net": income - costs - refunds - surprises - yard - lurgy - rough,
 		"beds_needed": int(ceil(fixed / maxf(1.0, per_bed)))}
 

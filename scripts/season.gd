@@ -17,6 +17,7 @@ extends RefCounted
 # scripts/season_panel.gd.
 
 const Engineering = preload("res://scripts/engineering.gd")
+const Hulls = preload("res://scripts/hulls.gd")
 const Ports = preload("res://scripts/ports.gd")
 const Seats = preload("res://scripts/seats.gd")
 
@@ -276,7 +277,7 @@ func fits(g, c: Dictionary) -> bool:
 		"shipshape":
 			return g.wear_on
 		"net":
-			return g.weather.on
+			return g.weather.on and not Hulls.sea_legs(g)      # no net is wanted by a ship that does not notice weather, and it would be a pennant for nothing
 	return true
 
 

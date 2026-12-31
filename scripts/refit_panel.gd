@@ -320,7 +320,7 @@ func _refresh_row(id: String) -> void:
 	var now_lbl: Label = r["now"]
 	now_lbl.text = refit.text_at(id, lv)
 	var next_lbl: Label = r["next"]
-	next_lbl.text = "Nothing left to bolt on" if maxed else refit.text_at(id, lv + 1)
+	next_lbl.text = str(refit.caps_text.get(id, "Nothing left to bolt on")) if maxed else refit.text_at(id, lv + 1)
 	next_lbl.add_theme_color_override("font_color", C_FAINT if maxed else C_GOOD)
 	var cost_lbl: Label = r["cost"]
 	cost_lbl.text = "-" if maxed else _money(refit.next_cost(id))

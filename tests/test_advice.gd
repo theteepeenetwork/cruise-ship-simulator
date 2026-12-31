@@ -59,11 +59,11 @@ func _init() -> void:
 	check(o[0] == "stores" and Advice.JUMPS[0] == "stores", "bare shelves before anything else: nothing else is so cheap and so missed")
 	check(o.find("steward") < o.find("lifeboats") and o.find("engineer") < o.find("lifeboats"), "crew a room is shut for want of come before anything from the yard")
 	check(o.find("lifeboats") < o.find("port") and o.find("port") < o.find("wants") and o.find("wants") < o.find("cabins"), "seats, then the port, then what the ship is short of, then more beds")
-	check(o.find("cabins") < o.find("rank") and o.find("rank") < o.find("star") and o.find("star") < o.find("folly") and o[-1] == "folly", "the luxuries after the beds, and a folly last of all")
+	check(o.find("cabins") < o.find("rank") and o.find("rank") < o.find("star") and o.find("star") < o.find("folly") and o.find("folly") == o.size() - 2 and o[-1] == "command", "the luxuries after the beds, then a folly, and a new command last of all")
 	var seen := {}
 	for id in o:
 		seen[id] = true
-	check(seen.size() == o.size() and o.size() == 26, "twenty-six rules, none twice")
+	check(seen.size() == o.size() and o.size() == 28, "twenty-eight rules, none twice")
 	for up in Advice.YARD + Advice.REFIT_LAST:
 		check(not Refit.new().get_upgrade(up).is_empty(), "the yard sells %s" % up)
 

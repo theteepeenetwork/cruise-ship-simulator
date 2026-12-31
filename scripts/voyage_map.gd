@@ -4,6 +4,7 @@ extends Control
 # The planner never touches money: it emits unlock_requested and the game decides,
 # then calls set_unlocked() to refresh the view.
 
+const Hulls = preload("res://scripts/hulls.gd")
 const Ports = preload("res://scripts/ports.gd")
 
 const UITheme = preload("res://scripts/ui_theme.gd")
@@ -75,6 +76,7 @@ var stops: Array = []          # the route being planned: port ids, home exclude
 var selected := ""             # port whose details the panel shows
 var hovered := ""
 var fee_mult := 1.0            # Harbour Pilot discount, set by the game before open()
+var hull := ""                 # and what she is: some hulls berth free in one region, or are not wanted in another (scripts/hulls.gd)
 
 # Chart ornaments (pixel positions), scattered once by _make_decor().
 var waves: Array = []
@@ -89,6 +91,7 @@ var lbl_port_status: Label
 var lbl_port_desc: Label
 var lbl_port_stats: Label
 var lbl_excursions: Label
+var lbl_hull: Label              # what this hull makes of the port, if anything
 var btn_unlock: Button
 var lbl_days: Label
 var lbl_totals: Label
@@ -183,6 +186,8 @@ func _build_panel() -> void:
 	lbl_port = _label(panel, Vector2(14, 10), Vector2(w, 28), 20, UITheme.BRASS)
 	UITheme.heading(lbl_port, 20)
 	lbl_port_status = _label(panel, Vector2(14, 40), Vector2(w, 18), 12, C_DIM)
+	lbl_hull = _label(panel, Vector2(w - 176.0, 6), Vector2(190, 36), 12, UITheme.BRASS)
+	lbl_hull.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	lbl_port_desc = _label(panel, Vector2(14, 62), Vector2(w, 38), 12)
 	lbl_port_stats = _label(panel, Vector2(14, 104), Vector2(w, 36), 12, C_GOOD)      # two lines: the fee and appeal, then how big a ship it takes and how this one gets in
 	lbl_excursions = _label(panel, Vector2(14, 142), Vector2(w, 124), 12)
@@ -229,11 +234,12 @@ func _refresh() -> void:
 	var unlock_cost: float = p["unlock"]
 	var max_beds: int = p["max_beds"]
 	var way: String = Ports.access(shown, beds, reach)      # berth, tender, or not at all
-	var fee: float = Ports.berth_fee(shown, beds, reach) * fee_mult
+	var fee: float = Ports.berth_fee(shown, beds, reach, str(Hulls.find(hull)["free_region"])) * fee_mult
 	lbl_port.text = p["name"]
 	var status := "Home port" if shown == Ports.HOME else ("Open to you" if is_unlocked else "LOCKED - berthing rights %s" % _money(unlock_cost))
 	lbl_port_status.text = "%s  -  %s" % [Ports.REGION_NAMES[p["region"]], status]
-	lbl_port_desc.text = p["desc"]
+	lbl_hull.text = Hulls.port_note(hull, str(p["region"])) if shown != Ports.HOME else ""      # beside the port's name: the rest of the sheet is spoken for
+	lbl_port_desc.text = str(p["desc"])
 	var fits := "Takes any ship." if max_beds >= 999 else "Takes ships up to %d. Yours carries %d%s" % [max_beds, beds, ": too big." if way == "" else (": by tender." if way == "tender" else ".")]
 	lbl_port_stats.text = "Berth fee %s%s   Appeal %d/10\n%s" % [_money(fee), " (double, by tender)" if way == "tender" else "", int(p["appeal"]), fits]
 	lbl_port_stats.add_theme_color_override("font_color", C_BAD if way == "" else (UITheme.BRASS if way == "tender" else C_GOOD))
@@ -278,7 +284,7 @@ func _refresh() -> void:
 	lbl_days.text = text
 	var mult: float = Ports.suggested_ticket_multiplier(stops)
 	lbl_totals.text = "%d days (%d in port, %d at sea)   Berth fees %s\nBrochure appeal %d/100\nSuggested ticket price x%.2f" % [
-		days.size(), port_days, days.size() - port_days, _money(Ports.itinerary_fees(stops, beds, reach) * fee_mult),
+		days.size(), port_days, days.size() - port_days, _money(Ports.itinerary_fees(stops, beds, reach, str(Hulls.find(hull)["free_region"])) * fee_mult),
 		int(round(Ports.itinerary_appeal(stops))), mult]
 	var problem: String = Ports.validate(stops, unlocked, beds, reach)
 	lbl_problem.text = problem

@@ -11,6 +11,7 @@ extends RefCounted
 # The game (game.gd) owns the passengers, the rooms and the money; the numbers, the
 # sums and the words live here. The maiden voyage is always calm.
 
+const Hulls = preload("res://scripts/hulls.gd")
 const Ports = preload("res://scripts/ports.gd")
 const Engineering = preload("res://scripts/engineering.gd")
 
@@ -81,6 +82,13 @@ const POSTED := [
 	"The harbour office forecasts a flat calm. The brochure claimed as much all along.",
 	"Next cruise looks choppy: one in eight will go green. The forecast has the details.",
 	"The storm cone is up for the next cruise. The forecast offers the long way round.",
+]
+
+# The same, for a hull that does not notice (scripts/hulls.gd).
+const POSTED_HARDY := [
+	"The harbour office forecasts a flat calm. The brochure claimed as much all along.",
+	"Next cruise looks choppy. Nobody aboard an icebreaker will be told, or need to be.",
+	"The storm cone is up for the next cruise. The Reluctant has asked what all the fuss is about.",
 ]
 
 var on := true                # off under --autotest unless --weather is given, so old runs still match
@@ -195,7 +203,7 @@ func cost_ahead(g) -> float:
 
 
 func queasy_share(g, state: int) -> float:
-	var share: float = float(QUEASY[state]) * float(STABILISED[clampi(g.refit.level("stabilisers"), 0, STABILISED.size() - 1)])
+	var share: float = float(QUEASY[state]) * float(STABILISED[clampi(g.refit.level("stabilisers"), 0, STABILISED.size() - 1)]) * Hulls.num(g, "queasy")
 	return share * (BISCUITS if g.count_rooms("sickbay") > 0 else 1.0)
 
 
@@ -215,7 +223,7 @@ func toll(g, state: int, fares: float, refunds: float) -> Dictionary:
 	# back more than TOLL_FLOOR of its fares that the weather tips over. "after" is the next cruise's bookings: a
 	# rough cruise is marked down ashore, a storm by about five points of reputation, and that is where most of
 	# the money goes. Whatever spares the queasy (Stabilisers, the Sick Bay's biscuits) spares that in the same measure.
-	if not on or state <= CALM or fares <= 0.0:
+	if not on or state <= CALM or fares <= 0.0 or Hulls.sea_legs(g):
 		return {"now": 0.0, "after": 0.0}
 	var days: float = maxf(1.0, Ports.plan_days(g.stops).size())
 	var spared: float = queasy_share(g, state) / float(QUEASY[state])
@@ -264,7 +272,7 @@ func sail(g) -> void:
 	under_way = true
 	outlook_was = outlook(g)      # this cruise, which Board has already counted: the maiden voyage is cruise 1 here, and calm
 	if g.autotest and on:      # the test captain decides at the gangway
-		go_round = (captain == "round" and outlook_was == STORM) or (captain == "roundall" and outlook_was > CALM)
+		go_round = ((captain == "round" and outlook_was == STORM) or (captain == "roundall" and outlook_was > CALM)) and not Hulls.sea_legs(g)
 	if outlook_was == CALM:
 		go_round = false
 	sailing = maxi(CALM, outlook_was - 1) if go_round else outlook_was
@@ -275,7 +283,7 @@ func sail(g) -> void:
 
 func board_word(g, said: bool = false) -> String:
 	# Said once on the first press of Board when a storm is forecast and nothing has been decided.
-	if warned or not on or go_round or outlook(g) < STORM or g.autotest or g.shot_mode:
+	if warned or not on or go_round or outlook(g) < STORM or g.autotest or g.shot_mode or Hulls.sea_legs(g):
 		return ""
 	warned = said
 	return "A storm is forecast, and you are set to sail straight through it. The forecast offers the long way round for $%d." % int(round_cost(g))
@@ -345,6 +353,8 @@ func day_begins(g) -> void:
 	var t: String = (MORNING if has_outdoor(g) else MORNING_DRY)[today][dice.randi() % MORNING[today].size()]
 	if go_round and v_rough == 1:
 		t += " This is the long way round. The short way was worse."
+	elif Hulls.sea_legs(g) and v_rough == 1:
+		t += " Nobody aboard has noticed. She is an icebreaker."
 	elif g.refit.level("stabilisers") > 0 and v_rough == 1:
 		t += " The stabilisers are earning their keep."
 	g.announce_text(t)
@@ -398,7 +408,7 @@ func home(g) -> String:
 	var next: int = outlook(g)
 	if next == CALM and prev == CALM:
 		return ""      # no news
-	return POSTED[next]
+	return POSTED_HARDY[next] if Hulls.sea_legs(g) else POSTED[next]
 
 
 func dry_run(g, sum: Callable) -> float:
@@ -425,6 +435,8 @@ func forecast_text(g) -> String:
 	var q: int = roundi(queasy_share(g, ahead(g)) * 100.0)
 	if out == CALM:
 		return "Calm"
+	if Hulls.sea_legs(g) and not go_round:
+		return "Storm: %snobody queasy" % ("the Pool shut, " if has_outdoor(g) else "") if out == STORM else "Choppy: nobody queasy%s" % (", the Pool half the fun" if has_outdoor(g) else "")
 	if go_round:
 		return "Going round the %s: %s" % ["storm" if out == STORM else "chop", "calm instead" if ahead(g) == CALM else "a chop instead, %d%% queasy" % q]
 	if out == STORM:
@@ -454,6 +466,8 @@ func advice(g) -> String:
 	var out: int = outlook(g)
 	if out == CALM or g.phase != g.PH_PORT:
 		return ""
+	if Hulls.sea_legs(g):
+		return "An icebreaker does not notice weather. Going round it would only burn the fuel."
 	var t: String = "Queasy passengers tell their friends: a rough cruise costs most in the bookings after it."
 	if roughness(g.stops) > 0.0 and force < 0 and state_for(roll, prev) < out:
 		t += " The tropics are calmer this week."

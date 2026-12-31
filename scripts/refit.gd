@@ -122,6 +122,9 @@ const UPGRADES := [
 
 var levels := {}               # upgrade id -> level bought (0 = none)
 var paid := 0.0                # total handed over through buy()
+var caps := {}                 # upgrade id -> the most levels of it this hull can take (scripts/hulls.gd). Everything that asks what is left to buy asks here
+var caps_text := {}            # and what the yard says about it
+var short_text: Array = []     # upgrades with a second half this hull has no use for: their texts stop at the comma
 
 
 func _init() -> void:
@@ -160,7 +163,12 @@ func max_level(id: String) -> int:
 	if u.is_empty():
 		return 0
 	var lv: Array = u["levels"]
-	return lv.size()
+	return mini(lv.size(), int(caps.get(id, lv.size())))
+
+
+func capped(id: String) -> bool:
+	# As far as this hull goes, and short of what the yard would sell another.
+	return caps.has(id) and is_maxed(id) and max_level(id) < (get_upgrade(id).get("levels", []) as Array).size()
 
 
 func is_maxed(id: String) -> bool:
@@ -204,6 +212,13 @@ func max_all() -> void:
 		levels[id] = max_level(id)
 
 
+func fit_to(limits: Dictionary, words: Dictionary, short: Array) -> void:
+	# A hull with limits of its own: scripts/hulls.gd.
+	caps = limits
+	caps_text = words
+	short_text = short
+
+
 func reset() -> void:
 	levels = {}
 	for u in UPGRADES:
@@ -242,7 +257,7 @@ func text_at(id: String, lvl: int) -> String:
 	var n: int = clampi(lvl, 0, lv.size())
 	if n == 0:
 		return str(u.get("base_text", BASE_TEXT))
-	return str(lv[n - 1]["text"])
+	return str(lv[n - 1]["text"]).get_slice(",", 0) if short_text.has(id) else str(lv[n - 1]["text"])
 
 
 # ---------------------------------------------------------------- reporting
@@ -285,7 +300,7 @@ func cheapest_for(key: String, at_least: float) -> float:
 		return 0.0
 	var lv: Array = u["levels"]
 	var total := 0.0
-	for n in range(level(id) + 1, lv.size() + 1):
+	for n in range(level(id) + 1, max_level(id) + 1):
 		total += float(lv[n - 1]["cost"])
 		if float(lv[n - 1]["value"]) >= at_least:
 			return total

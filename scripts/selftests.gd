@@ -22,6 +22,7 @@ const SaveGame = preload("res://scripts/savegame.gd")
 const StarsTests = preload("res://scripts/stars_tests.gd")
 const AdviceTests = preload("res://scripts/advice_tests.gd")
 const SeasonTests = preload("res://scripts/season_tests.gd")
+const HallTests = preload("res://scripts/hall_tests.gd")
 const GangwayTests = preload("res://scripts/gangway_tests.gd")
 const Seats = preload("res://scripts/seats.gd")
 const Sickbay = preload("res://scripts/sickbay.gd")
@@ -268,6 +269,7 @@ func save_self_test() -> void:
 	AdviceTests.new().run(g)     # the Purser's Advice: scripts/advice_tests.gd
 	GangwayTests.new().run(g)    # the gangways: scripts/gangway_tests.gd
 	SeasonTests.new().run(g)     # what the Purser learned, what the Gazette minded and the Season: scripts/season_tests.gd
+	HallTests.new().run(g)     # the next ship: the handover, the copy it writes first and the Hall: scripts/hall_tests.gd
 
 
 func callout_self_test() -> void:
@@ -2618,6 +2620,8 @@ class FullDock:
 		return true
 	func next_cost(_id: String) -> float:
 		return 0.0
+	func capped(_id: String) -> bool:
+		return false
 
 
 class FullShip:
@@ -3090,12 +3094,12 @@ func charter_self_test() -> void:
 		and Charters.judge(Charters.find("temperance"), {"rating": 70.0}) == "" and Charters.judge(Charters.find("recluse"), {"rating": 79.0}) == "rating 79%" \
 		and Charters.judge(Charters.find("recluse"), {"rating": 80.0}, 100) == "" and Charters.judge(Charters.find("recluse"), {"rating": 89.0}, 101) == "rating 89%" and Charters.judge(Charters.find("recluse"), {"rating": 90.0}, 101) == "" \
 		and Charters.want_text(duchess, duchess["conds"][1], 100) == "75% or better" and Charters.want_text(duchess, duchess["conds"][1], 101) == "80% or better"
-	# A big ship's letter has a rating worked out from her form written into it, never under the table's; a small one's does not.
+	# A big ship's letter has a rating worked out from her form written into it, never under the table's; a small one's does not, but for the two that say so.
 	for c in Charters.CHARTERS:
 		var floor_at: int = Charters.ask_for(c, 200, 0.0)
 		var wants_bar: int = Charters.ask_for(c, 200, 88.0)
 		var letter: Dictionary = Charters.written(c, wants_bar)
-		judge_ok = judge_ok and Charters.ask_for(c, 100, 88.0) == 0 and Charters.written(c, 0) == c and floor_at >= 65 and wants_bar == clampi(88 + int(c["form"]), floor_at, Charters.MOST) and Charters.ask_for(c, 200, 30.0) == floor_at \
+		judge_ok = judge_ok and Charters.ask_for(c, 100, 88.0) == (88 + int(c["small"]) if c.has("small") else 0) and Charters.ask_for(c, 100, 0.0) == 0 and Charters.written(c, 0) == c and floor_at >= 65 and wants_bar == clampi(88 + int(c["form"]), floor_at, Charters.MOST) and Charters.ask_for(c, 200, 30.0) == floor_at \
 			and letter["conds"].filter(func(cond): return str(cond[0]) == "rating").size() == 1 and Charters.want_text(letter, letter["conds"][-1], 200) == "%d%% or better" % wants_bar and Charters.need_of(letter, letter["conds"][-1], 200) == float(wants_bar)
 	# Docking: a singer a Master-at-Arms has by the elbow, or is on the way to, or who started that second, is not "left singing". One nobody came for is.
 	var was_pax: Array = g.pax
@@ -3528,7 +3532,7 @@ func luxury_self_test() -> void:
 	(old["career"] as Dictionary).erase("t_spa")
 	(old["career"] as Dictionary).erase("t_covers")
 	var old_ok: bool = SaveGame.write(96, old) and g.load_game(96) and g.count_rooms("spa") == 0 and g.count_rooms("table") == 0 and g.rooms.size() == rooms_n - 2 and not g.lux.aboard(g) \
-		and g.career.t_spa == 0 and g.career.t_covers == 0 and g.career.goal_count() == 35 and g.career.rank_count() == 7
+		and g.career.t_spa == 0 and g.career.t_covers == 0 and g.career.goal_count() == 38 and g.career.rank_count() == 7
 	var odd = load("res://scripts/career.gd").new()
 	odd.load_state({"t_spa": "plenty", "t_covers": -3})
 	old_ok = old_ok and odd.t_spa == 0 and odd.t_covers == 0

@@ -99,6 +99,8 @@ const COPY := {
 	"report_stars": "The cruise report. Stars are how happy they went home. Happier ships sell more beds, at dearer tickets.",
 	"report_money": "Profit is tickets and spending, less everything else. Top complaints tell you what to fix first.",
 	"report_wear": "One warning. Busy rooms wear out, and by the third cruise something will say OUT OF ORDER. An engineer from the Purser's Office prevents it.",
+	"report_one_deck": "One for later. This deck is all the Duchess has: the paddles are in the way of another. When it is full, make every room on it earn its place.",
+	"report_decks_fitted": "One for later. She came with an upper deck and two lifts. The Tab key swaps between the floors, and Stairs from Build add another way up.",
 	"report_decks": "One for later. When this deck is full, View sells an upper deck. Stairs or a lift from Build join the two, and the Tab key swaps between them.",
 	"farewell": "That's the tour. The ship is yours, Captain.",
 }
@@ -405,6 +407,8 @@ func _words(id: String, s: Dictionary) -> Dictionary:
 	var held := str(s.get("tool", ""))
 	var out := {"text": str(COPY.get(id, "")), "progress": "", "button": ""}
 	match id:
+		"report_decks":
+			out["text"] = COPY[str(s.get("decks", "report_decks"))]      # what another deck means on this hull (scripts/hulls.gd)
 		"checkin", "buffet", "toilet", "bar":
 			out["text"] = COPY[id + ("_place" if held == id else "_pick")]
 		"cabins":

@@ -7,6 +7,7 @@ extends Node2D
 
 const RoomArt = preload("res://scripts/room_art.gd")
 const WeatherArt = preload("res://scripts/weather_art.gd")
+const HullArt = preload("res://scripts/hull_art.gd")
 
 signal coin(amount: float)      # a room just took some money (for the till sound)
 
@@ -91,7 +92,7 @@ func _process(delta: float) -> void:
 	if g.speed > 0 and not g.modal_open():
 		at += delta * [0.0, 1.0, 1.5, 0.0, 2.2][clampi(g.speed, 0, 4)]
 	var in_port: bool = at_quay()
-	var key := "%d|%d|%d|%s|%d|%s|%d" % [g.refit.level("gangway"), g.layout_rev, g.view_deck, g.upper_deck, g.hull_w, in_port, g.rooms.size()]
+	var key := "%d|%d|%d|%s|%d|%s|%d|%s" % [g.refit.level("gangway"), g.layout_rev, g.view_deck, g.upper_deck, g.hull_w, in_port, g.rooms.size(), g.hull]
 	if key != static_key:
 		static_key = key
 		deck_layer.queue_redraw()
@@ -206,14 +207,15 @@ func draw_static(ci: CanvasItem) -> void:
 			var c := Vector2i(x, ly + vd * g.DECK_OFF)
 			if g.is_deck(c):
 				tiles.append(c)
+	var paint: Dictionary = HullArt.PAINT.get(g.hull, {})      # the first ship has the colours above
 	for c in tiles:
-		ci.draw_rect(g.tile_rect(c).grow(9), HULL)
+		ci.draw_rect(g.tile_rect(c).grow(9), paint.get("hull", HULL))
 	for c in tiles:
-		ci.draw_rect(g.tile_rect(c).grow(6), HULL_WHITE)
+		ci.draw_rect(g.tile_rect(c).grow(6), paint.get("side", HULL_WHITE))
 	for c in tiles:
-		ci.draw_rect(g.tile_rect(c).grow(2), BRASS.darkened(0.25))
-	var wood_a := Color(0.83, 0.66, 0.44)
-	var wood_b := Color(0.77, 0.6, 0.39)
+		ci.draw_rect(g.tile_rect(c).grow(2), paint.get("trim", BRASS.darkened(0.25)))
+	var wood_a: Color = paint.get("wood_a", Color(0.83, 0.66, 0.44))
+	var wood_b: Color = paint.get("wood_b", Color(0.77, 0.6, 0.39))
 	var seam := Color(0.52, 0.38, 0.22, 0.55)
 	if vd == 1:
 		wood_a = Color(0.72, 0.84, 0.86)

@@ -33,7 +33,7 @@ func setup(game, big_plan: Array) -> void:
 	g = game
 	plan = big_plan
 	g.advice.spotter = spot
-	g.advice.order = g.advice.order.filter(func(id): return id != "stores")      # he stocks the hold as he sails, whatever was on the shelves last time
+	g.advice.order = g.advice.order.filter(func(id): return id != "stores" and id != "command")      # he stocks the hold as he sails, whatever was on the shelves last time
 	g.weather.captain = "round"      # he reads the forecast, and goes round a storm as it advises
 	g.lux.open_all = false      # head office signs for a Spa when he has the rank, like anybody else
 	var told := false

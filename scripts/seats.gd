@@ -67,7 +67,7 @@ static func card(g, type: String) -> Dictionary:
 static func more(g) -> String:
 	# Where more seats come from, or that they do not.
 	if g.refit.is_maxed("lifeboats"):
-		return "The yard sells no bigger lifeboats."
+		return "This hull takes no more lifeboats." if g.refit.capped("lifeboats") else "The yard sells no bigger lifeboats."
 	return "Dry Dock has more seats for $%d." % int(g.refit.next_cost("lifeboats"))
 
 
@@ -103,7 +103,7 @@ static func quiet_note(g) -> String:
 	# nothing to shout about, but not nothing.
 	if spare(g.total_beds(), g.pax_limit()) == 0 or not g.refit.is_maxed("lifeboats"):
 		return ""
-	return "%d beds and %d lifeboat seats, the most the yard sells. The spare beds sell only when demand is short." % [g.total_beds(), g.pax_limit()]
+	return "%d beds and %d lifeboat seats, the most %s. The spare beds sell only when demand is short." % [g.total_beds(), g.pax_limit(), "this hull takes" if g.refit.capped("lifeboats") else "the yard sells"]
 
 
 static func route_note(g) -> String:
@@ -124,7 +124,7 @@ static func forecast_tail(g) -> String:
 	if g.total_beds() <= g.pax_limit():
 		return ""
 	if g.refit.is_maxed("lifeboats"):
-		return " Lifeboats seat only %d, and the yard sells none bigger." % g.pax_limit()
+		return " Lifeboats seat only %d, and %s." % [g.pax_limit(), "this hull takes no more" if g.refit.capped("lifeboats") else "the yard sells none bigger"]
 	return " Lifeboats seat only %d: more in Dry Dock." % g.pax_limit()
 
 

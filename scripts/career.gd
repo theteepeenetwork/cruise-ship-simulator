@@ -6,10 +6,11 @@ extends RefCounted
 # completed; each goal completes once. This module never touches the money: the caller
 # pays the "reward" of each returned goal.
 
+const Hulls = preload("res://scripts/hulls.gd")
 const Ports = preload("res://scripts/ports.gd")
 
-const TIERS := ["early", "mid", "late", "admiral"]
-const TIER_NAMES := {"early": "Finding Your Sea Legs", "mid": "Going Concern", "late": "Floating Empire", "admiral": "Ruling the Waves"}
+const TIERS := ["early", "mid", "late", "admiral", "captaincy"]
+const TIER_NAMES := {"early": "Finding Your Sea Legs", "mid": "Going Concern", "late": "Floating Empire", "admiral": "Ruling the Waves", "captaincy": "The Next Ship"}
 
 # The ladder: `at` is the total of anchors needed to hold the rank.
 const RANKS := [
@@ -39,6 +40,7 @@ const GOLDEN_RATING := 75.0      # a "golden" cruise is profitable and rated at 
 #   t_spa         Spa treatments given, career total (stats key "spa_visits" for one cruise)
 #   t_covers      dinners served at the Captain's Table, career total (stats key "covers")
 #   charters_won  commissions kept, career total (scripts/charters.gd keeps the tally)
+#   ships_retired, hulls_sailed, here, odd_stars   the Hall of Ships (scripts/hall.gd): ships in it, kinds of the three commanded, cruises on this one, and its stars if it is one of the three
 #   stars         what the Shipping Gazette gives the ship (scripts/stars.gd)      follies   how many of the five she owns (scripts/follies.gd)
 const GOALS := [
 	# ------------------------------------------------------------ early: 1 anchor each
@@ -151,6 +153,17 @@ const GOALS := [
 	{"id": "because_we_could", "tier": "admiral", "title": "Because We Could", "anchors": 4, "reward": 12000.0,
 		"desc": "Own all five follies. Nobody asked why, which was wise.",
 		"conds": [["follies", ">=", 5]]},
+	# ------------------------------------------------------------ captaincy: a ship in the Hall and another under you (scripts/hall.gd). The first bonus is
+	# small on purpose: it is paid to a ship that has just started again on $20,000
+	{"id": "second_command", "tier": "captaincy", "title": "Second Command", "anchors": 4, "reward": 2500.0,
+		"desc": "Retire a ship to the Hall, and bring the next one home once.",
+		"conds": [["ships_retired", ">=", 1], ["here", ">=", 1]]},
+	{"id": "three_hulls", "tier": "captaincy", "title": "All Three Hulls", "anchors": 4, "reward": 20000.0,
+		"desc": "Command a paddle steamer, a ferry and an icebreaker. One at a time.",
+		"conds": [["hulls_sailed", ">=", 3]]},
+	{"id": "odd_five", "tier": "captaincy", "title": "Five Stars on a Hull That Did Not Want Them", "anchors": 4, "reward": 25000.0,
+		"desc": "All five, on any of the three. The Gazette has asked to see it again.",
+		"conds": [["odd_stars", ">=", 5]]},
 ]
 
 var done := {}                 # goal id -> true
@@ -604,4 +617,4 @@ static func stats_of(g, at_end: bool) -> Dictionary:
 		"ports_this_cruise": called if at_end else [], "unlocked_ports": g.unlocked.size(), "beds": g.total_beds(),
 		"rooms": counts, "stewards": g.count_crew("steward"), "cleaners": g.count_crew("cleaner"), "engineers": g.count_crew("engineer"), "officers": g.count_crew("officer"),
 		"refit_levels": levels, "refit_maxed": maxed, "tours_sold": tours if at_end else 0,
-		"casino_income": casino if at_end else 0.0, "shop_income": shop if at_end else 0.0, "suite_happy": g.v_suite_happy if at_end else 0}.merged({"pennants": g.season.pennants.duplicate()} if g.season.on else {}).merged(g.charters.stats(g)).merged(g.lux.stats(at_end)).merged(g.gazette.stats()).merged(g.follies.stats())
+		"casino_income": casino if at_end else 0.0, "shop_income": shop if at_end else 0.0, "suite_happy": g.v_suite_happy if at_end else 0}.merged({"pennants": g.season.pennants.duplicate()} if g.season.on else {}).merged(g.charters.stats(g)).merged(g.lux.stats(at_end)).merged(g.gazette.stats()).merged(g.follies.stats()).merged(g.hall.stats(g))

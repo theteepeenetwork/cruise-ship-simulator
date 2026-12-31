@@ -57,6 +57,9 @@ const SwapPanel = preload("res://scripts/swap_panel.gd")
 const Season = preload("res://scripts/season.gd")
 const SeasonPanel = preload("res://scripts/season_panel.gd")
 const Pennants = preload("res://scripts/pennants.gd")
+const Hulls = preload("res://scripts/hulls.gd")
+const Hall = preload("res://scripts/hall.gd")
+const HullArt = preload("res://scripts/hull_art.gd")
 
 # ---------------------------------------------------------------- layout
 const TILE := 30
@@ -341,6 +344,8 @@ var day := 0
 var day_t := 0.0
 var voyage := 0
 var demand := 0.8
+var hull := Hulls.FIRST      # which ship this is: "" is the first, and scripts/hulls.gd says what the others do differently
+var hall = Hall.new()        # the ships that have gone before her, and how to join them (scripts/hall.gd). Off for --autotest unless --hull or --hall is given
 var reputation := 60.0      # smoothed rating: one good cruise does not undo a bad one
 var ticket_price := 192.0
 var rating := -1.0
@@ -901,6 +906,9 @@ func deck_button() -> void:
 		tool = tool if (tool == "stairs" or tool == "lift") else ""
 		selected = null
 		return
+	if not Hulls.can(self, "second_deck"):
+		announce_text(Hulls.text(self, "no_deck"))
+		return
 	if phase != PH_PORT:
 		announce_text("A whole new deck is a job for the shipyard. Ask again in port.")
 		return
@@ -1289,10 +1297,11 @@ func finish_voyage() -> void:
 	if v_suite_n > 0:
 		v_suite_rep = Suites.rep_swing(v_suite_happy, v_suite_cross)
 		v_rep += v_suite_rep
-	reputation = rating if voyage <= 1 else 0.6 * rating + 0.4 * reputation
+	reputation = rating if voyage <= 1 and hull == Hulls.FIRST else 0.6 * rating + 0.4 * reputation      # nobody has heard of a first ship. They have heard of a second one's captain
 	reputation = clampf(reputation + v_rep, 0.0, 100.0)      # what the events did to your name
 	minded.close(self)
 	gazette.record(self)      # the Shipping Gazette prints its stars, and the next fare follows them
+	hall.record(self)      # and the Hall of Ships keeps her best
 	demand = clampf(0.2 + reputation / 100.0, 0.2, 1.0)
 	ticket_price = quote_ticket()
 	phase = PH_REPORT
@@ -2804,7 +2813,7 @@ func leave_room(p) -> void:
 				# The dice only come out in a filthy room, so a clean ship never rolls them.
 				if Sickbay.catches(r.type, was_dirt, FILTHY, DIRT, sick_force if sick_force >= 0.0 else randf()):
 					fall_ill(p, Sickbay.CATCH_HIT)
-	if wear_on and Engineering.use(r):
+	if wear_on and Engineering.use(r, Hulls.num(self, "wear")):
 		breakdown(r)
 	if r.worker != null and r.worker.charm != 0.0:
 		p.happy = clampf(p.happy + r.worker.charm, 0.0, 100.0)      # a charmer behind the counter, or a grump
@@ -3029,6 +3038,7 @@ func build_hud() -> void:
 	refit_panel.buy_requested.connect(_on_refit_buy)
 	refit_panel.closed.connect(refit_panel.close)
 	follies.attach(self, refit_panel)      # the Dry Dock's second page, and the follies drawn on the ship
+	hall.attach(self, refit_panel, layer)      # its third, the next ship; and the Hall of Ships
 	career_panel = CareerPanel.new()
 	layer.add_child(career_panel)
 	career_panel.closed.connect(func(): career_panel.visible = false)
@@ -3044,6 +3054,7 @@ func build_hud() -> void:
 	var flags = Pennants.new()
 	flags.setup(self)
 	view.add_child(flags)      # on their line off the starboard bow
+	view.add_child(HullArt.dress(self))      # and whatever makes a paddle steamer a paddle steamer
 	build_menu(layer)
 	planner = VoyageMap.new()
 	layer.add_child(planner)      # last, so it draws over the rest of the HUD
@@ -3384,6 +3395,8 @@ func _on_tour_finished(_skipped: bool) -> void:
 
 
 func open_panel_name() -> String:
+	if hall.panel != null and hall.panel.visible:
+		return "hall"
 	if prov_panel.visible:
 		return "provisions"
 	if planner.visible:
@@ -3436,7 +3449,7 @@ func present(delta: float) -> void:
 	var short: Dictionary = prov.shortfall(expected_pax(), Ports.plan_days(stops).size())
 	var s := {"phase": phase, "rooms": counts, "beds": total_beds(), "stewards": count_crew("steward"), "stewards_needed": needed,
 		"cleaners": count_crew("cleaner"), "money": money, "tool": tool, "forecast_net": float(forecast_net()) if total_beds() > 0 and phase == PH_PORT else -1.0,
-		"stocked": int(short["total"]) <= 20, "panel": open_panel_name(), "voyage": voyage, "speed": speed, "day": day}
+		"stocked": int(short["total"]) <= 20, "panel": open_panel_name(), "voyage": voyage, "speed": speed, "day": day, "decks": Hulls.text(self, "tour_decks")}
 	tour_spot = Rect2i()
 	var targets := {"deck": suggest_spot(tool) if DEFS.has(tool) and view_deck == 0 else Rect2(ORIGIN + Vector2(2, 6) * TILE, Vector2(6, 8) * TILE), "gangway": tile_rect(GANGWAY),
 		"tannoy": Rect2(Tannoy.AREA.position, Vector2(Tannoy.AREA.size.x, 34)), "report": rect_of(report_panel), "report_next": rect_of(btn_next),
@@ -3495,7 +3508,7 @@ func suggest_spot(type: String) -> Rect2:
 
 
 func modal_open() -> bool:
-	return event_popup.visible or prices_panel.visible or menu_bg.visible or (charter_panel != null and charter_panel.visible) or (swap_panel != null and swap_panel.visible) or (season_panel != null and season_panel.visible)
+	return event_popup.visible or prices_panel.visible or menu_bg.visible or (charter_panel != null and charter_panel.visible) or (swap_panel != null and swap_panel.visible) or (season_panel != null and season_panel.visible) or (hall.panel != null and hall.panel.visible)
 
 
 func mood_colour(h: float) -> Color:
@@ -3518,7 +3531,7 @@ func quote_ticket() -> float:
 	# itinerary's appeal scales it, and longer cruises cost more.
 	var days: int = Ports.plan_days(stops).size()
 	# Longer cruises cost more, but not in proportion: nobody pays triple for week three.
-	return (TICKET_BASE + TICKET_PER_REP * reputation) * Ports.suggested_ticket_multiplier(stops) * pow(days / 3.0, 0.5) * prices.fare_mult() * (1.0 + refit.value("demand_bonus")) * gazette.fare_mult()
+	return (TICKET_BASE + TICKET_PER_REP * reputation) * Ports.suggested_ticket_multiplier(stops) * pow(days / 3.0, 0.5) * prices.fare_mult() * (1.0 + refit.value("demand_bonus")) * gazette.fare_mult() * Hulls.num(self, "fare")
 
 
 func open_planner() -> void:
@@ -3527,6 +3540,7 @@ func open_planner() -> void:
 		return
 	tool = ""
 	planner.fee_mult = float(refit.value("port_fee_mult"))
+	planner.hull = hull
 	planner.reach = Seats.reach(self)
 	planner.ship_text = Seats.ship_text(total_beds(), pax_limit())
 	planner.open(money, unlocked, ship_size(), reputation, stops)
@@ -3567,10 +3581,11 @@ func start_day(first: bool = false) -> void:
 	port_today = Ports.get_port(d["port"])
 	weather.day_begins(self)
 	var by_tender: bool = exc.tender.has(str(port_today["id"]))      # too big to berth: at anchor, for double the fee (scripts/ports.gd)
-	var fee: float = float(port_today["fee"]) * refit.value("port_fee_mult") * (Ports.TENDER_FEE if by_tender else 1.0)
+	var free: bool = Hulls.text(self, "free_region") == str(port_today["region"])      # some harbours are glad to see some hulls (scripts/hulls.gd)
+	var fee: float = 0.0 if free else float(port_today["fee"]) * refit.value("port_fee_mult") * (Ports.TENDER_FEE if by_tender else 1.0)
 	money -= fee
 	v_fees += fee
-	announce_text(("Anchored off %s. Berth fee $%d, double for the anchorage. The tenders are running." if by_tender else "Arrived in %s. Berth fee $%d. Gangway open.") % [port_today["name"], int(fee)] + ("" if autotest else Provisions.low_note(prov, expected_pax(), schedule.size() - day + 1)))
+	announce_text((("Anchored off %s, at no charge. The tenders are running." if by_tender else "Arrived in %s. No berth fee: she cleared their ice on the way in. Gangway open.") % port_today["name"] if free else ("Anchored off %s. Berth fee $%d, double for the anchorage. The tenders are running." if by_tender else "Arrived in %s. Berth fee $%d. Gangway open.") % [port_today["name"], int(fee)]) + ("" if autotest else Provisions.low_note(prov, expected_pax(), schedule.size() - day + 1)))
 	if autotest:
 		auto_provision()      # the test purser restocks at every port
 	for p in pax:
@@ -3940,12 +3955,12 @@ func forecast_line(rounded: bool = true) -> String:
 
 # ================================================================ ship development
 func fuel_per_bed() -> float:
-	return FUEL_PER_BED * refit.value("fuel_mult") * (Engineering.fuel_mult(count_crew("engineer")) if wear_on else 1.0)      # an engineer aboard keeps the engines in tune
+	return FUEL_PER_BED * Hulls.num(self, "fuel") * refit.value("fuel_mult") * (Engineering.fuel_mult(count_crew("engineer")) if wear_on else 1.0)      # an engineer aboard keeps the engines in tune
 
 
 func fill() -> float:
 	# Share of beds that sell: reputation, nudged by the fare level and the paint job.
-	return clampf(demand * prices.demand_mult() * (1.0 + refit.value("demand_bonus")), 0.1, 1.0)
+	return clampf(demand * prices.demand_mult() * (1.0 + refit.value("demand_bonus")) * Hulls.draw(self), 0.1, 1.0)
 
 
 func pax_limit() -> int:
@@ -3966,7 +3981,7 @@ func boats_tip() -> String:
 	if boats_short() == 0:
 		return ""
 	if refit.is_maxed("lifeboats"):
-		return "%d beds, but lifeboat seats for only %d, and there are no bigger lifeboats to buy." % [total_beds(), pax_limit()]
+		return "%d beds, but lifeboat seats for only %d, and %s." % [total_beds(), pax_limit(), "this hull takes no more boats" if refit.capped("lifeboats") else "there are no bigger lifeboats to buy"]
 	return "%d beds, but lifeboat seats for only %d. Buy Lifeboats in Dry Dock ($%d) to carry more." % [total_beds(), pax_limit(), int(refit.next_cost("lifeboats"))]
 
 
@@ -4202,7 +4217,8 @@ func save_data() -> Dictionary:
 		"upper_deck": upper_deck, "stairs": SaveGame.cells_to(stair_feet()), "lifts": SaveGame.cells_to(lifts.keys()),
 		"signed_acts": signed_acts, "learned_rate": learned_rate, "v_prov": v_prov,
 		"exc": exc.save_state(), "prices": prices.save_state(), "refit": refit.save_state(),
-		"prov": prov.save_state(), "ent": ent.save_state(), "career": career.save_state(), "weather": weather.save_state(), "charters": charters.save_state(), "gazette": gazette.save_state(), "follies": follies.save_state(), "season": season.save_state()}
+		"prov": prov.save_state(), "ent": ent.save_state(), "career": career.save_state(), "weather": weather.save_state(), "charters": charters.save_state(), "gazette": gazette.save_state(), "follies": follies.save_state(), "season": season.save_state(),
+		"hull": hull, "hall": hall.save_state()}
 
 
 func stair_feet() -> Array:
@@ -4232,8 +4248,14 @@ func load_game(slot: int) -> bool:
 	if d.is_empty() or not (d.get("rooms") is Array):
 		announce_text("There is nothing saved in that slot.")
 		return false
+	load_data(d)
+	return true
+
+
+func load_data(d: Dictionary) -> void:
+	# Everything a save holds, put back. The Hall of Ships hands a new ship over the same way (scripts/hall.gd).
 	loading = true
-	for panel in [planner, prov_panel, ent_panel, exc_panel, prices_panel, refit_panel, career_panel, charter_panel, swap_panel, season_panel]:
+	for panel in [planner, prov_panel, ent_panel, exc_panel, prices_panel, refit_panel, career_panel, charter_panel, swap_panel, season_panel, hall.panel]:
 		if panel != null:
 			panel.visible = false
 	var refund := 0.0
@@ -4262,7 +4284,10 @@ func load_game(slot: int) -> bool:
 	tool = ""
 	exc = Excursions.new()
 	prices = Prices.new()
+	hull = Hulls.known(d.get("hull"))      # a save from before there was a choice is the first ship
+	hall.load_state(save_dict(d, "hall"))
 	refit = Refit.new()
+	Hulls.fit(refit, hull)      # before the levels go in: what she cannot take is not hers
 	prov = Provisions.new(Provisions.DEFAULT_CAPACITY)
 	ent = Entertainment.new()
 	career = Career.new()
@@ -4425,7 +4450,6 @@ func load_game(slot: int) -> bool:
 	menu_bg.visible = false
 	guide.stop()      # a loaded ship has a captain who knows the ropes
 	announce_text("Welcome back, Captain. Cruise %d awaits." % (voyage + 1))
-	return true
 
 
 func build_menu(layer: CanvasLayer) -> void:
@@ -4524,6 +4548,7 @@ func build_menu(layer: CanvasLayer) -> void:
 		detail.choose(detail.next())
 		btn_detail.text = detail.label())
 	menu_panel.add_child(btn_detail)
+	hall.shelve(self, menu_panel)      # the copies of retired ships, and the Hall
 
 
 func refresh_menu() -> void:
@@ -4535,6 +4560,7 @@ func refresh_menu() -> void:
 		if row[2] != null:
 			row[2].disabled = phase != PH_PORT
 		row[3].disabled = SaveGame.read(slot).is_empty() or (phase != PH_PORT and not game_over)
+	hall.log_row.refresh()
 
 
 func open_menu() -> void:

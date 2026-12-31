@@ -328,7 +328,7 @@ func follies_page() -> void:
 	# The Dry Dock's second page: what the Gazette thinks, five follies, and one of them bought with a click.
 	var fo = g.follies
 	var dock = g.refit_panel
-	check(dock.tabs.size() == 2 and dock.page_on == 0 and not fo.page.visible, "the Dry Dock has two tabs, and opened on its upgrades")
+	check(dock.tabs.size() == 3 and dock.page_on == 0 and not fo.page.visible, "the Dry Dock has three tabs, and opened on its upgrades")
 	await click_ctrl(dock.tabs[1], "Follies, the tab in the Dry Dock's header")
 	await sleep(0.5)
 	if not check(dock.page_on == 1 and fo.page.is_visible_in_tree(), "the Follies page opens"):
@@ -849,9 +849,13 @@ func step_goals_and_save() -> void:
 		fits_box(gp.lbl_summary, "the footer's line")
 		no_overlap([["summary", gp.lbl_summary], ["hint", gp.lbl_hint], ["Done", gp.btn_done]], "the Goals footer")
 		await shot("goals_tally")
-		# Four tiers, three columns: the panel opens on the later three for a captain past the first tier, and a button turns the page.
+		# Five tiers, three columns: the panel opens one tier along for a captain past the first and two along for one past the second, and a button steps on to the last and then back to the first.
 		var last: int = g.career.TIERS.size() - 3
-		check(gp.btn_page.visible and gp.page == last and gp.btn_page.text == "<  Earlier goals", "with the first tier done it opens on the later page, and its button reads \"%s\"" % gp.btn_page.text)
+		check(gp.btn_page.visible and gp.page == last and gp.btn_page.text == "<  Earlier goals", "with the first two tiers done it opens on the last page, and its button reads \"%s\"" % gp.btn_page.text)
+		var heads_now: Array = gp.heads.filter(func(h): return h.visible).map(func(h): return h.text)
+		check(gp.page == last and gp.btn_page.text == "<  Earlier goals" and heads_now == ["Floating Empire", "Ruling the Waves", "The Next Ship"], "the last page is headed %s, and the button reads \"%s\"" % [str(heads_now), gp.btn_page.text])
+		goals_page(gp, "Goals, the last page")
+		await shot("goals_last")
 		await click_ctrl(gp.btn_page, "Earlier goals")
 		await sleep(0.4)
 		check(gp.page == 0 and gp.btn_page.text == "Later goals  >", "the first three tiers, and the button now reads \"%s\"" % gp.btn_page.text)
@@ -868,7 +872,7 @@ func step_goals_and_save() -> void:
 		for h in gp.heads:
 			if h.visible:
 				shown.append(h.text)
-		check(gp.page == last and shown == ["Going Concern", "Floating Empire", "Ruling the Waves"], "Later goals turns to %s" % str(shown))
+		check(gp.page == 1 and shown == ["Going Concern", "Floating Empire", "Ruling the Waves"], "Later goals turns to %s" % str(shown))
 		var admiral := 0
 		for goal in g.career.GOALS:
 			if str(goal["tier"]) == "admiral" and gp.rows[goal["id"]]["panel"].visible:

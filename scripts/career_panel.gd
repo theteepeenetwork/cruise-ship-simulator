@@ -221,6 +221,8 @@ func _build_rows() -> void:
 		var r := {"panel": p}
 		var title := _label(p, Vector2(32, 3), Vector2(262, 22), 15, C_GOLD)
 		title.text = str(g["title"])
+		while title.get_theme_font_size("font_size") > 10 and title.get_theme_font("font").get_string_size(title.text, HORIZONTAL_ALIGNMENT_LEFT, -1, title.get_theme_font_size("font_size")).x > title.size.x - 4.0:      # one of them runs on
+			title.add_theme_font_size_override("font_size", title.get_theme_font_size("font_size") - 1)
 		r["title"] = title
 		var reward := _label(p, Vector2(296, 4), Vector2(104, 20), 14, C_GOOD)
 		reward.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -239,14 +241,16 @@ func _build_rows() -> void:
 	move_child(canvas, get_child_count() - 1)
 
 
-# Which three tiers are on show. A career with the first tier finished opens on the later page.
+# Which three tiers are on show: the first unfinished one on the left, as far along as there are three to show.
 func _first_page() -> int:
 	if career == null or career.TIERS.size() <= COL_X.size():
 		return 0
-	for g in career.GOALS:
-		if str(g["tier"]) == str(career.TIERS[0]) and not career.is_done(str(g["id"])):
-			return 0
-	return career.TIERS.size() - COL_X.size()
+	var last: int = career.TIERS.size() - COL_X.size()
+	for i in last:
+		for g in career.GOALS:
+			if str(g["tier"]) == str(career.TIERS[i]) and not career.is_done(str(g["id"])):
+				return i
+	return last
 
 
 func _turn() -> void:
@@ -266,7 +270,7 @@ func _turn() -> void:
 	btn_page.text = "Later goals  >" if page < last else "<  Earlier goals"
 
 
-# Turn to a page: 0 for the first three tiers, anything else for the last three.
+# Turn to a page: 0 for the first three tiers, one further along for each after that.
 func show_page(n: int) -> void:
 	page = n
 	_turn()
@@ -274,7 +278,7 @@ func show_page(n: int) -> void:
 
 
 func _on_page() -> void:
-	page = 0 if page > 0 else career.TIERS.size() - COL_X.size()
+	page = page + 1 if page < career.TIERS.size() - COL_X.size() else 0
 	_turn()
 	_refresh()
 

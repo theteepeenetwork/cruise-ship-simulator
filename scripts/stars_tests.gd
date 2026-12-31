@@ -362,7 +362,7 @@ func run(game) -> void:
 	# ---- the Dry Dock's second page, the Cruise shelf's switch and the top bar
 	var panel = g.refit_panel
 	g.open_refit()
-	var page_ok: bool = note(panel.pages.size() == 1 and panel.tabs.size() == 2 and panel.page_on == 0 and not fo.page.visible, "the dock opens on its upgrades")
+	var page_ok: bool = note(panel.pages.size() == 2 and panel.tabs.size() == 3 and panel.page_on == 0 and not fo.page.visible, "the dock opens on its upgrades")
 	panel.show_page(1)
 	page_ok = note(fo.page.visible and fo.page.rows.size() == 5 and fo.page.lbl_next.text.begins_with("Next star wants:") and fo.page.rows["funnel"]["buy"].disabled and fo.page.rows["funnel"]["buy"].text == "Fitted"
 		and panel.lbl_summary.text.begins_with("5 of 5 follies fitted, for $215,000"), "the follies page: " + panel.lbl_summary.text) and page_ok

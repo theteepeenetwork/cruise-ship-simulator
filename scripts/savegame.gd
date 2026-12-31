@@ -13,8 +13,47 @@ const VERSION := 1
 static var stem := "user://save_"      # the voyage playtest points this at a folder of its own, so it never touches a real save
 
 
+# Slots from KEPT up are the copies made when a ship is retired (scripts/hall.gd): retired_1.json, retired_2.json and so
+# on, beside the saves. Nothing writes to one twice: write_kept() takes the next number that has never been used, and
+# write() will not go over one that is there.
+const KEPT := 1000
+const KEPT_MOST := 999
+
+
 static func path(slot: int) -> String:
+	if slot >= KEPT:
+		return "%sretired_%d.json" % [stem.trim_suffix("save_"), slot - KEPT + 1]
 	return "%s%d.json" % [stem, slot]
+
+
+# The copies there are, oldest first, as slot numbers.
+static func kept() -> Array:
+	var out: Array = []
+	var dir := DirAccess.open(path(KEPT).get_base_dir())
+	if dir == null:
+		return out
+	for f in dir.get_files():
+		var n: String = f.trim_prefix("retired_").trim_suffix(".json")
+		if f.begins_with("retired_") and f.ends_with(".json") and n.is_valid_int() and int(n) >= 1 and int(n) <= KEPT_MOST:
+			out.append(KEPT + int(n) - 1)
+	out.sort()
+	return out
+
+
+# Writes a copy to a file of its own and reads it back. The slot it went to, or -1 if there is no copy to rely on.
+static func write_kept(data: Dictionary) -> int:
+	var have: Array = kept()
+	var slot: int = KEPT if have.is_empty() else int(have[-1]) + 1
+	if slot >= KEPT + KEPT_MOST or exists(slot) or not write(slot, data):
+		return -1
+	var back: Dictionary = read(slot)
+	back.erase("version")
+	back.erase("saved_at")
+	var meant = JSON.parse_string(JSON.stringify(data))
+	if meant is Dictionary and JSON.stringify(back) == JSON.stringify(meant):
+		return slot
+	remove(slot)      # what this wrote a moment ago is not what it was given: no use to anybody
+	return -1
 
 
 # Where write() puts the new save before it replaces the old one.
@@ -28,6 +67,8 @@ static func _tmp_path(slot: int) -> String:
 # only once it is complete, so a crash or a full disk part-way cannot spoil the save that
 # is already there.
 static func write(slot: int, data: Dictionary) -> bool:
+	if slot >= KEPT and exists(slot):
+		return false
 	var out: Dictionary = data.duplicate(true)
 	out["version"] = VERSION
 	out["saved_at"] = Time.get_datetime_string_from_system(false, true)

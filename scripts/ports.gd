@@ -222,10 +222,11 @@ static func misfit(stops: Array, size: int, reach: int = 0) -> String:
 	return ""
 
 
-# One port's berth fee for this ship: doubled where she lies at anchor and sends the tenders in.
-static func berth_fee(port_id: String, size: int = 0, reach: int = 0) -> float:
+# One port's berth fee for this ship: doubled where she lies at anchor and sends the tenders in, and nothing at all in
+# the region where her hull is let in free, if there is one (scripts/hulls.gd).
+static func berth_fee(port_id: String, size: int = 0, reach: int = 0, free: String = "") -> float:
 	var p := get_port(port_id)
-	if p.is_empty():
+	if p.is_empty() or (free != "" and str(p["region"]) == free):
 		return 0.0
 	var fee: float = p["fee"]
 	return fee * (TENDER_FEE if access(port_id, size, reach) == "tender" else 1.0)
@@ -233,10 +234,10 @@ static func berth_fee(port_id: String, size: int = 0, reach: int = 0) -> float:
 
 # Total berth fees for every port call on the itinerary (the home port is free to return to).
 # With the ship's size and her tenders' reach, ports entered by tender count double.
-static func itinerary_fees(stops: Array, size: int = 0, reach: int = 0) -> float:
+static func itinerary_fees(stops: Array, size: int = 0, reach: int = 0, free: String = "") -> float:
 	var total := 0.0
 	for s in stops:
-		total += berth_fee(str(s), size, reach)
+		total += berth_fee(str(s), size, reach, free)
 	return total
 
 

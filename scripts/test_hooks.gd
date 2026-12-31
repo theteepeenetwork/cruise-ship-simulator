@@ -57,6 +57,7 @@ func begin(game) -> void:
 	g.follies.setup(args, g.autotest)
 	g.advice.setup(args, g.autotest)
 	g.season.setup(args, g.autotest)
+	g.hall.setup(args, g.autotest)
 	for a in args:
 		if a.begins_with("--shot="):
 			g.shot_kind = a.get_slice("=", 1)
@@ -78,7 +79,7 @@ func begin(game) -> void:
 			g.set_deferred("money", float(a.substr(7)))
 		elif a.begins_with("--cruises="):
 			g.test_cruises = maxi(1, int(a.substr(10)))
-	no_tour = args.has("--notour") or args.has("--playtest=voyage") or args.has("--playtest=weather") or args.has("--playtest=lategame") or args.has("--playtest=advice") or args.has("--playtest=season") or g.autotest or perf_mode or (g.shot_mode and g.shot_kind != "tour")
+	no_tour = args.has("--notour") or args.has("--playtest=voyage") or args.has("--playtest=weather") or args.has("--playtest=lategame") or args.has("--playtest=advice") or args.has("--playtest=season") or args.has("--playtest=nextship") or g.autotest or perf_mode or (g.shot_mode and g.shot_kind != "tour")
 	if not (g.autotest or perf_mode or args.has("--mute") or DisplayServer.get_name() == "headless") and (not g.shot_mode or args.has("--silent")):
 		g.audio = GameAudio.new()
 		g.add_child(g.audio)
@@ -97,7 +98,7 @@ func begin(game) -> void:
 		var bot = load("res://tests/playtester.gd").new()
 		bot.g = g
 		g.add_child(bot)
-	if args.has("--playtest=voyage") or args.has("--playtest=weather") or args.has("--playtest=lategame") or args.has("--playtest=advice") or args.has("--playtest=season"):      # a scripted second voyage with a real mouse: tests/playtester_voyage.gd, two rough ones, the late game, or a captain who does as the Purser says
+	if args.has("--playtest=voyage") or args.has("--playtest=weather") or args.has("--playtest=lategame") or args.has("--playtest=advice") or args.has("--playtest=season") or args.has("--playtest=nextship"):      # a scripted second voyage with a real mouse: tests/playtester_voyage.gd, two rough ones, the late game, a captain who does as the Purser says, or one who takes a new command
 		# The pilot lives on the root, so it is still there after it clicks New game. Its saves go in a folder of their own.
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://playtest"))
 		SaveGame.stem = "user://playtest/save_"
@@ -121,6 +122,9 @@ func begin(game) -> void:
 	if g.shot_kind == "fresh":
 		return      # a picture of a brand new game
 	if g.autotest or g.shot_mode:
+		for a in args:      # --hull=duchess, grimsby, reluctant, or first: the captain's second ship (scripts/hall.gd)
+			if a.begins_with("--hull="):
+				g.hall.stage(g, a.get_slice("=", 1))
 		g.build_demo_ship()
 		if g.shot_mode:
 			g.charters.stage(g)      # --charter=<id> puts that letter on the desk for the picture
@@ -133,9 +137,24 @@ func begin(game) -> void:
 		if g.shot_kind == "prices":
 			g.open_prices()
 			return
-		if g.shot_kind == "dock" or g.shot_kind == "follies":      # the Dry Dock, or its second page
+		if g.shot_kind == "dock" or g.shot_kind == "follies" or g.shot_kind == "command":      # the Dry Dock, or its second page, or its third
 			g.open_refit()
-			g.refit_panel.show_page(1 if g.shot_kind == "follies" else 0)
+			g.refit_panel.show_page(["dock", "follies", "command"].find(g.shot_kind))
+			if g.shot_kind == "command" and shot_sel != "":      # --select=duchess: the handover to her; --select=duchess:ask: the second question
+				g.gazette.grant(maxi(4, g.gazette.stars))
+				g.money = maxf(g.money, g.hall.PRICE + 12500.0)
+				var keys: Array = ["agnes_merriweather", "clive_spooner", "nigel_haddock", "beryl_gullick", "colin_bathgate"]      # hired off the quay, some of them, and so with a face on file
+				for i in mini(keys.size(), g.crew.size()):
+					g.crew[i].face = keys[i]
+				g.hall.page.choose.call_deferred(shot_sel.get_slice(":", 0))
+				for i in 3:
+					(func(): g.hall.page.pick(g.crew[i * 3])).call_deferred()
+				if shot_sel.ends_with(":ask"):
+					g.hall.page._on_retire.call_deferred()
+			return
+		if g.shot_kind == "hall":
+			g.hall.shot(g)
+			g.hall.panel.open()
 			return
 		if g.shot_kind == "charter":      # a commission on the desk: --charter=<id> picks which
 			g.charters.shot(g)
@@ -328,6 +347,12 @@ func shot_ready() -> bool:
 	if g.shot_kind == "report":
 		return g.phase == g.PH_REPORT
 	if g.shot_kind == "port":
+		if shot_sel == "low" and g.phase == g.PH_SEA and g.port_today.is_empty():      # --select=low: the hold runs down on the way, for the word the tannoy has about it on arrival
+			for line in g.prov.stock:
+				for tier in g.prov.stock[line]:
+					g.prov.stock[line][tier] = mini(int(g.prov.stock[line][tier]), 12)
+		if shot_sel == "low":
+			return not g.port_today.is_empty() and g.day_t > 1.0
 		return not g.port_today.is_empty() and g.day_t > 9.0
 	if g.shot_kind == "play" or g.shot_kind == "upper":
 		g.view_deck = 1 if g.shot_kind == "upper" else 0
