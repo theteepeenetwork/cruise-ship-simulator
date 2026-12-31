@@ -1,7 +1,7 @@
 extends RefCounted
 # Cruise Shipulator - the Hall of Ships, and the handover that puts a ship in it (The Next Ship).
 #
-# With four stars and PRICE in the till, the Dry Dock's third page (scripts/command_panel.gd) offers a new command: the
+# With four stars (three, for any ship after the first) and PRICE in the till, the Dry Dock's third page (scripts/command_panel.gd) offers a new command: the
 # ship retires to the Hall (scripts/hall_panel.gd), and the captain starts again on a hull of another kind
 # (scripts/hulls.gd). One ship at a time, always. hand_over() is the only way it happens, and it does three things in this
 # order: a copy of the save is written to a file of its own and read back; if that did not work it stops there and nothing
@@ -14,7 +14,8 @@ const CommandPanel = preload("res://scripts/command_panel.gd")
 const HallPanel = preload("res://scripts/hall_panel.gd")
 
 const PRICE := 750000.0      # what a new command wants in the till. A career ship earns about $115,000 a late cruise, and passes $400,000 at cruise 24 to 28: that was no saving up at all
-const STARS := 4             # and what the Gazette must be giving her on the day
+const STARS := 4             # and what the Gazette must be giving her on the day, the first time
+const STARS_AFTER := 3       # and any other time: a captain with a ship in the Hall has shown what he can do, and an awkward hull is no place to be stuck
 const START := 20000.0       # what comes along, of all that was in the till
 const HANDS := 3             # and how many of the crew
 const NAME_HELPS := 5.0      # what a five-star ship in the Hall adds to the next one's name, once
@@ -84,7 +85,7 @@ func stats(g) -> Dictionary:
 	for s in ships + [{"hull": g.hull}]:
 		if str(s["hull"]) != Hulls.FIRST:
 			kinds[str(s["hull"])] = true
-	return {"ships_retired": ships.size(), "here": g.voyage, "hulls_sailed": kinds.size(), "odd_stars": g.gazette.stars if g.hull != Hulls.FIRST else 0}
+	return {"most_seats": int(g.refit.value_at("lifeboats", g.refit.max_level("lifeboats"))), "ships_retired": ships.size(), "here": g.voyage, "hulls_sailed": kinds.size(), "odd_stars": g.gazette.stars if g.hull != Hulls.FIRST else 0}
 
 
 func start_rep(hull: String) -> float:
@@ -106,16 +107,20 @@ func offers(g) -> Array:
 	return Hulls.FOR_SALE.filter(func(id): return id != g.hull)
 
 
+func stars_wanted() -> int:
+	return STARS if ships.is_empty() else STARS_AFTER
+
+
 func ready(g) -> bool:
-	return on and g.phase == g.PH_PORT and g.gazette.stars >= STARS and g.money >= PRICE
+	return on and g.phase == g.PH_PORT and g.gazette.stars >= stars_wanted() and g.money >= PRICE
 
 
 func block_reason(g) -> String:
 	# Why there is no new command today: "" when there is.
 	if g.phase != g.PH_PORT:
 		return "Only in port"
-	if g.gazette.stars < STARS:
-		return "Needs four stars"
+	if g.gazette.stars < stars_wanted():
+		return "Needs %s" % g.gazette.name_of(stars_wanted())
 	if g.money < PRICE:
 		return "%s short" % money(PRICE - g.money)
 	return "" if on else "Not today"
@@ -134,14 +139,24 @@ func hands_wanted(g) -> int:
 	return mini(HANDS, g.crew.size())
 
 
+func comes(g) -> Array:
+	# COMES, for a ship with fewer than three aboard.
+	var n: int = hands_wanted(g)
+	if n == HANDS:
+		return COMES
+	var out: Array = COMES.duplicate()
+	out[3] = ["Nobody: she has no crew to bring", "The one crew member she has, stripes, wages and all", "Both of the crew, with their stripes and wages"][n]
+	return out
+
+
 func also_stays(g) -> String:
 	# Things she is in the middle of, which end with her.
 	var bits: Array = []
 	if g.season.on and g.season.card != "":
-		bits.append("the Season under way")
+		bits.append("a Season")
 	if g.charters.on and g.charters.taken:
-		bits.append("the commission you accepted")
-	return "" if bits.is_empty() else "She is in the middle of %s. That stays unfinished." % " and ".join(PackedStringArray(bits))
+		bits.append("a commission you accepted")
+	return "" if bits.is_empty() else "She is in the middle of %s. %s stays unfinished, and nobody pays for half." % [" and ".join(PackedStringArray(bits)), "That" if bits.size() == 1 else "All of it"]
 
 
 # ---------------------------------------------------------------- the handover
@@ -158,16 +173,17 @@ func hand_over(g, hull: String, crew: Array) -> String:
 	if hands.size() != hands_wanted(g):
 		return "Pick %d of the crew to bring." % hands_wanted(g)
 	var data: Dictionary = g.save_data()
-	var copy: int = SaveGame.write_kept(data)
+	var copy: int = SaveGame.write_kept(data, ships.reduce(func(top, s): return maxi(top, int(s["copy"])), 0))
 	if copy < 0:
-		return "The copy of your save could not be written, so nothing has been handed over. She is still yours, exactly as she was."
+		return "The copy of your save could not be written, so nothing has been handed over. She is still yours, exactly as she was. Is the disk full?"
 	var old: Dictionary = entry(g, copy)
 	var name: String = Hulls.title(g.hull)
 	g.load_data(fresh(g, hull, hands, data, old))
-	if not (g.autotest or g.shot_mode):
-		SaveGame.write(0, g.save_data())      # the autosave is the new ship's from here; the old one has her copy
+	var logged: bool = g.autotest or g.shot_mode or SaveGame.write(0, g.save_data())      # the autosave is the new ship's from here; the old one has her copy
 	g.career_check()
-	g.announce_text("%s has gone to the Hall of Ships, with a copy in the Ship's Log. This is the %s. She has a gangway, and that is about all." % [name, Hulls.title(hull)])
+	g.announce_text("%s has gone to the Hall of Ships, with a copy in the Ship's Log. This is the %s. She has %s." % [name, Hulls.title(hull), "a gangway, two lifts, and nothing on either floor" if bool(Hulls.find(hull)["fitted"]) else "a gangway, and that is about all"])
+	if not logged:
+		g.announce_text("The autosave could not be written. Save the new ship in a slot before you close the game.")
 	return ""
 
 
@@ -187,7 +203,7 @@ func fresh(g, hull: String, hands: Array, data: Dictionary, old: Dictionary) -> 
 		"unlocked": data["unlocked"], "stops": ["sangria_sands"], "rooms": [], "walls": [], "carpets": [],
 		"crew": who, "pay": data["pay"], "newcomer_serial": data["newcomer_serial"], "stewards": 0, "cleaners": 0, "engineers": 0, "officers": 0,
 		"upper_deck": bool(h["fitted"]), "stairs": [], "lifts": SaveGame.cells_to(h["lifts"]),
-		"career": data["career"], "season": {"pennants": data["season"]["pennants"], "last": data["season"]["last"], "sailed": data["season"]["sailed"]},
+		"career": data["career"], "season": {"begun": data["season"]["begun"], "pennants": data["season"]["pennants"], "last": data["season"]["last"], "sailed": data["season"]["sailed"]},
 		"charters": {"won": post["won"], "lost": post["lost"], "earned": post["earned"], "last": post["last"]},
 		"hull": hull, "hall": {"ships": rows, "best": -1.0, "most": 1, "gift": gift or bonus, "had": data["season"]["pennants"]}}
 	return JSON.parse_string(JSON.stringify(out))      # as it would come back from a file, and sharing nothing with the ship she follows

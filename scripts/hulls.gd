@@ -17,6 +17,7 @@ const PLAIN := {
 	"fuel": 1.0,          # what each bed burns in a day, times this
 	"wear": 1.0,          # what a visit does to a room, times this
 	"queasy": 1.0,        # the share of passengers rough water turns green, times this: at nothing, rough seas cost no mood
+	"pool": 1.0,          # what a Pool is worth to whoever is in it, times this
 	"cool": 1.0,          # bookings on a route whose every call is in the region below, times this
 	"cool_region": "",
 	"free_region": "",    # berths cost nothing here
@@ -43,9 +44,9 @@ const TABLE := {
 		"tour_decks": "report_decks_fitted", "wear": 1.5, "fuel": 1.5, "fitted": true, "lifts": [Vector2i(20, 12), Vector2i(8, 6)]},
 	"reluctant": {"name": "Reluctant", "kind": "Icebreaker, by nature and by name",
 		"gives": ["Rough seas turn nobody green", "Berths in the fjords are free"],
-		"takes": ["Tropical calls draw a quarter fewer bookings", "Nobody packs a swimsuit for an icebreaker"],
+		"takes": ["Tropical calls draw a quarter fewer bookings", "Pools are half the fun: nobody packs trunks", "Fares a tenth lower: it is an icebreaker"],
 		"line": "She has never wanted to go anywhere, and nothing has ever been able to stop her.",
-		"queasy": 0.0, "cool": 0.75, "cool_region": "tropics", "free_region": "fjords", "short_text": ["stabilisers"]},
+		"queasy": 0.0, "pool": 0.5, "fare": 0.9, "cool": 0.75, "cool_region": "tropics", "free_region": "fjords", "short_text": ["stabilisers"]},
 }
 
 
@@ -109,6 +110,16 @@ static func port_note(id: String, region: String) -> String:
 	if region != "" and region == str(h["cool_region"]):
 		return "%s draws a quarter fewer bookings here." % h["name"]
 	return ""
+
+
+static func fun(g, type: String) -> float:
+	# How much of the usual fun a room of this kind is on her.
+	return num(g, "pool") if type == "pool" else 1.0
+
+
+static func engineer_beds(g, beds: float) -> float:
+	# The beds an engineer looks after on her, where an ordinary hull gives him so many: fewer when her rooms wear faster.
+	return beds / maxf(1.0, num(g, "wear"))
 
 
 static func pays_berths(g) -> bool:

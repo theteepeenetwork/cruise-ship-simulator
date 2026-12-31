@@ -73,7 +73,7 @@ func hulls() -> void:
 	ok = note(Hulls.num(g, "fare") == 1.0 and Hulls.can(g, "second_deck") and not Hulls.sea_legs(g) and Hulls.draw(g) == 1.0 and Hulls.pays_berths(g), "the first ship is plain") and ok
 	for id in Hulls.FOR_SALE:
 		var h: Dictionary = Hulls.find(id)
-		ok = note((h["gives"] as Array).size() == 2 and (h["takes"] as Array).size() == 2 and str(h["line"]) != "", "%s has her words" % id) and ok
+		ok = note((h["gives"] as Array).size() == 2 and (h["takes"] as Array).size() >= 2 and (h["takes"] as Array).size() <= 3 and str(h["line"]) != "", "%s has her words" % id) and ok
 
 	become("duchess")
 	ok = note(is_equal_approx(g.quote_ticket(), fare * 1.25) and is_equal_approx(g.fuel_per_bed(), fuel) and is_equal_approx(g.fill(), fill), "the Duchess's fares") and ok
@@ -120,7 +120,23 @@ func hulls() -> void:
 		Engineering.use(room, Hulls.num(g, "wear"))
 		ok = note(is_equal_approx(room.wear, plain * 1.5), "and her wear") and ok
 		room.wear = 0.0
+	# ---- rooms that wear faster want more engineers, and the Purser counts for that
+	ok = note(is_equal_approx(Hulls.engineer_beds(g, Advice.BEDS_AT_MOST), Advice.BEDS_AT_MOST / 1.5) and str(Hulls.find("grimsby")["takes"][0]).contains("half as fast again"), "more engineers for her, and words that match the sum") and ok
 
+	become("")
+	ok = note(Hulls.engineer_beds(g, Advice.BEDS_AT_MOST) == Advice.BEDS_AT_MOST and Hulls.fun(g, "pool") == 1.0, "as many engineers and as much Pool as ever on the first ship") and ok
+	var swim: float = Forecast.amuses(g, "pool")
+	var bar: float = Forecast.amuses(g, "bar")
+	var all_aboard: Array = g.career.goals_view(g.career_stats(false)).filter(func(v): return v["barred"])
+	become("duchess")
+	var shut_out: Array = g.career.goals_view(g.career_stats(false)).filter(func(v): return v["barred"] and not v["done"]).map(func(v): return v["id"])
+	ok = note(all_aboard.is_empty() and shut_out == ["full_muster"], "200 aboard is not asked of a hull that seats 110: %s" % str(shut_out)) and ok
+	become("reluctant")
+	ok = note(is_equal_approx(Forecast.amuses(g, "pool"), swim * 0.5) and is_equal_approx(Forecast.amuses(g, "bar"), bar), "half the fun in her Pools, and all of it in her Bars") and ok
+	ok = note(is_equal_approx(g.quote_ticket(), fare * 0.9), "and her fares a tenth lower") and ok
+	var named: Array = Advice.worth_naming(g)
+	become("")
+	ok = note(not named.has("pool") and named.has("theatre") and Advice.worth_naming(g).has("pool"), "so the Purser names a Theatre: %s" % str(named)) and ok
 	become("reluctant")
 	ok = note(is_equal_approx(g.fill(), fill * 0.75) and is_equal_approx(Hulls.draw_of("reluctant", ["sangria_sands", "nippy_haven"]), 0.875) and Hulls.draw_of("reluctant", []) == 1.0, "Reluctant and the tropics") and ok
 	ok = note(Ports.berth_fee("nippy_haven", 40, 0, Hulls.text(g, "free_region")) == 0.0 and Ports.berth_fee("nippy_haven", 40, 0) == 650.0 and Ports.berth_fee("sangria_sands", 40, 0, "fjords") > 0.0, "free fjords") and ok
@@ -249,11 +265,13 @@ func handover() -> void:
 	var kept_ok := note(SaveGame.write(94, g.save_data()) and g.load_game(94) and whole() == ship, "retire, save, load: all as it was: %s" % differs(whole(), ship))
 	# ---- the copy is not to be written over
 	kept_ok = note(SaveGame.kept() == [SaveGame.KEPT] and SaveGame.path(SaveGame.KEPT) == FOLDER + "/retired_1.json" and not SaveGame.write(SaveGame.KEPT, g.save_data()), "nothing writes over the copy") and kept_ok
-	# ---- a second time: the five points are not given twice
+	# ---- a second time: three stars will do, two will not, and the five points are not given twice
 	g.hall.record(g)
-	g.gazette.stars = 4
+	g.gazette.stars = 2
 	g.money = 750000.0
 	g.voyage = 29
+	kept_ok = note(g.hall.block_reason(g) == "Needs three stars" and not g.hall.ready(g) and g.hall.hand_over(g, "grimsby", g.crew.slice(0, 3)) != "" and g.hull == "duchess", "two stars are not enough for the second ship") and kept_ok
+	g.gazette.stars = 3
 	while g.crew.size() < 4:
 		g.hire("steward")
 	kept_ok = note(not g.hall.offers(g).has("duchess") and g.hall.offers(g).size() == 2 and g.hall.hand_over(g, "grimsby", [g.crew[0], g.crew[1], g.crew[3]]) == "", "and again, to another") and kept_ok
@@ -269,7 +287,27 @@ func handover() -> void:
 	row.btn_load.pressed.emit()
 	kept_ok = note(g.hull == "" and not g.menu_bg.visible and whole() == before and g.hall.ships.is_empty(), "and she is back, to the last cushion: %s" % differs(whole(), before)) and kept_ok
 	SaveGame.remove(94)
-	print("HANDOVER TEST: ", "PASS" if gate and fail_ok and ask_ok and done_ok and kept_ok else "FAIL", "  gate ", gate, ", failed copy ", fail_ok, ", asked twice ", ask_ok, ", handed over ", done_ok, ", copies ", kept_ok, why)
+	# ---- a copy somebody has deleted: its number is not given to another ship, and the Hall stops promising it
+	g.load_game(SaveGame.KEPT + 1)
+	SaveGame.remove(SaveGame.KEPT)
+	g.gazette.stars = 3
+	g.money = 750000.0
+	SaveGame.remove(SaveGame.KEPT + 1)
+	var short: Array = g.crew.slice(0, 1)      # and with one of the crew left, she brings the one
+	g.crew = short
+	var gap_ok := note(g.hall.hands_wanted(g) == 1 and str(g.hall.comes(g)).contains("The one crew member") and g.hall.hand_over(g, "reluctant", short) == "" and g.crew.size() == 1, "one hand is all she has, and she brings it")
+	gap_ok = note(int(g.hall.ships[-1]["copy"]) == SaveGame.KEPT + 1 and SaveGame.kept() == [SaveGame.KEPT + 1], "copy 2 after a copy 1 the Hall remembers: %s" % str(SaveGame.kept())) and gap_ok
+	# ---- the autosave's file is blocked: she is handed over, copy and all, and told to save
+	g.gazette.stars = 3
+	g.money = 750000.0
+	var trying: bool = g.autotest
+	g.autotest = false
+	var stuck: String = SaveGame.path(0) + ".tmp"
+	DirAccess.make_dir_absolute(ProjectSettings.globalize_path(stuck))
+	gap_ok = note(g.hall.hand_over(g, "duchess", g.crew.slice(0, 1)) == "" and str(g.tannoy.queue if "queue" in g.tannoy else g.lbl_tannoy.text).contains("autosave could not be written"), "a failed autosave is owned up to") and gap_ok
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(stuck))
+	g.autotest = trying
+	print("HANDOVER TEST: ", "PASS" if gate and fail_ok and ask_ok and done_ok and kept_ok and gap_ok else "FAIL", "  gate ", gate, ", failed copy ", fail_ok, ", asked twice ", ask_ok, ", handed over ", done_ok, ", copies ", kept_ok, ", gaps ", gap_ok, why)
 
 
 # ---------------------------------------------------------------- the Hall, the advice and old saves
@@ -307,8 +345,14 @@ func hall() -> void:
 	g.voyage = 40
 	var a: Dictionary = adv.rule(g, "command")
 	ok = note(Advice.ORDER[-1] == "command" and not a.is_empty() and str(a["why"]).begins_with("Optional") and str(a["why"]).contains("stays with her") and str(a["open"]) == "command", "the Purser may name it: %s" % str(a.get("why", ""))) and ok
+	g.gazette.stars = 2
+	ok = note(adv.rule(g, "command").is_empty(), "not on two stars") and ok
 	g.gazette.stars = 3
-	ok = note(adv.rule(g, "command").is_empty(), "not on three stars") and ok
+	ok = note(not adv.rule(g, "command").is_empty(), "three will do for a later ship") and ok
+	var walls: Array = g.hall.ships
+	g.hall.ships = []
+	ok = note(adv.rule(g, "command").is_empty(), "but not for the first") and ok
+	g.hall.ships = walls
 	g.gazette.stars = 5
 	g.money = 700000.0
 	ok = note(adv.rule(g, "command").is_empty(), "nor before the money is there") and ok

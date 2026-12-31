@@ -11,6 +11,7 @@ extends Control
 const ShelfButton = preload("res://scripts/shelf_button.gd")
 const Roster = preload("res://scripts/roster.gd")
 const Engineering = preload("res://scripts/engineering.gd")
+const Hulls = preload("res://scripts/hulls.gd")
 const Order = preload("res://scripts/order.gd")
 const JOBS := ["steward", "cleaner", "engineer", "officer"]      # officer: the Master-at-Arms
 
@@ -380,13 +381,14 @@ func draw_hire() -> void:
 		var havee: int = g.count_crew("engineer")
 		var bust: int = Engineering.count_broken(g.rooms)
 		var worn: int = Engineering.count_worn(g.rooms)
-		var smalle: String = "One keeps up with about %d beds and cuts fuel per bed by %d%%. No engineer, no repairs at sea." % [Engineering.BEDS_EACH, roundi((1.0 - Engineering.TUNED) * 100.0)]
+		var each: int = roundi(Hulls.engineer_beds(g, Engineering.BEDS_EACH))
+		var smalle: String = "One keeps up with about %d beds and cuts fuel per bed by %d%%. No engineer, no repairs at sea." % [each, roundi((1.0 - Engineering.TUNED) * 100.0)]
 		if bust > 0:
 			smalle = "%d out of order right now.%s" % [bust, "" if havee > 0 else " The shipyard charges $%d each." % int(Engineering.YARD_FEE)]
 		elif worn > 0 and havee == 0:
 			smalle = "%d wearing out, and nobody to see to %s." % [worn, "it" if worn == 1 else "them"]
-		elif havee > 0 and g.total_beds() > havee * Engineering.BEDS_EACH * 1.2:
-			smalle = "%d beds is a stretch for %s. One keeps up with about %d." % [g.total_beds(), "one engineer" if havee == 1 else "%d engineers" % havee, Engineering.BEDS_EACH]
+		elif havee > 0 and g.total_beds() > havee * each * 1.2:
+			smalle = "%d beds is a stretch for %s. One keeps up with about %d." % [g.total_beds(), "one engineer" if havee == 1 else "%d engineers" % havee, each]
 		info_box("%d %s with use. You have %d %s." % [wearing, "room wears out" if wearing == 1 else "rooms wear out", havee, "engineer" if havee == 1 else "engineers"], smalle)
 	elif job == "officer":
 		var bars: int = Order.count_bars(g.rooms)

@@ -307,7 +307,7 @@ static func amuses(g, type: String) -> float:
 	var d: Dictionary = g.DEFS[type]
 	if str(d["need"]) != "fun" or float(d["time"]) <= 0.0:
 		return 0.0
-	return float(d["cap"]) * float(d["gain"]) / float(d["time"]) * FUN_LOAD / float(g.DECAY["fun"]) * g.follies.amuse(type)      # an orchestra hurries a Theatre along (scripts/follies.gd)
+	return float(d["cap"]) * float(d["gain"]) / float(d["time"]) * FUN_LOAD / float(g.DECAY["fun"]) * g.follies.amuse(type) * Hulls.fun(g, type)      # an orchestra hurries a Theatre along (scripts/follies.gd)
 
 
 static func ship_has(g) -> Dictionary:

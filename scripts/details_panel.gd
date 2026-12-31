@@ -11,6 +11,7 @@ const PaxTypes = preload("res://scripts/passenger_types.gd")
 const Ports = preload("res://scripts/ports.gd")
 const Roster = preload("res://scripts/roster.gd")
 const Engineering = preload("res://scripts/engineering.gd")
+const Hulls = preload("res://scripts/hulls.gd")
 const Sickbay = preload("res://scripts/sickbay.gd")
 const Order = preload("res://scripts/order.gd")
 const Suites = preload("res://scripts/suites.gd")
@@ -209,7 +210,9 @@ func fill_build(t: String) -> void:
 	else:
 		row("Staff", "Needs a steward to open" if g.STAFFED.has(t) else "No steward needed")
 	if Engineering.wears(t):
-		row("Upkeep", "Wears out with use")
+		row("Upkeep", "Wears out with use" if Hulls.num(g, "wear") <= 1.0 else "Wears out, and faster on her")
+	if Hulls.fun(g, t) < 1.0:
+		row("On this hull", "Half the fun: nobody packed trunks", LOSS)
 	var boats: Dictionary = Seats.card(g, t) if g.BERTHS.has(t) else {}      # the seats these beds would need, and whether there are any
 	if t == "cabins":
 		row("Holds", "Four beds")
@@ -354,6 +357,8 @@ func fill_room(r) -> void:
 			row("Rowdy", "%s now, %d so far this cruise" % ["Nobody" if loud == 0 else str(loud), g.v_rowdy], LOSS if loud > 0 else CREAM)
 	if Luxury.TYPES.has(r.type):
 		g.lux.room_rows(self, g, r)
+	if Hulls.fun(g, r.type) < 1.0:
+		row("On this hull", "Half the fun: nobody packed trunks", LOSS)
 	if g.weather.OUTDOOR.has(r.type) and not in_port and g.weather.today > 0:
 		row("Weather", "%s: %s" % [g.weather.title(g), "shut until it passes" if g.weather.joy(r.type) <= 0.0 else "half the fun today"], LOSS)
 	row("Running cost", "%s a day" % money(d["upkeep"]))

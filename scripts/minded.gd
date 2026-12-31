@@ -8,6 +8,7 @@ extends RefCounted
 # A remedy that costs money is always something the ship can really have: it comes from the Purser's own rules.
 # Kept for the last cruise only, and not saved.
 
+const Hulls = preload("res://scripts/hulls.gd")
 const Sickbay = preload("res://scripts/sickbay.gd")
 const Order = preload("res://scripts/order.gd")
 const Engineering = preload("res://scripts/engineering.gd")
@@ -159,7 +160,7 @@ func cure(g, cause: int) -> Dictionary:
 	var adv = g.advice
 	var tries: Array = []
 	if SERVED_BY.has(cause) and signs(g, SERVED_BY[cause], true) >= FAULTY * heads:      # there were enough of them, and they did not work
-		tries = [adv.rule.bind(g, "engineer"), hand.bind(g, "engineer", "another engineer", adv.BEDS_AT_MOST)]
+		tries = [adv.rule.bind(g, "engineer"), hand.bind(g, "engineer", "another engineer", Hulls.engineer_beds(g, adv.BEDS_AT_MOST))]
 		for t in tries:
 			var a: Dictionary = t.call()
 			if not a.is_empty():

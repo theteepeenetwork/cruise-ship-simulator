@@ -6,8 +6,8 @@ extends "res://tests/playtester_advice.gd"
 #
 # It starts on the big two-deck ship. It opens the Dry Dock's third page before it can afford a new command and reads how far off that is; is given the money;
 # picks the Duchess, three of the crew, says yes, no, and then yes twice; does what the Purser says to an empty paddle
-# steamer until she is worth sailing; sails her once; visits the Hall of Ships; and loads the first ship's copy from the
-# Ship's Log.
+# steamer until she is worth sailing; sails her once; visits the Hall of Ships; retires her too, on three stars, for the
+# Spirit of Grimsby; and loads the first ship's copy from the Ship's Log.
 # What it SETS UP rather than waits for (four stars and $750,000, for two) is printed as NEXTSHIP SETUP lines.
 # Screenshots go to nextship_NN_name.png in the project folder (git ignores them), and its saves to a "playtest" folder of
 # their own, which it removes.
@@ -22,7 +22,8 @@ const NEXT_STEPS := {
 	4: "An empty paddle steamer, filled as the Purser says",
 	5: "Her first cruise",
 	6: "The Hall of Ships and the goal",
-	7: "The first ship back again, from the Ship's Log",
+	7: "A second ship retired, on three stars",
+	8: "The first ship back again, from the Ship's Log",
 }
 const HULL := "duchess"
 
@@ -73,6 +74,10 @@ func run() -> void:
 		finish()
 		return
 	await step_hall()
+	await step_again()
+	if g.hull != "grimsby":
+		finish()
+		return
 	await step_back()
 	finish()
 
@@ -262,17 +267,67 @@ func step_hall() -> void:
 	await shut_dock()
 
 
-func step_back() -> void:
+func step_again() -> void:
 	begin(7)
+	var p = g.hall.page
+	g.gazette.stars = 2
+	g.money = 760000.0
+	g.hall.best = 77.0
+	faked("two stars and $760,000 (gazette.stars, money, hall.best)")
+	await open_page()
+	check(p.lbl_stars.text == "She has two of the three it takes" and p.cards["grimsby"]["why"].text == "Needs three stars" and p.cards[HULL]["btn"].text == "You are standing on her", "three stars are asked of a second ship: \"%s\"" % p.lbl_stars.text)
+	await shot("three_wanted")
+	await shut_dock()
+	g.gazette.stars = 3
+	faked("the third star (gazette.stars)")
+	await open_page()
+	check(not p.cards["grimsby"]["btn"].disabled and not p.cards["reluctant"]["btn"].disabled and p.cards[HULL]["btn"].disabled, "two hulls to choose from, and not the one she is")
+	await click_ctrl(p.cards["grimsby"]["btn"], "the Spirit of Grimsby's button")
+	await sleep(0.5)
+	for i in 3:
+		await click_ctrl(p.hands_box.get_child(i), "hand %d" % (i + 1))
+		await sleep(0.2)
+	var before := {"anchors": g.career.anchors(), "done": g.career.done_count(), "pennants": g.season.pennants.duplicate(), "names": p.picked.map(func(c): return c.name)}
+	check(before["names"].size() == 3, "three more picked: %s" % str(before["names"]))
+	await click_ctrl(p.btn_retire, "Retire her")
+	await sleep(0.4)
+	fits_box(p.lbl_ask, "the second ship's question")
+	await shot("second_time_question")
+	await click_ctrl(p.btn_yes, "Yes")
+	await sleep(1.0)
+	var came: Array = g.crew.map(func(c): return c.name)
+	came.sort()
+	before["names"].sort()
+	check(g.hull == "grimsby" and g.money == Hall.START and g.voyage == 0 and g.rooms.is_empty() and g.upper_deck and g.lifts.size() == 2, "she is the Spirit of Grimsby, with $%d, two decks and two lifts" % int(g.money))
+	check(came == before["names"] and g.career.anchors() == int(before["anchors"]) and g.career.done_count() == int(before["done"]) and g.season.pennants == before["pennants"], "the three came, and not an anchor or a pennant more or less")
+	check(SaveGame.kept().size() == 2 and g.hall.ships.size() == 2 and str(g.hall.ships[1]["hull"]) == HULL and (g.hall.ships[1]["pennants"] as Array).is_empty() and int(g.hall.ships[1]["cruises"]) == 1, "two copies and two ships in the Hall, and the Duchess claims no pennant of the first ship's")
+	banner_whole("the second handover")
+	await shot("empty_grimsby")
+	await open_page()
+	await click_ctrl(g.hall.page.btn_hall, "Hall of Ships, on the page")
+	await sleep(0.6)
+	check(g.hall.panel.shown().size() == 3, "two in the Hall and one afloat")
+	await shot("hall_two")
+	await click_ctrl(g.hall.panel.btn_close, "out of the Hall")
+	await sleep(0.3)
+	await shut_dock()
+
+
+func step_back() -> void:
+	begin(8)
 	await click_ctrl(g.hud["menu"], "Menu on the top bar")
 	await sleep(0.5)
 	var row = g.hall.log_row
 	check(g.menu_bg.visible and row.is_visible_in_tree() and SCREEN.encloses(Rect2(g.menu_panel.global_position, g.menu_panel.size)), "the Ship's Log has a line for her, and still fits the screen")
 	check(row.lbl.get_theme_font("font").get_string_size(row.lbl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x <= row.lbl.size.x, "all of it can be read: \"%s\"" % row.lbl.text)
+	check(row.lbl.text.begins_with("Copy 2, Duchess"), "the newest first")
+	await click_ctrl(row.btn_older, "Next copy")
+	await sleep(0.3)
+	check(row.lbl.text.begins_with("Copy 1, Adequate"), "and then the first ship: \"%s\"" % row.lbl.text)
 	await shot("ships_log")
 	await click_ctrl(row.btn_load, "Load, on her line")
 	await sleep(0.3)
-	check(g.hull == HULL and row.btn_load.text.begins_with("Sure"), "it asks: \"%s\" \"%s\"" % [row.btn_load.text, row.note.text])
+	check(g.hull == "grimsby" and row.btn_load.text.begins_with("Sure"), "it asks: \"%s\" \"%s\"" % [row.btn_load.text, row.note.text])
 	await shot("log_sure")
 	await click_ctrl(row.btn_load, "Load, again")
 	await sleep(1.0)

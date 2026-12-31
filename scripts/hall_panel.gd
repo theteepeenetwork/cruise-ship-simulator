@@ -152,7 +152,7 @@ func refresh() -> void:
 		_label(p, Vector2(14, 174), Vector2(FRAME.x - 28.0, 26), 18, UITheme.BRASS).text = Hulls.title(str(s["hull"]))
 		var tag := _label(p, Vector2(FRAME.x - 174.0, 178), Vector2(160, 20), 12, UITheme.TEAL_LT if afloat else UITheme.FAINT)
 		tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		tag.text = "Still afloat" if afloat else ("Copy no. %d in the Log" % (int(s["copy"]) - SaveGame.KEPT + 1) if int(s["copy"]) >= SaveGame.KEPT else "Retired")
+		tag.text = "Still afloat" if afloat else ("Copy no. %d in the Log" % (int(s["copy"]) - SaveGame.KEPT + 1) if int(s["copy"]) >= SaveGame.KEPT and SaveGame.exists(int(s["copy"])) else "Retired")
 		_label(p, Vector2(14, 202), Vector2(FRAME.x - 28.0, 20), 12, UITheme.MUTED).text = str(Hulls.find(str(s["hull"]))["kind"])
 		var cruises: int = int(s["cruises"])
 		_label(p, Vector2(14, 224), Vector2(FRAME.x - 28.0, 22), 14).text = "Best rating %d.  %d cruise%s.  %d seats." % [roundi(float(s["rating"])), cruises, "" if cruises == 1 else "s", int(s["seats"])] if cruises > 0 else "Not sailed yet. She is thinking about it."
@@ -247,8 +247,11 @@ class Shelf extends Control:
 			return
 		var d: Dictionary = Saves.read(slots[at])
 		btn_load.disabled = d.is_empty() or (g.phase != g.PH_PORT and not g.game_over)
-		lbl.text = "Retired %d of %d, %s: %s" % [slots.size() - at, slots.size(), Table.title(Table.known(d.get("hull"))), Saves.summary(slots[at])]
-		note.text = "This leaves the ship you are on now. Save her in a slot first: the autosave follows whichever ship you sail next." if sure else "Written the moment before each handover, and never written over. Loading one puts you back on her, till and all."
+		var no: int = slots[at] - Saves.KEPT + 1      # the number on her frame in the Hall, and on the file
+		lbl.text = "Copy %d, %s: %s" % [no, Table.title(Table.known(d.get("hull"))), Saves.summary(slots[at])] if not d.is_empty() else "Copy %d: unreadable (damaged, or from a newer version)" % no
+		note.text = "This leaves the ship you are on now. Save her in a slot first: the autosave follows whichever ship you sail next." if sure else "%s written the moment before a handover, and never written over. Loading one puts you back on her, till and all." % ("The only copy," if slots.size() == 1 else "One of %d copies, each" % slots.size())
+		if d.is_empty():
+			note.text = "Nobody can read this one. If she is in the Hall, she stays there. Only the way back to her is lost."
 		note.add_theme_color_override("font_color", Theming.CORAL_LT if sure else Theming.MUTED)
 
 	func _on_older() -> void:

@@ -305,7 +305,7 @@ func goals_view(stats: Dictionary) -> Array:
 func next_goals(stats: Dictionary, n: int) -> Array:
 	var open: Array = []
 	for g in goals_view(stats):
-		if not bool(g["done"]):
+		if not bool(g["done"]) and not bool(g["barred"]):
 			open.append(g)
 	open.sort_custom(_more_relevant)
 	return open.slice(0, maxi(n, 0))
@@ -556,6 +556,11 @@ func _view(g: Dictionary, stats: Dictionary) -> Dictionary:
 				upset += int(_shown(str(c[0]), stats, true))
 				word = "upset" if word != "" else ("furious" if c[0] == "furious" else "walked off")
 		text += ", %d %s" % [upset, word]
+	# A goal that wants more people than this hull will ever have seats for (scripts/hulls.gd) says so, and waits for another ship.
+	var most: float = float(stats.get("most_seats", INF))
+	v["barred"] = not finished and conds.any(func(c): return str(c[0]) == "pax" and str(c[1]) == ">=" and float(c[2]) > most)
+	if v["barred"]:
+		text = "Not on this hull"
 	v["done"] = finished
 	v["fraction"] = 1.0 if finished else (cur / target if target > 0.0 else 0.0)
 	v["progress"] = "Done" if finished else text

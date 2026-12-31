@@ -65,11 +65,14 @@ class Portrait extends Control:
 
 
 class Stars extends Control:
+	const Paint = preload("res://scripts/ui_theme.gd")
 	var g
+	var wanted := 4      # a line under as many as it takes
 
 	func _draw() -> void:
 		if g != null:
 			g.gazette.draw_stars(self, Vector2(10, 11), g.gazette.stars if g.gazette.on else 0, 9.5, 23.0)
+			draw_line(Vector2(1, 23), Vector2(19.0 + 23.0 * (wanted - 1), 23), Paint.BRASS, 2.0)
 
 
 static func portrait(parent: Control, id: String, at: Rect2, framed: bool = false) -> Control:
@@ -187,7 +190,7 @@ func _build_shelf() -> void:
 		_label(p, Vector2(14, 304), Vector2(100, 20), 13, UITheme.FAINT).text = "Gives"
 		_label(p, Vector2(70, 304), Vector2(CARD_W - 84.0, 44), 14, UITheme.TEAL_LT, true).text = "\n".join(PackedStringArray(h["gives"]))
 		_label(p, Vector2(14, 364), Vector2(100, 20), 13, UITheme.FAINT).text = "Takes"
-		_label(p, Vector2(70, 364), Vector2(CARD_W - 84.0, 44), 14, UITheme.CORAL_LT, true).text = "\n".join(PackedStringArray(h["takes"]))
+		_label(p, Vector2(70, 364), Vector2(CARD_W - 84.0, 66), 14, UITheme.CORAL_LT, true).text = "\n".join(PackedStringArray(h["takes"]))
 		var b := _button(p, "Choose her", Rect2(14, 440, CARD_W - 28.0, 44), choose.bind(id), 17)
 		var why := _label(p, Vector2(14, 492), Vector2(CARD_W - 28.0, 22), 13, UITheme.CORAL_LT)
 		why.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -275,11 +278,14 @@ func refresh() -> void:
 	lbl_money.text = "%s of %s" % [money(minf(maxf(0.0, floorf(g.money)), hall.PRICE)), money(hall.PRICE)]
 	lbl_money.add_theme_color_override("font_color", UITheme.TEAL_LT if g.money >= hall.PRICE else UITheme.CREAM)
 	var stars: int = g.gazette.stars
-	lbl_stars.text = "She has %s of the four it takes" % g.gazette.name_of(stars).get_slice(" ", 0) if stars < hall.STARS else "She has %s: enough" % g.gazette.name_of(stars)
-	lbl_stars.add_theme_color_override("font_color", UITheme.TEAL_LT if stars >= hall.STARS else UITheme.CREAM)
+	var wanted: int = hall.stars_wanted()
+	var of_them: String = g.gazette.name_of(wanted)
+	lbl_stars.text = "She has %s of the %s it takes" % [g.gazette.name_of(stars).get_slice(" ", 0), of_them.get_slice(" ", 0)] if stars < wanted else "She has %s: enough" % g.gazette.name_of(stars)
+	lbl_stars.add_theme_color_override("font_color", UITheme.TEAL_LT if stars >= wanted else UITheme.CREAM)
+	stars_row.wanted = wanted
 	stars_row.queue_redraw()
 	var ready: bool = hall.ready(g)
-	lbl_far.text = "The yard will hand one over today. There is no hurry, and no need: she sails on for as long as you like." if ready else "Four stars and %s, both on the same day. Optional: a career is quite complete without one." % money(hall.PRICE)
+	lbl_far.text = "The yard will hand one over today. There is no hurry, and no need: she sails on for as long as you like." if ready else "%s and %s, both on the same day. Optional: a career is quite complete without one." % [of_them.capitalize().replace(" S", " s"), money(hall.PRICE)]
 	btn_hall.disabled = hall.ships.is_empty()
 	btn_hall.tooltip_text = "Nobody has retired yet." if hall.ships.is_empty() else ""
 	var why: String = hall.block_reason(g)
@@ -304,13 +310,13 @@ func _fill_sheet() -> void:
 	lbl_sheet.text = "%s, after %d cruises. Best rating %d, %s, %d pennant%s." % [Hulls.title(g.hull), int(e["cruises"]), roundi(float(e["rating"])), g.gazette.name_of(int(e["stars"])), (e["pennants"] as Array).size(), "" if (e["pennants"] as Array).size() == 1 else "s"]
 	var rep: float = minf(100.0, float(Hulls.find(hull)["rep"]) + (hall.NAME_HELPS if hall.owed_after(g) else 0.0))
 	lbl_new.text = "%s. Starts at %d reputation%s, with an empty deck%s." % [Hulls.title(hull), int(rep), ", five of it for the five stars in the Hall" if hall.owed_after(g) else "", " on each floor and two lifts between them" if bool(Hulls.find(hull)["fitted"]) else ""]
-	lbl_comes.text = "-  " + "\n-  ".join(PackedStringArray(hall.COMES))
+	lbl_comes.text = "-  " + "\n-  ".join(PackedStringArray(hall.comes(g)))
 	lbl_stays.text = "-  " + "\n-  ".join(PackedStringArray(hall.STAYS))
 	lbl_also.text = hall.also_stays(g)
 	for c in hand_buttons:
 		hand_buttons[c].set_pressed_no_signal(picked.has(c))
 	var want: int = hall.hands_wanted(g)
-	lbl_hands.text = "Three of the crew: %d of %d picked" % [picked.size(), want] if want == hall.HANDS else "The crew: %d of %d picked" % [picked.size(), want]
+	lbl_hands.text = "Three of the crew: %d of %d picked" % [picked.size(), want] if want == hall.HANDS else ("Nobody aboard to bring" if want == 0 else "The crew: %d of %d picked" % [picked.size(), want])
 	btn_retire.disabled = picked.size() != want
 	lbl_problem.text = problem if problem != "" else "A copy of your save is written first, to a file of its own that nothing writes over. You can load it from the Ship's Log whenever you miss her. If the copy cannot be written, nothing is handed over."
 	lbl_problem.add_theme_color_override("font_color", UITheme.CORAL_LT if problem != "" else UITheme.MUTED)
@@ -372,8 +378,8 @@ func _on_retire() -> void:
 	if picked.size() != g.hall.hands_wanted(g):
 		return
 	var names: Array = picked.map(func(c): return c.name)
-	lbl_ask.text = "%s retires today, with every room, every refit and the %s in the till. You keep %s, %s, your rank and what hangs from it, and start again on the %s.\n\nHer copy is written first. Without one, this stops here." % [
-		Hulls.title(g.hull), money(floorf(g.money)), money(g.hall.START), ", ".join(PackedStringArray(names)), Hulls.title(hull)]
+	lbl_ask.text = "%s retires today, with every room, every refit and the %s in the till. You keep %s, %syour rank and what hangs from it, and start again on the %s.\n\nHer copy is written first. Without one, this stops here." % [
+		Hulls.title(g.hull), money(floorf(g.money)), money(g.hall.START), "" if names.is_empty() else ", ".join(PackedStringArray(names)) + ", ", Hulls.title(hull)]
 	ask.visible = true
 
 

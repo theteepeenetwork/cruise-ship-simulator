@@ -34,17 +34,29 @@ static func kept() -> Array:
 		return out
 	for f in dir.get_files():
 		var n: String = f.trim_prefix("retired_").trim_suffix(".json")
-		if f.begins_with("retired_") and f.ends_with(".json") and n.is_valid_int() and int(n) >= 1 and int(n) <= KEPT_MOST:
+		if f == "retired_%d.json" % int(n) and int(n) >= 1 and int(n) <= KEPT_MOST:      # not retired_07.json, which nothing here would find again
 			out.append(KEPT + int(n) - 1)
 	out.sort()
 	return out
 
 
+# Is there anything at all of that name, a folder included?
+static func taken(slot: int) -> bool:
+	return exists(slot) or DirAccess.dir_exists_absolute(path(slot))
+
+
 # Writes a copy to a file of its own and reads it back. The slot it went to, or -1 if there is no copy to rely on.
-static func write_kept(data: Dictionary) -> int:
+# after: the last slot the Hall of Ships knows of, so that a number whose file has been deleted is not given to another ship.
+static func write_kept(data: Dictionary, after: int = 0) -> int:
 	var have: Array = kept()
-	var slot: int = KEPT if have.is_empty() else int(have[-1]) + 1
-	if slot >= KEPT + KEPT_MOST or exists(slot) or not write(slot, data):
+	var slot: int = maxi(KEPT, maxi(after, KEPT - 1 if have.is_empty() else int(have[-1])) + 1)
+	while slot < KEPT + KEPT_MOST and taken(slot):
+		slot += 1
+	if slot >= KEPT + KEPT_MOST:      # somebody has been numbering them by hand: the first gap will do
+		slot = KEPT
+		while slot < KEPT + KEPT_MOST and taken(slot):
+			slot += 1
+	if slot >= KEPT + KEPT_MOST or not write(slot, data):
 		return -1
 	var back: Dictionary = read(slot)
 	back.erase("version")

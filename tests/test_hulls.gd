@@ -41,7 +41,7 @@ func _init() -> void:
 		var known := true
 		for k in Hulls.TABLE[id]:
 			known = known and (Hulls.PLAIN.has(k) or ["name", "kind", "gives", "takes", "line", "no_deck"].has(k))
-		check(known and h["name"] != "" and h["line"] != "" and (h["gives"] as Array).size() == 2 and (h["takes"] as Array).size() == 2, "%s: two things given, two taken, and no key the game does not know" % h["name"])
+		check(known and h["name"] != "" and h["line"] != "" and (h["gives"] as Array).size() == 2 and (h["takes"] as Array).size() >= 2 and (h["takes"] as Array).size() <= 3, "%s: two things given, two or three taken, and no key the game does not know" % h["name"])
 		check(HullArt.PAINT.has(id) and HullArt.PAINT[id].size() == 5 and h["rep"] >= 60.0 and bool(h["second_deck"]) != h.has("no_deck"), "%s has her colours, and words for a deck she cannot have" % h["name"])
 	check(Hulls.known("titanic") == "" and Hulls.known(7) == "" and Hulls.known(null) == "" and Hulls.title("titanic") == "Adequate" and Hulls.known("grimsby") == "grimsby", "a hull nobody knows is the first ship")
 	var r = Refit.new()
@@ -72,6 +72,20 @@ func _init() -> void:
 		f.store_string("{}")
 		f.close()
 	check(SaveGame.kept() == [b, b + 1], "files that are not copies are not listed")
+	for odd in ["retired_07.json", "retired_+8.json", "retired_9 .json"]:
+		var f := FileAccess.open(FOLDER + "/" + odd, FileAccess.WRITE)
+		f.store_string("{}")
+		f.close()
+	check(SaveGame.kept() == [b, b + 1], "nor is a number written in some other way: nothing could load it")
+	SaveGame.remove(b + 1)
+	check(SaveGame.write_kept({"money": 3.0}, b + 1) == b + 2, "a deleted copy's number is not given away while the Hall remembers it")
+	DirAccess.make_dir_absolute(ProjectSettings.globalize_path(SaveGame.path(b + 3)))
+	check(SaveGame.write_kept({"money": 3.0}) == b + 4, "a folder in the way is stepped over")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(SaveGame.path(b + 3)))
+	var last := FileAccess.open(FOLDER + "/retired_999.json", FileAccess.WRITE)
+	last.store_string("{}")
+	last.close()
+	check(SaveGame.write_kept({"money": 3.0}) == SaveGame.KEPT, "and past the last number the first gap is used")
 	check(SaveGame.write(1, {"money": 4.0}) and SaveGame.write(1, {"money": 5.0}) and float(SaveGame.read(1)["money"]) == 5.0, "the ordinary slots are as they were")
 	SaveGame.stem = FOLDER + "/nowhere/at/all/save_"
 	check(SaveGame.write_kept({"money": 1.0}) == -1, "a folder that is not there: no copy, and it says so")

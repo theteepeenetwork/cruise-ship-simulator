@@ -436,7 +436,7 @@ func forecast_text(g) -> String:
 	if out == CALM:
 		return "Calm"
 	if Hulls.sea_legs(g) and not go_round:
-		return "Storm: %snobody queasy" % ("the Pool shut, " if has_outdoor(g) else "") if out == STORM else "Choppy: nobody queasy%s" % (", the Pool half the fun" if has_outdoor(g) else "")
+		return "Storm: %snobody queasy" % ("the Pool shut, " if has_outdoor(g) else "") if out == STORM else "Choppy: nobody queasy%s" % (", the Pool worse than usual" if has_outdoor(g) else "")
 	if go_round:
 		return "Going round the %s: %s" % ["storm" if out == STORM else "chop", "calm instead" if ahead(g) == CALM else "a chop instead, %d%% queasy" % q]
 	if out == STORM:

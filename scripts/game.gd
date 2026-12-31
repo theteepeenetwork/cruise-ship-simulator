@@ -2854,7 +2854,8 @@ func leave_room(p) -> void:
 	var d: Dictionary = DEFS[r.type]
 	var price: float = d["price"]
 	var gain: float = d["gain"]
-	var joy: float = float(JOY.get(r.type, 0.0)) * PaxTypes.pref(p.type, str(PREF_AS.get(r.type, r.type))) * weather.joy(r.type) + follies.joy(r.type)
+	var joy: float = float(JOY.get(r.type, 0.0)) * PaxTypes.pref(p.type, str(PREF_AS.get(r.type, r.type))) * weather.joy(r.type) * Hulls.fun(self, r.type) + follies.joy(r.type)
+	gain *= Hulls.fun(self, r.type)      # nobody packs trunks for an icebreaker
 	var cat: String = prices.cat_for_room(r.type)
 	var spend: float = float(p.T["spend"])
 	if r.type == "boutique" and randf() > spend * 0.7:
@@ -4324,7 +4325,8 @@ func load_data(d: Dictionary) -> void:
 	learned_rate = {}
 	var lr: Dictionary = save_dict(d, "learned_rate")
 	for k in lr.keys():
-		learned_rate[str(k)] = float(lr[k])
+		if lr[k] is float or lr[k] is int:
+			learned_rate[str(k)] = float(lr[k])
 	for item in save_arr(d, "rooms"):
 		if not (item is Dictionary):
 			continue
@@ -4332,7 +4334,7 @@ func load_data(d: Dictionary) -> void:
 		var ty: String = str(it.get("type", ""))
 		if not DEFS.has(ty):
 			continue
-		var placed = place_room(ty, SaveGame.cell_from(it.get("cell", [0, 0])), int(it.get("door", 0)), true)
+		var placed = place_room(ty, SaveGame.cell_from(it.get("cell", [0, 0])), int(save_num(it, "door", 0.0)), true)
 		if placed == null:
 			refund += float(DEFS[ty]["cost"])      # a room that no longer fits is refunded, not lost
 		elif Engineering.wears(ty):

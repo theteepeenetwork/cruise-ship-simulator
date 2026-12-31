@@ -207,6 +207,12 @@ static func fun_room(short: int, amuses: Dictionary, costs: Dictionary, bars: in
 	return pick
 
 
+static func worth_naming(g) -> Array:
+	# The rooms he would send her out for when they are bored: open to her, and as much fun on this hull as on another. A Pool
+	# on an icebreaker is not: the same steward and nearly the same deck go a great deal further in a Theatre.
+	return FUN_ROOMS.filter(func(t): return g.lux.may_build(g, t) and Hulls.fun(g, t) >= 1.0)
+
+
 static func days_text(d: float) -> String:
 	# "a day", "a day and a half", "3 days": to the nearest half, and never less than half of one.
 	var halves: int = maxi(1, roundi(d * 2.0))
@@ -426,10 +432,10 @@ func rule(g, id: String) -> Dictionary:
 			var have: int = g.count_crew("engineer")
 			if have == 0 and worn > 0:
 				return item(id, "an engineer", float(g.WAGE["engineer"]), "%s wearing out and nobody aboard can mend %s. The shipyard charges $%d a room." % ["One room is" if worn == 1 else "%d rooms are" % worn, "it" if worn == 1 else "them", int(Engineering.YARD_FEE)], "crew:engineer", ["hire", "engineer"], true)
-			if have > 0 and worn >= WORN_FOR_MORE * have and have < ceili(g.ship_size() / BEDS_AN_ENGINEER):
+			if have > 0 and worn >= WORN_FOR_MORE * have and have < ceili(g.ship_size() / Hulls.engineer_beds(g, BEDS_AN_ENGINEER)):
 				return item(id, "another engineer", float(g.WAGE["engineer"]), "%d rooms are rattling and %d cannot keep up with a ship of %d." % [worn, have, g.ship_size()], "crew:engineer", ["hire", "engineer"], true)
 			var broken: int = came_home_broken(g)
-			if have > 0 and broken >= BROKEN_HOME and not new_hand(g, "engineer") and have < ceili(g.ship_size() / BEDS_AT_MOST):
+			if have > 0 and broken >= BROKEN_HOME and not new_hand(g, "engineer") and have < ceili(g.ship_size() / Hulls.engineer_beds(g, BEDS_AT_MOST)):
 				return item(id, "another engineer", float(g.WAGE["engineer"]), "%d rooms came home out of order last cruise. %s." % [broken, "One engineer cannot be everywhere" if have == 1 else "%d engineers cannot be everywhere" % have], "crew:engineer", ["hire", "engineer"], true)
 		"stairs":
 			if not g.upper_deck:
@@ -641,10 +647,9 @@ func want(g, only: String = "") -> Dictionary:
 		if key == "fun":
 			var amuses := {}
 			var costs := {}
-			for t in FUN_ROOMS:
-				if g.lux.may_build(g, t):
-					amuses[t] = Forecast.amuses(g, t)
-					costs[t] = float(g.DEFS[t]["cost"])
+			for t in worth_naming(g):
+				amuses[t] = Forecast.amuses(g, t)
+				costs[t] = float(g.DEFS[t]["cost"])
 			type = fun_room(int(s[2]) - int(s[1]), amuses, costs, g.count_rooms("bar"), g.count_rooms("pool") + g.count_rooms("theatre") + g.count_rooms("casino"), bars_over)
 			why = "There is enough to do for %d of the %d aboard. Bored passengers write letters." % [int(s[1]), int(w["n"])]
 		var a: Dictionary = room(g, "wants", type, why)
