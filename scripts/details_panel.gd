@@ -7,6 +7,7 @@ extends Control
 
 const ShelfButton = preload("res://scripts/shelf_button.gd")
 const RoomArt = preload("res://scripts/room_art.gd")
+const RoomPhoto = preload("res://scripts/room_photo.gd")
 const PaxTypes = preload("res://scripts/passenger_types.gd")
 const Ports = preload("res://scripts/ports.gd")
 const Roster = preload("res://scripts/roster.gd")
@@ -48,6 +49,8 @@ var key := 0
 var btn_close: ShelfButton
 var btn_act: ShelfButton
 var act := ""
+var btn_kit: ShelfButton      # "Rearrange the furniture", over the Bulldoze button
+var arrange := false
 var font: Font
 var dodge := false          # sitting on the left, out of the way of what is being placed
 
@@ -70,6 +73,12 @@ func setup(game) -> void:
 	btn_act.size = Vector2(W - PAD * 2.0, 36)
 	btn_act.chosen.connect(do_act)
 	add_child(btn_act)
+	btn_kit = ShelfButton.new()
+	btn_kit.kind = "plain"
+	btn_kit.title = "Rearrange the furniture"
+	btn_kit.size = btn_act.size
+	btn_kit.chosen.connect(func(): g.draft.open_room(g.selected))
+	add_child(btn_kit)
 
 
 func close() -> void:
@@ -114,8 +123,11 @@ func refresh() -> void:
 	sub_col = CREAM
 	sub_cross = false
 	act = ""
+	arrange = false
 	mode = ""
-	if g.tool != "":
+	if g.draft.stage == "door" or g.draft.stage == "kit":      # the furniture catalogue has the place (scripts/draft_panel.gd)
+		mode = ""
+	elif g.tool != "":
 		mode = "build"
 		fill_build(g.tool)
 	elif g.sel_pax != null:
@@ -137,7 +149,7 @@ func refresh() -> void:
 			visible = false
 			key = 0
 		return
-	var k: int = [mode, title, sub, sub_cross, items, act].hash()
+	var k: int = [mode, title, sub, sub_cross, items, act, arrange].hash()
 	if k != key or mode != was or not visible:
 		key = k
 		visible = true
@@ -193,7 +205,7 @@ func fill_build(t: String) -> void:
 	var cost: float = float(d["cost"])
 	var short: float = cost - g.money
 	title = d["name"]
-	sub = "Click the deck to place it. Keep clicking for more." if short <= 0.0 else "You cannot afford this yet"
+	sub = "Click for a standard one, or drag out a shape of your own." if short <= 0.0 else "You cannot afford this yet"
 	if not g.lux.may_build(g, t):
 		sub = "Not yet: head office wants more rank first"
 		sub_col = LOSS
@@ -203,7 +215,7 @@ func fill_build(t: String) -> void:
 		row("Short by", money(ceilf(short)), LOSS, -1.0, true)
 	else:
 		row("Leaves you", money(g.money - cost), MINT)
-	row("Size", "%d by %d squares" % [d["size"].x, d["size"].y])
+	row("Standard", "%d by %d squares" % [d["size"].x, d["size"].y])
 	if t == "sickbay":
 		row("Staff", "Needs a steward to be the nurse")
 	else:
@@ -282,7 +294,7 @@ func fill_room(r) -> void:
 	elif staffed:
 		sub = "Open"
 		sub_col = MINT
-	items.append({"k": "pic", "room": r.type})
+	items.append({"k": "pic", "room": r.type, "photo": null if r.kit.is_empty() else photograph(r)})      # a standard room looks like its build card
 	if not staffed:
 		row("Staff", "No steward needed")
 	elif in_port:
@@ -338,7 +350,7 @@ func fill_room(r) -> void:
 		if in_port:
 			row("Inside now", "Nobody. We are in port.")
 		else:
-			row("Inside now", "%d of %d, and %d queueing" % [r.inside.size(), int(d["cap"]), r.queue.size()])
+			row("Inside now", "%d of %d, and %d queueing" % [r.inside.size(), r.cap, r.queue.size()])
 		if r.served > 0 or r.income > 0.0:
 			row("This cruise", "Served %d, earned %s" % [r.served, money(r.income)], MINT if r.income > 0.0 else CREAM)
 		if r.max_queue > 0 or r.giveups > 0:
@@ -356,7 +368,7 @@ func fill_room(r) -> void:
 		g.lux.room_rows(self, g, r)
 	if g.weather.OUTDOOR.has(r.type) and not in_port and g.weather.today > 0:
 		row("Weather", "%s: %s" % [g.weather.title(g), "shut until it passes" if g.weather.joy(r.type) <= 0.0 else "half the fun today"], LOSS)
-	row("Running cost", "%s a day" % money(d["upkeep"]))
+	row("Running cost", "%s a day" % money(r.upkeep))
 	if g.can_call_out(r):
 		act = "callout"
 		btn_act.title = "Call out the shipyard: %s" % money(g.follies.callout_fee())
@@ -365,10 +377,13 @@ func fill_room(r) -> void:
 		if btn_act.dear:
 			btn_act.tip = "You cannot afford the shipyard just now. They do not do credit at sea."
 		return
+	arrange = true
+	btn_kit.tip = g.draft.refuse_edit(r)
+	btn_kit.locked = btn_kit.tip != ""
 	act = "bulldoze"
 	btn_act.dear = false
 	btn_act.title = "Bulldoze this room"
-	btn_act.tip = "You get %s back, half its price." % money(float(d["cost"]) * 0.5)
+	btn_act.tip = "You get %s back, half its price." % money(r.worth * 0.5)
 
 
 func fill_pax(p) -> void:
@@ -617,6 +632,10 @@ func lines_h(text: String, width: float, fs: int) -> float:
 var pic_h := PIC_H
 
 
+func photograph(r) -> Texture2D:
+	return RoomPhoto.take(g.view.ship, self, r, Vector2i(Vector2(W - PAD * 2.0, PIC_H) * 2.0))
+
+
 func layout() -> void:
 	# A forecast with every warning on it at once is taller than the deck. The rows are in
 	# order of importance, so the last ones go until it fits above the bottom bar.
@@ -659,6 +678,10 @@ func measure() -> float:
 				it["y"] = y + 4.0
 				it["h"] = lines_h(str(it["v"]), W - PAD * 2.0, 14) + 10.0
 				y += float(it["h"])
+	btn_kit.visible = arrange
+	if arrange:
+		btn_kit.position = Vector2(PAD, y + 4.0)
+		y += 40.0
 	if act != "":
 		btn_act.visible = true
 		btn_act.position = Vector2(PAD, y + 4.0)
@@ -684,7 +707,10 @@ func _draw() -> void:
 				var box := Rect2(PAD, y, W - PAD * 2.0, float(it["h"]))
 				draw_style_box(ShelfButton.box(Color("c9a56e"), Color("c9a56e"), 0, 4), box)
 				var d: Dictionary = g.DEFS[str(it["room"])]
-				RoomArt.icon(self, str(it["room"]), box.grow(-12), d["color"], d["size"])
+				if it.get("photo") != null:
+					draw_texture_rect(it["photo"], box, false)
+				else:
+					RoomArt.icon(self, str(it["room"]), box.grow(-12), d["color"], d["size"])
 			"row":
 				draw_rect(Rect2(PAD, y, W - PAD * 2.0, 1), RULE)
 				var lfs := 14      # a label a shade too long for its column is set a shade smaller, not cut short

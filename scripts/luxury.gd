@@ -263,8 +263,8 @@ func wants(g, p) -> bool:
 	for k in ["food", "loo", "rest"]:
 		if float(p.needs[k]) < PRESSING:
 			return false      # first things first
-	var full: int = (1 + QUEUE_SEEN) * int(g.DEFS[SPA]["cap"])
 	var r = g.pick_room(p, "spa")
+	var full: int = (1 + QUEUE_SEEN) * (r.cap if r != null else int(g.DEFS[SPA]["cap"]))
 	if r != null and spas > 1 and expected(g, r) >= full:
 		# The nearest is booked up, and there is another: whichever open one has the fewest bound for it.
 		for other in g.rooms:
@@ -377,7 +377,7 @@ func takings_guess(g, n: int, days: int, swells: int) -> Dictionary:
 	var cabins: float = float(n - swells)
 	if spas > 0:
 		var d: Dictionary = g.DEFS[SPA]
-		var room_for: float = spas * float(d["cap"]) * g.DAY_LEN / float(d["time"]) * SPA_USE
+		var room_for: float = g.rooms_worth(SPA) * float(d["cap"]) * g.DAY_LEN / float(d["time"]) * SPA_USE
 		var keen: float = (cabins * rich + swells) * SPA_RICH
 		var sore: float = cabins * (1.0 - rich) * SPA_SHARE
 		var visits: float = minf(room_for, keen + sore)

@@ -54,7 +54,7 @@ static func find(g, type: String) -> Dictionary:
 			if before.is_empty():
 				before = walk(g, open, Rect2i(), Rect2i())
 			if all_reached(g, r, rect, spots[i][2], open, before) and takes(g, r, rect, spots[i][2]):
-				return {"room": r, "type": type, "cell": rect.position, "door": int(spots[i][2]), "cost": float(g.DEFS[type]["cost"]), "refund": float(g.DEFS[r.type]["cost"]) * REFUND}
+				return {"room": r, "type": type, "cell": rect.position, "door": int(spots[i][2]), "cost": float(g.DEFS[type]["cost"]), "refund": r.worth * REFUND}
 	return {}
 
 
@@ -141,7 +141,7 @@ static func carry_out(g, s: Dictionary) -> bool:
 	if g.place_room(s["type"], s["cell"], int(s["door"])) != null:
 		return true
 	g.money -= float(s["refund"])      # it was looked at first, so this should not happen: if it does, she is put back as she was
-	var again = g.place_room(old.type, old.rect.position, old.door, true)
+	var again = g.place_room(old.type, old.rect.position, old.door, true, old.plan())
 	if again != null:
 		again.wear = old.wear
 	return false

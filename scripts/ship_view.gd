@@ -107,7 +107,7 @@ func _process(delta: float) -> void:
 		live_t = fmod(live_t, 1.0 / 30.0)
 	if ship != null:
 		ship.simple(low)
-		var key := "%d|%d|%d|%s|%d|%s|%d|%s" % [g.refit.level("gangway") * 10 + g.refit.level("lifeboats"), g.layout_rev, g.view_deck, g.decks, g.hull_w, at_quay(), g.rooms.size(), low]
+		var key := "%d|%d|%d|%s|%d|%s|%d|%s|%d" % [g.refit.level("gangway") * 10 + g.refit.level("lifeboats"), g.layout_rev, g.view_deck, g.decks, g.hull_w, at_quay(), g.rooms.size(), low, 0 if g.draft.room == null else vid(g.draft.room)]
 		if key != layout_key:
 			layout_key = key
 			ship.rebuild()
@@ -211,6 +211,15 @@ func look(delta: float) -> void:
 			iso.zoom = want[0]
 			iso.origin = want[1]
 		fresh = false
+	elif not glide.is_empty():
+		var k: float = 1.0 if g.autotest else 1.0 - exp(-delta * 9.0)
+		iso.zoom = lerpf(iso.zoom, glide[0], k)
+		iso.origin = iso.origin.lerp(glide[1], k)
+		if absf(iso.zoom - glide[0]) < 0.02 and iso.origin.distance_to(glide[1]) < 0.4:
+			iso.zoom = glide[0]
+			iso.origin = glide[1]
+			glide = []
+			visiting = not was_at.is_empty()
 	elif not g.modal_open() and g.open_panel_name() == "" and get_viewport().gui_get_focus_owner() == null:
 		var push := Vector2(Input.get_axis("ui_right", "ui_left"), Input.get_axis("ui_down", "ui_up"))
 		if push != Vector2.ZERO:
@@ -223,8 +232,34 @@ func look(delta: float) -> void:
 var aimed := []
 
 
+var glide: Array = []          # [zoom, origin] the camera is on its way to, until the player takes it
+var was_at: Array = []         # [zoom, origin, whole] before it went to look at the room being designed
+var visiting := false          # and it has got there and not been moved since
+
+
+func visit(r: Rect2) -> void:
+	# In close on a stretch of deck, to the left of the furniture catalogue.
+	if was_at.is_empty():
+		was_at = [iso.zoom, iso.origin, whole]
+	var box: Vector2 = iso.bounds(r, 0.6).size / iso.zoom
+	var z: float = clampf(minf(800.0 / box.x, 480.0 / box.y) * 0.9, iso.zoom, 66.0)
+	whole = false
+	glide = [z, Vector2(472, 392) + (iso.origin - iso.to_view(r.get_center(), 0.3)) * (z / iso.zoom)]
+
+
+func go_back() -> void:
+	# The room is done with: back to where the camera was, unless it has been moved since.
+	if not was_at.is_empty() and not whole and (not glide.is_empty() or visiting):
+		whole = was_at[2]
+		glide = [] if whole else [was_at[0], was_at[1]]
+	was_at = []
+	visiting = false
+
+
 func pan(by: Vector2) -> void:
 	whole = false
+	glide = []
+	visiting = false
 	iso.origin += by
 	# she never quite leaves the window
 	var mid: Vector2 = iso.see(Vector3(clampf(0.0, 0.0, g.hull_w), 0, 10))
@@ -569,6 +604,9 @@ func say(ci: CanvasItem, tip: Vector2, text: String) -> void:
 
 # ================================================================ the tool in the hand
 func show_ghost() -> void:
+	ship.show_draft(g.draft)
+	if g.draft.on() and (g.draft.stage != "shape" or g.draft.dragged()):
+		return
 	var on: bool = g.DEFS.has(g.tool) and g.is_deck(g.hover)
 	if not on:
 		ship.show_ghost("", Vector2i.ZERO, 0, false)
@@ -582,10 +620,52 @@ func wash(ci: CanvasItem, r: Rect2, good: bool) -> void:
 	outline_flat(ci, r, MINT if good else CORAL, 2.0)
 
 
+func tag_over(ci: CanvasItem, gp: Rect2, tag: String, good: bool, up: float = 1.7) -> void:
+	# What the thing in the hand has to say for itself, over the middle of its back wall.
+	var tw: float = font.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+	var top: Vector2 = iso.to_view(gp.position + Vector2(gp.size.x, 0) * 0.5, up)
+	var tab := Rect2(top.x - (tw + 34.0) / 2.0, top.y - 26.0, tw + 34.0, 24.0)
+	tab.position.x = clampf(tab.position.x, 4.0, 1276.0 - tab.size.x)
+	if tab.position.y < 46.0:
+		tab.position.y = iso.bounds(gp).end.y + 6.0
+	RoomArt.box(ci, tab, MINT if good else Color("ffb3a3"), 6, Color("122134"), 2)
+	if good:
+		ShelfButton.tick(ci, tab.position + Vector2(14, 12), 5.0, Color("122134"))
+	else:
+		ShelfButton.cross(ci, tab.position + Vector2(14, 12), 4.0, Color("122134"))
+	ci.draw_string(font, tab.position + Vector2(25, 17), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("122134"))
+
+
+func draw_draft(ci: CanvasItem, d) -> void:
+	# The room being designed: its outline, and what is wrong with it if anything is.
+	if g.view_deck != d.deck():
+		return
+	var gp: Rect2 = g.room_px(d.rect)
+	if d.stage == "shape":
+		var no: String = d.shape_refusal()
+		outline_flat(ci, gp, MINT if no == "" else CORAL, 3.0)
+		tag_over(ci, gp, no if no != "" else "%d by %d: let go for a %s this size" % [d.rect.size.x, d.rect.size.y, g.DEFS[d.type]["name"]], no == "")
+	elif d.stage == "door":
+		var fits: bool = d.door_fits(d.door, d.gap)
+		outline_flat(ci, gp, MINT if fits else CORAL, 2.0)
+		wash(ci, g.tile_rect(g.entry_for(d.rect, d.door, d.gap)[0]), fits)
+		tag_over(ci, gp, "Click for a door here" if fits else "Something is outside that wall", fits)
+	else:
+		outline_flat(ci, gp, MINT, 2.0)
+		if d.hand != "" and not d.spot.is_empty():
+			var f: Rect2 = d.Furniture.floor_of(d.spot)
+			var px := Rect2(gp.position + f.position * g.TILE, f.size * g.TILE)
+			outline_flat(ci, px, MINT if d.why == "" else CORAL, 2.0)
+			if d.why != "":
+				tag_over(ci, px, d.why, false, 1.1)
+
+
 func ghosts(ci: CanvasItem) -> void:
 	var tool: String = g.tool
 	var hover: Vector2i = g.hover
-	if (tool == "stairs" or tool == "lift") and g.is_deck(hover):
+	if g.draft.on() and (g.draft.stage != "shape" or g.draft.dragged()):
+		draw_draft(ci, g.draft)
+	elif (tool == "stairs" or tool == "lift") and g.is_deck(hover):
 		wash(ci, g.tile_rect(hover), not (g.levels.flight(hover) if tool == "stairs" else g.levels.shaft(hover)).is_empty())
 	elif tool == "bulldoze" and g.stairs.has(hover):
 		wash(ci, g.tile_rect(hover), false)
@@ -604,18 +684,7 @@ func ghosts(ci: CanvasItem) -> void:
 		elif not ok:
 			tag = g.levels.refusal(tool, bc, g.door)
 		outline_flat(ci, gp, MINT if good else CORAL, 3.0)
-		var tw: float = font.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
-		var top: Vector2 = iso.to_view(gp.position + Vector2(gp.size.x, 0) * 0.5, 1.7)
-		var tab := Rect2(top.x - (tw + 34.0) / 2.0, top.y - 26.0, tw + 34.0, 24.0)
-		tab.position.x = clampf(tab.position.x, 4.0, 1276.0 - tab.size.x)
-		if tab.position.y < 46.0:
-			tab.position.y = iso.bounds(gp).end.y + 6.0
-		RoomArt.box(ci, tab, MINT if good else Color("ffb3a3"), 6, Color("122134"), 2)
-		if good:
-			ShelfButton.tick(ci, tab.position + Vector2(14, 12), 5.0, Color("122134"))
-		else:
-			ShelfButton.cross(ci, tab.position + Vector2(14, 12), 4.0, Color("122134"))
-		ci.draw_string(font, tab.position + Vector2(25, 17), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("122134"))
+		tag_over(ci, gp, tag, good)
 	elif tool == "bulldoze" and g.grid_room.has(hover):
 		wash(ci, g.room_px(g.grid_room[hover].rect), false)
 

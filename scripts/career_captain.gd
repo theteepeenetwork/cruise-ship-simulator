@@ -26,6 +26,7 @@ var reached := {}               # seats -> the first cruise sailed with them
 var bad := {}                   # places that walled something in when he tried them
 var spent := 0.0
 var done := false
+var design := false             # --design: he furnishes his rooms himself
 
 
 func setup(game) -> void:
@@ -34,6 +35,7 @@ func setup(game) -> void:
 	g.advice.order = g.advice.order.filter(func(id): return id != "stores")      # he stocks the hold as he sails, whatever was on the shelves last time
 	g.weather.captain = "round"      # he reads the forecast, and goes round a storm as it advises
 	g.lux.open_all = false      # head office signs for a Spa when he has the rank, like anybody else
+	design = OS.get_cmdline_user_args().has("--design")
 	var told := false
 	for a in OS.get_cmdline_user_args():
 		told = told or a.begins_with("--cruises=")
@@ -65,11 +67,23 @@ func build(type: String) -> bool:
 		if r == null:
 			return false
 		if all_reached():
+			if design:
+				pack(r)
 			return true
 		g.demolish(r)      # it walled something in: he has it out again, and the yard, unusually, gives all his money back
 		g.money += float(g.DEFS[type]["cost"]) * 0.5
 		bad[s[0]] = true
 	return false
+
+
+func pack(r) -> void:
+	# --design: a captain who furnishes his own rooms, as full as they will go while the money lasts.
+	g.draft.open_room(r)
+	g.draft.fill()
+	if g.draft.cost() > 0.0 and g.draft.cost() < g.money - FLOAT - FLOAT_A_HEAD * g.bookings():
+		g.draft.finish()
+	g.draft.cancel()
+	g.selected = null
 
 
 func carpet(squares: int) -> bool:

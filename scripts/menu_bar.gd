@@ -395,7 +395,7 @@ func refresh(delta: float) -> void:
 	elif g.money < float(g.DEFS[tool]["cost"]):
 		t = "Not enough money for this one."
 	else:
-		t = "Click the deck to place. R turns the door. Click %s again to stop." % g.DEFS[tool]["name"]
+		t = "Click for a standard %s, or drag out your own. R turns the door." % g.DEFS[tool]["name"]
 	if t != status.text:
 		status.text = t
 

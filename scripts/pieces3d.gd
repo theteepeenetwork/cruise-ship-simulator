@@ -23,6 +23,7 @@ const SEATS := {
 	"stall": [[0.0, 0.02, 0.0, 180, "sit"]],
 	"shelves": [[-0.4, 0.0, 0.62, 180, "stand"], [0.35, 0.0, 0.62, 180, "stand"]],
 	"pool": [[-0.75, -0.02, -0.5, 60, "swim"], [0.1, -0.02, -0.75, 200, "swim"], [0.95, -0.02, -0.4, 300, "swim"], [-0.65, -0.02, 0.5, 30, "swim"], [0.2, -0.02, 0.6, 330, "swim"], [1.0, -0.02, 0.45, 250, "swim"]],
+	"plunge": [[-0.3, -0.02, -0.25, 60, "swim"], [0.3, -0.02, 0.25, 240, "swim"]],
 	"messtable": [[-0.66, 0.0, -0.44, 0, "sit"], [-0.22, 0.0, -0.44, 0, "sit"], [0.22, 0.0, -0.44, 0, "sit"], [0.66, 0.0, -0.44, 0, "sit"],
 		[-0.66, 0.0, 0.44, 180, "sit"], [-0.22, 0.0, 0.44, 180, "sit"], [0.22, 0.0, 0.44, 180, "sit"], [0.66, 0.0, 0.44, 180, "sit"]],
 	"tourdesk": [[-0.3, 0.0, 0.55, 180, "stand"], [0.32, 0.0, 0.55, 180, "stand"]],
@@ -85,24 +86,35 @@ static func turned(at: Vector2, by: float, local: Vector2) -> Vector2:
 	return at + local.rotated(-deg_to_rad(by))
 
 
-static func seats(type: String) -> Array:
-	# Every seat in a room: [x, height, z, facing, pose], counted from its corner.
+static func seats(kit: Array) -> Array:
+	# Every seat among some furniture: [x, height, z, facing, pose], counted from the room's corner.
 	var out: Array = []
-	for it in ROOMS.get(type, []):
+	for it in kit:
 		for s in SEATS.get(it[0], []):
 			var p: Vector2 = turned(Vector2(it[1], it[2]), it[3], Vector2(s[0], s[2]))
 			out.append([p.x, s[1], p.y, float(s[3]) + float(it[3]), s[4]])
 	return out
 
 
-static func post(type: String) -> Array:
+static func post(kit: Array) -> Array:
 	# Where whoever runs the room stands: [x, z, facing], or nothing.
-	for it in ROOMS.get(type, []):
+	for it in kit:
 		if POSTS.has(it[0]):
 			var s: Array = POSTS[it[0]]
 			var p: Vector2 = turned(Vector2(it[1], it[2]), it[3], Vector2(s[0], s[1]))
 			return [p.x, p.y, float(s[2]) + float(it[3])]
 	return []
+
+
+static func with_sign(type: String, kit: Array, size: Vector2i, door: int, gap: int) -> Array:
+	# Furniture laid out by hand, and the room's sign on the back wall: in the middle, or beside the door if that is there.
+	for it in ROOMS[type]:
+		if it[0].begins_with("sign_"):
+			var x: float = size.x * 0.5
+			if door == 2 and absf(x - gap - 0.5) < 0.85:
+				x = gap + 1.4 if gap + 2 <= size.x else gap - 0.4
+			return kit + [[it[0], x, 0.1, 0]]
+	return kit
 
 
 static func draw(k: Kit, piece: String) -> void:
@@ -249,6 +261,13 @@ static func draw(k: Kit, piece: String) -> void:
 				k.tube(Vector3(1.76, 0.44, z), Vector3(1.8, 0.0, z), 0.024, "dfe3ee")
 			k.ball(Vector3(-0.2, 0.27, 0.05), Vector3.ONE * 0.17, "ffffff")
 			k.ball(Vector3(-0.2, 0.27, 0.05), Vector3(0.175, 0.175, 0.08), "e8412f", Vector3(0, 45, 0))
+		"plunge":
+			for s in [[Vector3(0, 0, -0.74), Vector3(1.7, 0.2, 0.22)], [Vector3(0, 0, 0.74), Vector3(1.7, 0.2, 0.22)], [Vector3(-0.74, 0, 0), Vector3(0.22, 0.2, 1.7)], [Vector3(0.74, 0, 0), Vector3(0.22, 0.2, 1.7)]]:
+				k.box(s[0], s[1], "ffffff", 0.06)
+			for i in 4:
+				for e in [-0.74, 0.74]:
+					k.box(Vector3(-0.54 + i * 0.36, 0.18, e), Vector3(0.2, 0.03, 0.23), "4a9be0", 0.01)
+					k.box(Vector3(e, 0.18, -0.54 + i * 0.36), Vector3(0.23, 0.03, 0.2), "4a9be0", 0.01)
 		"lounger":
 			lounger(k)
 		"parasol", "parasol_b":
