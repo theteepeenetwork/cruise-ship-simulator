@@ -137,6 +137,12 @@ func run(game) -> void:
 	adv.go(g, Advice.item("x", "an upper deck", 1.0, "", "view", ["deck"]))
 	go_ok = note(g.menu.open == "view", "view") and go_ok
 	g.menu.set_open("")
+	adv.go(g, Advice.item("stores", "stores for the hold", 1.0, "", "stores", ["stores"]))
+	go_ok = note(g.prov_panel.visible, "stores") and go_ok
+	g.prov_panel.close()
+	adv.go(g, Advice.item("port", "Tenders", 0.0, "", "voyage", ["route", "sangria_sands"]))
+	go_ok = note(g.planner.visible, "voyage") and go_ok
+	g.planner.close()
 	adv.go(g, {})
 	go_ok = note(g.menu.open == "" and not g.refit_panel.visible and not g.office.visible, "nothing") and go_ok
 

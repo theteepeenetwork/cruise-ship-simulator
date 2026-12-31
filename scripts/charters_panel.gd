@@ -82,7 +82,7 @@ func show_offer() -> void:
 	for cond in c["conds"]:
 		var l := _label(box_conds, 15, UITheme.CREAM)
 		l.text = "-  %s: %s" % [str(cond[3]), g.charters.want_text(c, cond, g.charters.size)]
-	lbl_terms.text = str(c.get("terms", ""))
+	lbl_terms.text = (str(c.get("terms", "")) + (" The rating goes by how she has been doing lately: word gets about." if g.charters.asked > 0 else "") + " " + g.season.clash(g, str(c["id"]))).strip_edges()
 	lbl_terms.visible = lbl_terms.text != ""
 	lbl_money.text = "Keep every condition and the fee is %s for the %d days now planned, paid when you are home: a longer route pays more. Miss one and it is a forfeit of %s and %d reputation." % [g.charters.cash(g.charters.fee()), g.charters.days, g.charters.cash(g.charters.forfeit()), int(c["rep"])]
 	var can: bool = not taken and g.phase == g.PH_PORT

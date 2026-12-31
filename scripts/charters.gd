@@ -19,6 +19,10 @@ extends RefCounted
 # furious than 40 are, and is asked for more excursion tickets. Past BIG seats most of them
 # also want a few more points of rating ("big"): a careful ship of 200 has a Spa and staff
 # to spare, and kept nearly every letter at the bar that made a ship of 72 work for it.
+# Nor is one bar right for every ship of 200, so there it goes by how she has been doing, as the Gazette's Season cards do: "form" points
+# over (or under) her form (form() in scripts/season.gd), never less than the bar with "big" on it. The figure is worked out when
+# the letter comes, printed in it and kept with it in the save, so she is judged on what the captain read. A letter in a save
+# from before this has no figure of its own, and is judged on the bars as they were (the plain number, and "big").
 # The game (game.gd) owns the ship and the money. This module rolls the offer on dice of
 # its own, so the main seed never notices, and holds the offer, the answer and the tally.
 # Off under --autotest unless --charters is given, so old test runs still match.
@@ -35,50 +39,52 @@ const FEE_LEAST_SEATS := 12   # nobody writes to a ship for less than this many 
 const FEE_DAYS := 3           # the cruise the rate is for: a longer one pays more (fee_for())
 const FEE_STEP := 200.0       # fees are round figures, and a quarter of one is too
 const FORFEIT := 0.25
+const MOST := 98              # no letter asks a better rating than this
+const RATING := ["rating", ">=", 0, "Rating", "", "rating %d%%"]      # what a letter with no bar of its own says when a big ship is given one ("least")
 const NO_CAP := 1 << 30
 
 const CHARTERS := [
 	{"id": "duchess", "title": "The Duchess's Birthday", "from": "The Dowager Duchess of Dunmoaning",
 		"letter": "Her Grace is eighty, again, and will mark it at sea with five friends. They require Suites, a ship one is not embarrassed to mention, and quiet after dinner: anybody who starts to sing is to be seen to bed by a Master-at-Arms. Her Grace has heard singing in a corridor once before. The corridor was sold.",
-		"worth": 1.6, "rep": 5.0, "big": 5.0, "needs": {"suite_beds": 6},
+		"worth": 1.6, "rep": 5.0, "big": 5.0, "form": 0, "needs": {"suite_beds": 6},
 		"conds": [["suite_happy", ">=", 6, "Suite guests home happy", "6 or more", "%d Suite guests happy"], ["rating", ">=", 75, "Rating", "75% or better", "rating %d%%"],
 			["sang_on", "<=", 0, "Singers left singing", "none: each seen to bed", "%d left singing"]],
 		"accept": "The Duchess's party is booked. Somebody hide the karaoke machine, and warn the Master-at-Arms."},
 	{"id": "temperance", "title": "The Temperance Outing", "from": "The Greater Portside Temperance Society",
 		"letter": "Our members wish to see the ocean with a clear head. The Bar and the Casino are to be padlocked from gangway to gangway, and we shall count the bottles on the way off. We are told people can enjoy themselves regardless. We should like it proved.",
-		"worth": 1.0, "rep": 3.0, "big": 5.0, "needs": {"rooms": ["bar", "casino"]}, "shut": ["bar", "casino"],
+		"worth": 1.0, "rep": 3.0, "big": 5.0, "form": -3, "needs": {"rooms": ["bar", "casino"]}, "shut": ["bar", "casino"],
 		"terms": "The Bar and the Casino stay padlocked all cruise.",
 		"conds": [["rating", ">=", 70, "Rating, sober", "70% or better", "rating %d%%"]],
 		"accept": "The Temperance Society is aboard. The Bar and the Casino are padlocked, and the barman has taken up knitting."},
 	{"id": "cartographers", "title": "The Long Way Round", "from": "The Royal Society of Armchair Cartographers",
 		"letter": "The Society has drawn the sea for a century and feels it is time somebody looked at it. We ask for a voyage of seven days or longer, and that the members come home speaking to us. We bore easily, and we write letters.",
-		"worth": 1.0, "rep": 4.0, "scale": {"furious": 0.125},
+		"worth": 1.0, "rep": 4.0, "least": 70, "form": 0, "scale": {"furious": 0.125},
 		"conds": [["days", ">=", 7, "Length of cruise", "7 days or more", "%d days"], ["furious", "<=", 0, "Furious passengers", "none", "%d furious"]],
 		"accept": "The Cartographers are aboard with a great many pencils. Seven days, and they are to come home speaking to us."},
 	{"id": "storm", "title": "The Storm Chasers", "from": "The Tempest Appreciation Circle",
 		"letter": "We understand a storm is forecast, and that sensible captains go round such things. Do not be sensible. Sail straight through, and bring back a ship whose passengers would still recommend her. We shall be on deck, in the good waterproofs.",
-		"worth": 0.9, "rep": 3.0, "needs": {"storm": true},
+		"worth": 0.9, "rep": 3.0, "form": 1, "needs": {"storm": true},
 		"conds": [["storm_through", ">=", 1, "The storm", "sailed straight through", "went round the storm"], ["rating", ">=", 70, "Rating", "70% or better", "rating %d%%"]],
 		"accept": "The Storm Chasers are aboard and facing the wrong way on purpose. Straight through it, Captain."},
 	{"id": "recluse", "title": "The Exclusive Sailing", "from": "Mr Auberon Pemberton-Hush",
 		"letter": "I enjoy travel and dislike people. You will sell no more than six tickets in every ten, mine among them, and those aboard will be so well looked after that none of them feels the need to talk about it. I shall be in my cabin.",
-		"worth": 2.0, "rep": 6.0, "big": 10.0, "cap": 0.6,
+		"worth": 2.0, "rep": 6.0, "big": 10.0, "form": 5, "cap": 0.6,
 		"terms": "No more than six in ten of the ship's places are sold.",
 		"conds": [["rating", ">=", 80, "Rating", "80% or better", "rating %d%%"]],
 		"accept": "Mr Pemberton-Hush has taken the ship, or most of it. Four tickets in ten stay in the drawer."},
 	{"id": "inspectors", "title": "The Spotless Voyage", "from": "The Port Health Authority (Social Committee)",
 		"letter": "It is our annual outing and we should like, for once, not to be at work. Nobody is to be taken ill and nothing is to break down. We shall have our clipboards with us, but only from habit.",
-		"worth": 1.1, "rep": 4.0, "scale": {"ill": 0.01, "breakdowns": 0.01},
+		"worth": 1.1, "rep": 4.0, "form": 0, "scale": {"ill": 0.01, "breakdowns": 0.01},
 		"conds": [["ill", "<=", 0, "Taken ill", "nobody", "%d taken ill"], ["breakdowns", "<=", 0, "Breakdowns", "none", "%d breakdowns"], ["rating", ">=", 70, "Rating", "70% or better", "rating %d%%"]],
 		"accept": "The health inspectors are aboard, off duty. Nobody is to cough and nothing is to break."},
 	{"id": "thrift", "title": "The Coupon Club", "from": "The Amalgamated Coupon Clippers",
 		"letter": "Our members have never paid full price for anything and do not mean to begin at sea. Tickets at Cheap or lower, if you please, and a cruise good enough that nobody feels they got what they paid for.",
-		"worth": 1.2, "rep": 3.0, "big": 5.0,
+		"worth": 1.2, "rep": 3.0, "big": 5.0, "form": 0,
 		"conds": [["fare_level", "<=", 1, "Ticket price", "Cheap or lower", "fares were not Cheap"], ["rating", ">=", 70, "Rating", "70% or better", "rating %d%%"]],
 		"accept": "The Coupon Club is coming, with its own sandwiches. Set the tickets to Cheap before you sail."},
 	{"id": "antiquarians", "title": "The Antiquarians' Outing", "from": "The Society for Looking at Old Stones",
 		"letter": "We wish to call at two ports of the Crumbling Coast and to be taken round them properly: a proper number of excursion tickets sold across the cruise, set out below. Members will ask the guide questions. The guide should be warned. We should also like to come home in a tolerable temper.",
-		"worth": 1.0, "rep": 4.0, "needs": {"ruins": 2}, "scale": {"tours_sold": 0.3},
+		"worth": 1.0, "rep": 4.0, "form": -3, "needs": {"ruins": 2}, "scale": {"tours_sold": 0.3},
 		"conds": [["ruins_ports", ">=", 2, "Crumbling Coast ports", "2 or more", "%d Crumbling Coast ports"], ["tours_sold", ">=", 24, "Excursion tickets", "24 or more", "%d excursion tickets"],
 			["rating", ">=", 65, "Rating", "65% or better", "rating %d%%"]],      # a ship that sold the tickets and starved the members kept the fee at 2%
 		"accept": "The Antiquarians are aboard. Two ports of old stones, and they want to be shown every one."},
@@ -99,6 +105,8 @@ var in_hand := 0            # singers a Master-at-Arms had by the elbow, or had 
 var last := ""              # the one offered before, so the post does not repeat itself
 var fare := 2               # the ticket price level when the ship sailed
 var size := 0               # the seats the letter was written for: the fee and the conditions that scale follow it
+var asked := 0              # the rating written into this letter: 0 for a ship of BIG seats or fewer, or a letter from an old save, which go by the table
+var every := 1              # --charterevery=N: a letter for cruises N+1, 2N+1 and so on, with ordinary cruises between them, for tuning
 var days := 0               # the length of the cruise the fee is for: the route as planned, until she sails
 var prepare := false        # --charters --prepare: the test captain gets the ship ready for each commission (scripts/test_ship.gd)
 var undo := {}              # what he changed to do it, to be put back when the ship is home
@@ -119,6 +127,8 @@ func setup(args: PackedStringArray, autotest: bool) -> void:
 			auto = true
 		elif a.begins_with("--charter="):
 			forced = a.get_slice("=", 1)
+		elif a.begins_with("--charterevery="):
+			every = maxi(1, int(a.get_slice("=", 1)))
 		elif a == "--prepare":
 			prepare = true
 		elif a.begins_with("--seed="):
@@ -133,6 +143,29 @@ static func find(id: String) -> Dictionary:
 		if str(c["id"]) == id:
 			return c
 	return {}
+
+
+static func ask_for(c: Dictionary, seats: int, form: float) -> int:
+	# The rating a letter to this ship asks for: her form and the letter's "form" on top, but never under the bar in the table.
+	# `form` is 0 until she has three cruises behind her.
+	if seats <= BIG or not c.has("form"):
+		return 0
+	var floor_at: int = int(c.get("least", 0))
+	for cond in c["conds"]:
+		if str(cond[0]) == "rating":
+			floor_at = int(need_of(c, cond, seats))
+	return floor_at if form <= 0.0 else clampi(roundi(form) + int(c["form"]), floor_at, MOST)
+
+
+static func written(c: Dictionary, bar: int) -> Dictionary:
+	# The letter with that rating in it.
+	if c.is_empty() or bar <= 0:
+		return c
+	var line: Array = RATING.duplicate()
+	line[2] = bar
+	var conds: Array = c["conds"].filter(func(cond): return str(cond[0]) != "rating")
+	conds.append(line)
+	return c.merged({"conds": conds, "big": 0.0}, true)
 
 
 static func fee_for(c: Dictionary, seats: int, cruise_days: int = FEE_DAYS) -> float:
@@ -201,7 +234,7 @@ static func cash(v: float) -> String:
 
 func current() -> Dictionary:
 	# The commission on the desk or under way, or {}.
-	return find(offer) if on else {}
+	return written(find(offer), asked) if on else {}
 
 
 func open_for(g) -> bool:
@@ -251,18 +284,24 @@ func home(g) -> void:
 	taken = false
 	settled = false
 	size = 0
+	asked = 0
 	larder(g)
 	var next: String = pick(g)
-	if not open_for(g):
+	if not open_for(g) or (auto and not due(g)):
 		return
 	offer = next
 	size = g.ship_size()
+	asked = ask_for(find(offer), size, g.season.her_form(g))
 	if offer == "":
 		return
 	last = offer
 	if not quiet and g.charter_panel != null:
 		g.sfx("charter")
 		g.charter_panel.show_offer()
+
+
+func due(g) -> bool:
+	return every == 1 or (g.voyage >= every and g.voyage % every == 0)
 
 
 func larder(g) -> void:
@@ -310,10 +349,11 @@ func sail(g) -> void:
 
 func first_post(g) -> void:
 	# The test captain's first cruise: no homecoming has brought the post yet, so it comes to the gangway.
-	if on and auto and offer == "":
+	if on and auto and offer == "" and every == 1:
 		offer = pick(g)
 		last = offer
 		size = g.ship_size()
+		asked = ask_for(find(offer), size, g.season.her_form(g))
 
 
 func day_begins(g) -> void:
@@ -431,8 +471,8 @@ func settle(g) -> String:
 		g.ticket_price = g.quote_ticket()
 		text = "Charter lost: %s (%s). Forfeit %s and %d reputation." % [str(c["title"]), miss, cash(forfeit()), int(c["rep"])]
 	if auto and g.autotest:
-		print("CHARTER: cruise %d %s %s%s, %s, a ship of %d on %d days, %d aboard, rating %d%%, profit before it $%d, money now $%d, reputation %d, tally %d kept %d lost" % [g.voyage, offer, "KEPT" if miss == "" else "LOST", "" if miss == "" else " (%s)" % miss,
-			("fee %s" % cash(fee())) if miss == "" else ("forfeit %s and %d reputation" % [cash(forfeit()), int(c["rep"])]), size, days, g.v_n, int(g.rating), int(g.v_profit), int(g.money), int(g.reputation), won, lost])
+		print("CHARTER: cruise %d %s %s%s, %s, a ship of %d on %d days, %d aboard, rating %d%%, %d%% asked, form %.1f, profit before it $%d, money now $%d, reputation %d, tally %d kept %d lost" % [g.voyage, offer, "KEPT" if miss == "" else "LOST", "" if miss == "" else " (%s)" % miss,
+			("fee %s" % cash(fee())) if miss == "" else ("forfeit %s and %d reputation" % [cash(forfeit()), int(c["rep"])]), size, days, g.v_n, int(g.rating), asked, g.season.her_form(g), int(g.v_profit), int(g.money), int(g.reputation), won, lost])
 	return text + "\n"
 
 
@@ -520,6 +560,7 @@ func stage(g) -> void:
 	on = true
 	offer = forced
 	size = g.ship_size()
+	asked = ask_for(find(offer), size, g.season.her_form(g))
 	taken = auto
 	settled = false
 	if taken:
@@ -531,6 +572,7 @@ func shot(g) -> void:
 	on = true
 	offer = forced if not find(forced).is_empty() else "duchess"
 	size = g.ship_size()
+	asked = ask_for(find(offer), size, g.season.her_form(g))
 	taken = false
 	settled = false
 	g.charter_panel.show_offer()
@@ -538,7 +580,7 @@ func shot(g) -> void:
 
 # ---------------------------------------------------------------- save and load
 func save_state() -> Dictionary:
-	return {"offer": offer, "taken": taken, "last": last, "won": won, "lost": lost, "earned": earned, "fare": fare, "size": size}
+	return {"offer": offer, "taken": taken, "last": last, "won": won, "lost": lost, "earned": earned, "fare": fare, "size": size, "asked": asked}
 
 
 func load_state(d: Dictionary) -> void:
@@ -556,6 +598,8 @@ func load_state(d: Dictionary) -> void:
 	fare = clampi(int(f), 0, 4) if (f is float or f is int) else 2
 	var sz = d.get("size")      # a save from before fees followed the ship has none: measure() takes it from the ship once she is loaded
 	size = clampi(int(sz), 0, 9999) if (sz is float or sz is int) else 0
+	var bar = d.get("asked")      # nor has one from before the bar followed her form: that letter is held to the figure it had then
+	asked = clampi(int(bar), 0, MOST) if offer != "" and size > 0 and (bar is float or bar is int) else 0
 	settled = false
 	result = {}
 

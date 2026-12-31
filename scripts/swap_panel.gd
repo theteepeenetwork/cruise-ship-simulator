@@ -83,7 +83,7 @@ static func cash(v: float) -> String:
 
 func show_swap(s: Dictionary) -> void:
 	if not Swap.still(g, s):
-		g.announce_text("That swap will not do any more. Ask the Purser again.")
+		g.announce_text("The swap wants %s and the till has %s. The accountant says no." % [cash(Swap.to_pay(s)), cash(g.money)] if Swap.holds(g, s) else "That swap will not do any more. Ask the Purser again.")
 		return
 	swap = s
 	g.tool = ""
@@ -128,6 +128,8 @@ func close() -> void:
 func _on_do() -> void:
 	var s: Dictionary = swap
 	close()
+	if s.is_empty():      # a second click of a quick pair: the first has done it
+		return
 	var gone: String = str(g.DEFS[s["room"].type]["name"])
 	if Swap.carry_out(g, s):
 		g.announce_text("The %s is gone and the %s is up. Nobody will mention it at dinner." % [gone, str(g.DEFS[s["type"]]["name"])])

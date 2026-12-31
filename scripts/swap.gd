@@ -25,11 +25,7 @@ static func find(g, type: String) -> Dictionary:
 		return {}
 	# The ship is looked over once, and the squares and doorways kept: asking her for every square of every try took long enough to drop frames.
 	var size: Vector2i = g.DEFS[type]["size"]
-	var open := {}
-	for y in g.GT:
-		for x in g.hull_w:
-			if g.walkable(Vector2i(x, y)):
-				open[Vector2i(x, y)] = true
+	var open: Dictionary = open_deck(g)
 	var doors := {}
 	for other in g.rooms:
 		doors[other.entry] = int(doors.get(other.entry, 0)) + 1
@@ -94,38 +90,67 @@ static func kept(g, r, c: Vector2i) -> bool:
 
 
 static func walk(g, open: Dictionary, gone: Rect2i, rect: Rect2i) -> Dictionary:
-	# Every square that can be walked to from the gangway, with the room on `gone` pulled down and a new one on `rect`.
-	var seen := {g.GANGWAY + Vector2i(1, 0): true}
-	var todo: Array = seen.keys()
+	# Every square that can be walked to from the gangway, with the room on `gone` pulled down and a new one on `rect`, and
+	# which stretch of deck it belongs to. People climb one flight and no more, and never go by way of the other deck to
+	# somewhere on their own (find_path() in game.gd), so an upper deck cut in two is two stretches, stairs or no stairs.
+	var seen := {}
+	flood(g.GANGWAY + Vector2i(1, 0), 0, seen, open, gone, rect)
+	var stretch := 1
+	for foot in g.stairs:
+		if g.deck_of(foot) == 0 and seen.has(foot) and not seen.has(g.stairs[foot]):
+			flood(g.stairs[foot], stretch, seen, open, gone, rect)
+			stretch += 1
+	return seen
+
+
+static func flood(from: Vector2i, stretch: int, seen: Dictionary, open: Dictionary, gone: Rect2i, rect: Rect2i) -> void:
+	seen[from] = stretch
+	var todo: Array = [from]
 	while not todo.is_empty():
 		var c: Vector2i = todo.pop_back()
-		var next: Array = [c + Vector2i(1, 0), c + Vector2i(-1, 0), c + Vector2i(0, 1), c + Vector2i(0, -1)]
-		if g.stairs.has(c):
-			next.append(g.stairs[c])
-		for n in next:
+		for n in [c + Vector2i(1, 0), c + Vector2i(-1, 0), c + Vector2i(0, 1), c + Vector2i(0, -1)]:
 			if not seen.has(n) and not rect.has_point(n) and (open.has(n) or gone.has_point(n)):
-				seen[n] = true
+				seen[n] = stretch
 				todo.append(n)
-	return seen
 
 
 static func all_reached(g, r, rect: Rect2i, d: int, open: Dictionary, before: Dictionary) -> bool:
 	var after: Dictionary = walk(g, open, r.rect, rect)
 	if not after.has(g.entry_for(rect, d)[0]):
 		return false
-	for other in g.rooms:
-		if other != r and before.has(other.entry) and not after.has(other.entry):
-			return false
-	for foot in g.stairs:
-		if before.has(foot) and not after.has(foot):
+	var became := {}      # one stretch of deck may not become two with doors on both
+	for c in g.rooms.filter(func(o): return o != r).map(func(o): return o.entry) + g.stairs.keys():
+		if not before.has(c):
+			continue
+		if not after.has(c) or int(became.get_or_add(before[c], after[c])) != int(after[c]):
 			return false
 	return true
 
 
 static func still(g, s: Dictionary) -> bool:
 	# The offer was made a moment ago: does it still hold, and will the till stand it?
-	return not s.is_empty() and g.phase == g.PH_PORT and g.rooms.has(s["room"]) and may_go(g, s["room"]) and g.lux.may_build(g, s["type"]) \
-		and g.money >= to_pay(s) and takes(g, s["room"], Rect2i(s["cell"], g.DEFS[s["type"]]["size"]), int(s["door"]))
+	return holds(g, s) and g.money >= to_pay(s)
+
+
+static func holds(g, s: Dictionary) -> bool:
+	# The same but for the money. She is walked again as well: a wall or a room may have gone up since.
+	if s.is_empty() or g.phase != g.PH_PORT or not g.rooms.has(s["room"]) or not may_go(g, s["room"]) or not g.lux.may_build(g, s["type"]):
+		return false
+	var rect := Rect2i(s["cell"], g.DEFS[s["type"]]["size"])
+	if not takes(g, s["room"], rect, int(s["door"])):
+		return false
+	var open: Dictionary = open_deck(g)
+	return all_reached(g, s["room"], rect, int(s["door"]), open, walk(g, open, Rect2i(), Rect2i()))
+
+
+static func open_deck(g) -> Dictionary:
+	# Every square that can be stood on.
+	var open := {}
+	for y in g.GT:
+		for x in g.hull_w:
+			if g.walkable(Vector2i(x, y)):
+				open[Vector2i(x, y)] = true
+	return open
 
 
 static func to_pay(s: Dictionary) -> float:

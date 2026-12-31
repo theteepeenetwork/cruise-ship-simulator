@@ -35,12 +35,12 @@ const CONTENT := "Purser's advice: nothing more to buy, and nothing the Gazette 
 const FULL_UP := "Purser's advice: nothing that will fit. She is short of %s, and there is no deck left. A Cabin Block fewer would make room."
 
 # What the Purser looks at, first to last.
-const ORDER := ["steward", "relief", "engineer", "stairs", "lifeboats", "port", "stores", "theatre", "wants", "checkin", "hold", "cleaner", "officer", "sickbay", "corridor", "weather", "gangway",
+const ORDER := ["stores", "steward", "engineer", "relief", "stairs", "lifeboats", "port", "theatre", "wants", "checkin", "hold", "cleaner", "officer", "sickbay", "corridor", "weather", "gangway",
 	"week", "bargain", "trade", "cabins", "rank", "refit", "star", "minded", "folly"]
 
 # What may be bought while the till saves up for something dearer further up the list: the cheap things a ship is short of.
 # More beds, the luxuries and the yard's odds and ends wait their turn.
-const JUMPS := ["steward", "relief", "engineer", "stairs", "stores", "theatre", "wants", "checkin", "hold", "cleaner", "officer", "sickbay", "corridor", "weather", "gangway", "week", "bargain", "trade"]
+const JUMPS := ["stores", "steward", "engineer", "relief", "stairs", "theatre", "wants", "checkin", "hold", "cleaner", "officer", "sickbay", "corridor", "weather", "gangway", "week", "bargain", "trade"]
 
 # What he does not save up for: named when the till can pay, passed over when it cannot, so that a shop never keeps beds waiting.
 const OPTIONAL := ["gangway", "stores", "weather", "week", "bargain", "trade", "refit", "minded"]
@@ -161,6 +161,11 @@ static func item(id: String, name: String, price: float, why: String, open: Stri
 	return {"id": id, "name": name, "price": price, "why": why, "open": open, "do": act, "daily": daily, "afford": true}
 
 
+static func outlay(a: Dictionary) -> float:
+	# What the till must hold for it: the price, or for a swap the price less the refund.
+	return float(a.get("net", a["price"]))
+
+
 static func choose(found: Array, funds: float) -> Dictionary:
 	# The first thing on the list if the till can pay for it. If not, the first cheap need further down that it can pay for
 	# (JUMPS); and if there is none of those, the first all the same, marked as not yet affordable. `found` is in the Purser's order.
@@ -169,7 +174,7 @@ static func choose(found: Array, funds: float) -> Dictionary:
 		return {}
 	var head = null
 	for a in found:
-		var can: bool = float(a["price"]) <= funds
+		var can: bool = outlay(a) <= funds
 		if can and (head == null or JUMPS.has(str(a["id"]))):
 			a["afford"] = true
 			return a
@@ -259,6 +264,14 @@ static func new_hand(g, role: String) -> bool:
 		if c.role == role and c.trips == 0:
 			return true
 	return false
+
+
+static func shop_stop(g) -> String:
+	# The first port of call on the route, where Provisions can be opened again. "" on a route that calls nowhere.
+	for d in Ports.plan_days(g.stops):
+		if str(d["type"]) == "port":
+			return str(Ports.get_port(str(d["port"]))["name"])
+	return ""
 
 
 static func staffed_rooms(g) -> int:
@@ -355,6 +368,7 @@ func swap(g, id: String, type: String, why: String) -> Dictionary:
 		return {}
 	var a: Dictionary = item(id, "a " + str(g.DEFS[type]["name"]), float(s["cost"]), why, "swap", ["swap", s])
 	a["where"] = ", where %s stands" % Swap.whereabouts(g, s["room"])
+	a["net"] = Swap.to_pay(s)      # what the till must find: the old one's refund goes towards it
 	return a
 
 
@@ -439,8 +453,14 @@ func rule(g, id: String) -> Dictionary:
 			if g.last_missed < maxi(5, int(BARE_SHELVES * maxi(1, g.v_n))) or (g.phase != g.PH_PORT and g.phase != g.PH_REPORT):
 				return {}
 			var days: int = Ports.plan_days(g.stops).size()
-			if int(Provisions.recommended(aboard(g), days)["total"]) > g.prov.capacity * HOLD_SLACK:
-				return {}      # it is the hold that is short, not the shopping: see "hold"
+			var want_in: int = int(Provisions.recommended(aboard(g), days)["total"])
+			if want_in > g.prov.capacity * HOLD_SLACK:      # it is the hold that is short, not the shopping: a bigger one, or two trips to the shops
+				if not g.refit.is_maxed("hold"):
+					return rule(g, "hold")
+				var ashore: String = shop_stop(g)
+				if ashore == "" or g.phase != g.PH_REPORT:      # said on the report, and then the strip goes on to what money can mend
+					return {}
+				return item(id, "a second trip to the shops", float(g.prov.autofill_plan(aboard(g), days, "decent", Ports.HOME, 1e9)["cost"]), "%d customers found the shelves bare. The hold takes %s and she wants %s: fill it now, and again at %s." % [g.last_missed, commas(g.prov.capacity), commas(want_in), ashore], "stores", ["stores"])
 			var plan: Dictionary = g.prov.autofill_plan(aboard(g), days, "decent", Ports.HOME, 1e9)
 			if int(plan["total"]) > STORES_SHORT:
 				return item(id, "stores for the hold", float(plan["cost"]), "%d customers found the shelves bare last cruise. The shopping list has been put right since." % g.last_missed, "stores", ["stores"])
@@ -596,8 +616,11 @@ func rule(g, id: String) -> Dictionary:
 
 func want(g, only: String = "") -> Dictionary:
 	# What the forecast says she is short of for her headcount, first to last; or of one thing only.
+	# Short of several, the one that cost most mood last cruise comes first, so that this and what the Gazette minded agree.
 	var w: Dictionary = Forecast.wants(g, aboard(g))
-	for s in w["short"]:
+	var short: Array = w["short"].duplicate()
+	short.sort_custom(func(a, b): return [-g.minded.points_for(str(a[0])), w["short"].find(a)] < [-g.minded.points_for(str(b[0])), w["short"].find(b)])
+	for s in short:
 		var key: String = str(s[0])
 		if only != "" and key != only:
 			continue
@@ -681,7 +704,7 @@ func candidates(g) -> Array:
 	var found: Array = []
 	for id in order:
 		var a: Dictionary = {} if hushed(g, id) else rule(g, id)
-		if not a.is_empty():
+		if not a.is_empty() and not found.any(func(b): return b["id"] == a["id"] and b["name"] == a["name"]):
 			found.append(a)
 	return found
 
@@ -696,7 +719,7 @@ func best(g, funds: float = -1e9) -> Dictionary:
 	for id in order:
 		var a: Dictionary = {} if hushed(g, id) else rule(g, id)
 		if not a.is_empty():
-			if float(a["price"]) <= funds:
+			if outlay(a) <= funds:
 				return named(g, choose([a], funds))
 			break
 	return named(g, choose(candidates(g), funds))
@@ -738,7 +761,7 @@ func list(g) -> String:
 	# Everything he would name, in his order: for the test log.
 	var out := ""
 	for a in candidates(g):
-		a["afford"] = float(a["price"]) <= g.money
+		a["afford"] = outlay(a) <= g.money
 		out += "   ADVICE %-10s %s%s [%s]\n" % [str(a["id"]), say(a).trim_prefix(TITLE).trim_prefix(LATER).trim_prefix(": "), "" if a["afford"] else " (not yet)", str(a["open"])]
 	return out + "   ADVICE LINE %s" % line(g)
 

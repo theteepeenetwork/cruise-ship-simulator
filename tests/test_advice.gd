@@ -56,6 +56,7 @@ func _init() -> void:
 
 	# ---------------------------------------------------------------- the order
 	var o: Array = Advice.ORDER
+	check(o[0] == "stores" and Advice.JUMPS[0] == "stores", "bare shelves before anything else: nothing else is so cheap and so missed")
 	check(o.find("steward") < o.find("lifeboats") and o.find("engineer") < o.find("lifeboats"), "crew a room is shut for want of come before anything from the yard")
 	check(o.find("lifeboats") < o.find("port") and o.find("port") < o.find("wants") and o.find("wants") < o.find("cabins"), "seats, then the port, then what the ship is short of, then more beds")
 	check(o.find("cabins") < o.find("rank") and o.find("rank") < o.find("star") and o.find("star") < o.find("folly") and o[-1] == "folly", "the luxuries after the beds, and a folly last of all")
@@ -97,7 +98,7 @@ func _init() -> void:
 	a = Advice.new()
 	a.setup(PackedStringArray(["--autotest", "--advice=cabins,wants,nonsense"]), true)
 	check(a.on and a.order[0] == "cabins" and a.order[1] == "wants" and a.order.size() == Advice.ORDER.size() and not a.order.has("nonsense"), "--advice=a,b puts those first and keeps the rest, for measuring")
-	check(Advice.ORDER[0] == "steward", "and the list itself is not disturbed by it")
+	check(Advice.ORDER[0] == "stores", "and the list itself is not disturbed by it")
 
 	print("ADVICE: %s" % ("PASS" if failed == 0 else "FAIL (%d)" % failed))
 	quit()

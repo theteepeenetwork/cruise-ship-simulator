@@ -44,6 +44,7 @@ func _init() -> void:
 		check(Season.ask_for(c, 0.0) == low and Season.ask_for(c, 40.0) == low and Season.ask_for(c, 84.0) == maxi(low, 84 + int(c["form"])) and Season.ask_for(c, 100.0) <= Season.MOST, "%s asks more of a ship in form, never less than its own figure, and never the moon" % c["title"])
 
 	check(Season.form([90.0, 90.0]) == 0.0 and Season.form([60.0, 90.0, 87.0, 84.0]) == 87.0, "her form is the mean of her last three")
+	check(is_equal_approx(Season.form([90.0, 90.0, 90.0, 90.0, 90.0, 40.0, 40.0, 40.0]), 90.0 - Season.SLIP) and is_equal_approx(Season.form([90.0, 90.0, 90.0, 87.0, 87.0, 87.0]), 87.0), "three poor cruises do not buy an easy card, and an ordinary dip is let off")
 
 	# ---------------------------------------------------------------- the judging
 	var good: Array = []

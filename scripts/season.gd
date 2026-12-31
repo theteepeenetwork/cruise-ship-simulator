@@ -27,6 +27,8 @@ const FROM_STARS := 3
 const FULL_SIZE := 100          # seats: from here a card asks for the whole count
 const FORM_OVER := 3            # cruises: her form is the mean of these
 const KEPT := 8                 # and this many are kept
+const BEST := 5
+const SLIP := 6.0
 const SKELETON_FROM := 100      # seats: on a small ship so few hands is no steward to speak of, an empty Buffet and, in two cruises, an empty ship
 const MOST := 96                # no card asks a better mean than this
 const HANDS := 4                # Skeleton Crew: one hand for every so many aboard
@@ -132,21 +134,34 @@ func written(c: Dictionary, mean_asked: int) -> Dictionary:
 
 
 static func form(ratings: Array) -> float:
-	# How she has been doing: the mean of her last three. 0 before there are three.
+	# How she has been doing: the mean of her last three cruises. 0 before there are three.
+	# Three poor ones do not make the next card a gift: her form is never more than SLIP points under the best BEST of her last eight.
+	# A growing ship dips by about that each time she grows, and is let off it; a captain who coasts for a cheap card is not.
 	if ratings.size() < FORM_OVER:
 		return 0.0
-	return ratings.slice(-FORM_OVER).reduce(func(sum, r): return sum + float(r), 0.0) / FORM_OVER
+	var kept: Array = ratings.slice(-KEPT)
+	kept.sort()
+	return maxf(mean_of(ratings.slice(-FORM_OVER)), mean_of(kept.slice(-BEST)) - SLIP)
+
+
+static func mean_of(ratings: Array) -> float:
+	return ratings.reduce(func(sum, r): return sum + float(r), 0.0) / maxi(1, ratings.size())
 
 
 static func ask_for(c: Dictionary, her_form: float) -> int:
 	return clampi(roundi(her_form) + int(c["form"]), int(c["mean"]), MOST)
 
 
-func ask_now(g, c: Dictionary) -> int:
+func her_form(g) -> float:
+	# The same for the ship in hand. The charters go by it too (scripts/charters.gd).
 	var known_by: Array = past
 	if past.size() < FORM_OVER and g.gazette.on:      # a save from before there were Seasons: the Gazette has her last few on file
 		known_by = g.gazette.history.map(func(h): return float(h["r"]))
-	return ask_for(c, form(known_by))
+	return form(known_by)
+
+
+func ask_now(g, c: Dictionary) -> int:
+	return ask_for(c, her_form(g))
 
 
 # ---------------------------------------------------------------- the rules
@@ -339,8 +354,7 @@ func day_begins(g) -> void:
 
 
 func settle(g) -> String:
-	if on:
-		past = (past + [snappedf(g.rating, 0.1)]).slice(-KEPT)
+	past = (past + [snappedf(g.rating, 0.1)]).slice(-KEPT)
 	return score(g)
 
 
@@ -445,6 +459,23 @@ func rows(g) -> Array:
 
 func note(g) -> String:
 	return "The Gazette's Season: two cards are on the desk. Pick one, and it is five cruises." if on and card == "" and not offers.is_empty() and g.phase == g.PH_PORT else ""
+
+
+func clash(g, letter: String) -> String:
+	# Does this commission get in the way of the card under way? What to say about it on the letter, or "".
+	var c: Dictionary = current()
+	if c.is_empty():
+		return ""
+	var title: String = str(c["title"])
+	match card:
+		"dry":
+			var need: int = need_of(c, c["conds"][0], size)
+			if (letter == "antiquarians" or letter == "cartographers") and total("dry", log) + CRUISES - log.size() - 1 < need:
+				return "%s needs every cruise you have left to stay at sea, and this one calls at ports. Keep the letter and the Season is lost." % title
+		"skeleton":
+			if letter == "recluse":
+				return "%s allows a hand for every four aboard, and this letter sends some of them home: %d crew at most, and you have %d." % [title, hands_allowed(int(floor(g.ship_size() * 0.6))), g.crew.size()]
+	return ""
 
 
 func shelf_sub() -> String:

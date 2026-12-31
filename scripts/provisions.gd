@@ -14,6 +14,7 @@ const SAFETY := 1.1                # recommended() buys this much more than the 
 # The game may scale the per-passenger demand rates to suit the ship (a ship whose
 # only fun is the bar drinks a lot more). 1.0 means the stock rates in LINE_INFO.
 static var rate_scale := {"food": 1.0, "drink": 1.0, "gifts": 1.0}
+const LOW := 0.1                   # a tenth short of the list or more is worth a word on arrival in port
 const CHEAP_AT := 0.75             # port multiplier at or below this is flagged a bargain
 const DEAR_AT := 1.5               # port multiplier at or above this is flagged a rip-off
 
@@ -355,6 +356,14 @@ func shortfall(pax: int, days: int, food_tier: String = "decent") -> Dictionary:
 		total += n
 	out["total"] = total
 	return out
+
+
+# A few words for the arrival in a port of call when what is aboard will not see the cruise out: "" when it will.
+static func low_note(prov, pax: int, days: int) -> String:
+	var short: int = int(prov.shortfall(pax, days)["total"])
+	if short < maxi(20, int(LOW * float(recommended(pax, days)["total"]))) or prov.free_space() == 0:
+		return ""
+	return " The hold is %d units short for the days left: the Provisions button works here too." % short
 
 
 # What "auto-fill to recommended" should buy here with this much money.

@@ -281,6 +281,7 @@ func shelf_tenders() -> void:
 			added += 1
 	g.refit.set_level("lifeboats", 2)
 	g.stops = ["flipflop_cay"]
+	g.last_missed = 0      # step 4 planted 90 at an empty shelf, and stores come before everything else
 	faked("%d more Cabin Blocks and Lifeboats for 80, and a route to Flip-Flop Cay, which takes 60 (place_room, set_level, stops): she carries %d" % [added, g.ship_size()])
 	if not await strip_says("port", "Purser's advice: Tenders, $9,000. Flip-Flop Cay takes ships carrying up to 60, and she will not sail the route as planned.", "Dry Dock"):
 		return

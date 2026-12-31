@@ -999,7 +999,7 @@ func start_voyage() -> void:
 	elif not prov_warned:
 		# First press of Board with a thin hold: show the shopping list instead of sailing hungry.
 		var need: Dictionary = prov.shortfall(expected_pax(), Ports.plan_days(stops).size())
-		if int(need["total"]) > 20:
+		if int(need["total"]) > 20 and prov.free_space() > 20:      # a hold filled to the brim is as good as it gets: the rest is for a port on the way
 			prov_warned = true
 			announce_text("The hold is looking thin. Stock up, or press Board again to sail hungry.")
 			open_provisions()
@@ -1356,7 +1356,7 @@ func finish_voyage() -> void:
 	else:
 		t += "Top complaints:\n"
 		for i in mini(4, keys.size()):
-			t += "  %dx  %s\n" % [complaints[keys[i]], keys[i]]
+			t += "  %dx  %s%s\n" % [complaints[keys[i]], keys[i], minded.aside(keys[i]) if i == 0 and gazette.on else ""]
 	var worst = null
 	for r in rooms:
 		if not BERTHS.has(r.type) and (worst == null or r.max_queue > worst.max_queue):
@@ -2547,7 +2547,7 @@ func dinner_gong() -> void:
 	v_gong += n
 	if n > 0:
 		sfx("gong")
-		announce_text("Dinner is served. %d passengers have dropped everything." % n)
+		announce_text("Dinner is served. %s dropped everything." % ("One passenger has" if n == 1 else "%d passengers have" % n))
 
 
 func led(key: String, amount: float) -> void:
@@ -2616,7 +2616,7 @@ func step_pax(p, dt: float) -> void:
 			if left < CRITICAL and k != "shop":
 				miserable = true
 				if p.happy > 0.0:
-					minded.sum[Minded.NEEDS[k]] += 1.2 * dt
+					minded.want(k, 1.2 * dt, p.state == ST_QUEUE and p.need == k)
 				p.happy -= 1.2 * dt
 				if ledger_on:
 					led("desperate for " + k, -1.2 * dt)
@@ -3570,7 +3570,7 @@ func start_day(first: bool = false) -> void:
 	var fee: float = float(port_today["fee"]) * refit.value("port_fee_mult") * (Ports.TENDER_FEE if by_tender else 1.0)
 	money -= fee
 	v_fees += fee
-	announce_text(("Anchored off %s. Berth fee $%d, double for the anchorage. The tenders are running." if by_tender else "Arrived in %s. Berth fee $%d. Gangway open.") % [port_today["name"], int(fee)])
+	announce_text(("Anchored off %s. Berth fee $%d, double for the anchorage. The tenders are running." if by_tender else "Arrived in %s. Berth fee $%d. Gangway open.") % [port_today["name"], int(fee)] + ("" if autotest else Provisions.low_note(prov, expected_pax(), schedule.size() - day + 1)))
 	if autotest:
 		auto_provision()      # the test purser restocks at every port
 	for p in pax:
@@ -4277,6 +4277,7 @@ func load_game(slot: int) -> bool:
 	charters.load_state(save_dict(d, "charters"))      # a save from before there were commissions has none
 	charters.larder(self)      # a Temperance Outing accepted before the save still wants no drink bought
 	minded.forget()
+	advice.said.clear()      # and what the Purser had suggested to the last ship
 	gazette.load_state(save_dict(d, "gazette"))      # and one from before the Gazette or the follies: one star, and none
 	follies.load_state(save_dict(d, "follies"))
 	season.load_state(save_dict(d, "season"))

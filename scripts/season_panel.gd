@@ -83,7 +83,7 @@ func show_season() -> void:
 	elif not s.offers.is_empty():
 		lbl_kicker.text = "THE SHIPPING GAZETTE  -  SPORTING PAGES"
 		lbl_title.text = "The Gazette's Season"
-		lbl_intro.text = "Pick a card, Captain. Five cruises under it: win, and there is %s and a pennant to fly. Lose, and nobody will send you a bill. The ratings wanted go by her last three cruises." % g.charters.cash(s.PRIZE)
+		lbl_intro.text = "Pick a card, Captain. Five cruises under it: win, and there is %s and a pennant to fly. Lose, and nobody will send you a bill. The ratings wanted go by how she has been doing lately." % g.charters.cash(s.PRIZE)
 		for id in s.offers:
 			_slip(s.written(s.find(str(id)), s.ask_now(g, s.find(str(id)))), g.phase == g.PH_PORT, SLIP_W)
 	else:

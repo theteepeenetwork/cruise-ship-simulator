@@ -279,6 +279,64 @@ func season() -> void:
 	g.season_panel.btn_give_up.pressed.emit()
 	show_ok = note(s.card == "" and not g.season_panel.visible, "and then done") and show_ok
 
+	# ---- a save at every stage comes back as it was, with a commission beside it and the rating written into its letter
+	var kept_ok := true
+	var one := {"r": 81.5, "regions": ["ruins"], "fjords": 1, "dry": 1, "over": 0, "dear": 0, "sang": 1, "broken": 0, "dodged": 0}
+	var ch = g.charters
+	var ch_was := [ch.on, ch.quiet]
+	ch.on = true
+	ch.quiet = true
+	var all: Array = Season.CARDS.map(func(c): return str(c["id"]))
+	for stage in [["the desk", ["cold", "net"], "", 0, []], ["mid-Season", [], "dry", 2, ["net"]], ["the last cruise", [], "quiet", 4, ["net"]], ["all eight won", ["tour", "people"], "", 0, all]]:
+		s.offers = stage[1].duplicate()
+		s.card = stage[2]
+		s.log = []
+		for i in int(stage[3]):
+			s.log.append(one.duplicate(true))
+		s.pennants = stage[4].duplicate()
+		s.size = 72
+		s.asked = 83
+		s.past = [70.0, 81.5, 90.0]
+		ch.offer = "recluse"
+		ch.taken = true
+		ch.size = 200
+		ch.asked = 93
+		var then: Dictionary = JSON.parse_string(JSON.stringify(s.save_state()))
+		SaveGame.write(SLOT, g.save_data())
+		s.offers = []
+		s.card = "tour"
+		s.pennants = []
+		ch.asked = 0
+		ch.offer = ""
+		var loaded: bool = g.load_game(SLOT)
+		kept_ok = note(loaded and JSON.stringify(JSON.parse_string(JSON.stringify(s.save_state()))) == JSON.stringify(then), "saved at %s: %s" % [stage[0], str(s.save_state())]) and kept_ok
+		kept_ok = note(ch.taken and ch.asked == 93 and ch.want_text(ch.current(), ch.current()["conds"][-1], 200) == "93% or better" and not g.season_panel.pending, "and the letter with it: %d" % ch.asked) and kept_ok
+	var old: Dictionary = ch.save_state()
+	old.erase("asked")
+	ch.load_state(old)      # accepted before the bar followed her form
+	kept_ok = note(ch.taken and ch.asked == 0 and ch.want_text(ch.current(), ch.current()["conds"][0], 200) == "90% or better", "an old letter keeps its old terms") and kept_ok
+
+	# ---- a letter that would lose the Season says so
+	s.card = "dry"
+	s.size = 200
+	s.log = [one.merged({"dry": 0}, true), one.merged({"dry": 0}, true)]
+	kept_ok = note(s.clash(g, "antiquarians") != "" and s.clash(g, "cartographers") != "" and s.clash(g, "thrift") == "", "every cruise left must stay at sea") and kept_ok
+	s.log = [one.duplicate(true)]
+	kept_ok = note(s.clash(g, "antiquarians") == "", "two of four left") and kept_ok
+	s.card = "skeleton"
+	kept_ok = note(s.clash(g, "recluse").contains("crew at most"), "fewer aboard, fewer hands") and kept_ok
+	s.card = ""
+	s.log = []
+	s.offers = []
+	s.pennants = []
+	kept_ok = note(s.clash(g, "recluse") == "", "no Season, no clash") and kept_ok
+	ch.offer = ""
+	ch.taken = false
+	ch.asked = 0
+	ch.on = ch_was[0]
+	ch.quiet = ch_was[1]
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(SaveGame.path(SLOT)))
+
 	# ---- the Cruise shelf holds nine buttons, and their words fit
 	g.menu.set_open("cruise")
 	g.menu.refresh(0.0)
@@ -290,7 +348,7 @@ func season() -> void:
 	for words in ["A port is too small", "Two cards waiting", "A letter is waiting", "Lifeboats are full", "No bigger boats"]:
 		show_ok = note(14.0 + font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x <= g.menu.CRUISE_W - 6.0, "\"%s\" on a button" % words) and show_ok
 	g.menu.set_open("")
-	print("SEASON TEST: ", "PASS" if off_ok and deal_ok and run_ok and show_ok else "FAIL", "  off ", off_ok, ", the deal ", deal_ok, ", five cruises ", run_ok, ", panels ", show_ok, why)
+	print("SEASON TEST: ", "PASS" if off_ok and deal_ok and run_ok and show_ok and kept_ok else "FAIL", "  off ", off_ok, ", the deal ", deal_ok, ", five cruises ", run_ok, ", panels ", show_ok, ", saves and letters ", kept_ok, why)
 
 
 func fits_screen() -> bool:

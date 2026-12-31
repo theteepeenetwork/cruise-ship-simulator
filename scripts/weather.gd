@@ -92,6 +92,7 @@ var sailing := CALM           # the sea state this cruise meets on its sea days,
 var outlook_was := CALM       # what was forecast for the cruise in progress
 var force := -1               # tests and screenshots: every forecast is this
 var force_at := 0             # --outlook=storm@3: only that cruise is forced, and every other one is calm
+var force_every := 0          # --outlook=storm/3: cruises 4, 7, 10 and so on are forced, and the rest are as the dice have it (with --charterevery=3)
 var captain := ""             # the --autotest captain: "" sails through everything, "round" goes round storms, "roundall" round anything rough
 var warned := false           # Board has already said its piece about the forecast
 var under_way := false        # between Board and the next homecoming: g.voyage is this cruise, not the last one
@@ -113,7 +114,8 @@ func setup(args: PackedStringArray, autotest: bool) -> void:
 			captain = a.get_slice("=", 1) if a.contains("=") else ""
 		elif a.begins_with("--outlook="):
 			var want: String = a.get_slice("=", 1)
-			force = NAMES.find(want.get_slice("@", 0))
+			force = NAMES.find(want.get_slice("@", 0).get_slice("/", 0))
+			force_every = maxi(0, int(want.get_slice("/", 1))) if want.contains("/") else 0
 			force_at = maxi(0, int(want.get_slice("@", 1))) if want.contains("@") else 0
 		elif a == "--course=round":
 			go_round = true
@@ -150,7 +152,7 @@ func outlook(g, cruise: int = -1) -> int:
 		return CALM
 	if cruise < 0:
 		cruise = cruise_no(g)
-	if force >= 0:
+	if force >= 0 and (force_every == 0 or (cruise > force_every and cruise % force_every == 1)):
 		return force if (force_at <= 0 or cruise == force_at) else CALM
 	if cruise < FIRST_ROUGH:
 		return CALM

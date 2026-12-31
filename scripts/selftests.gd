@@ -2851,7 +2851,7 @@ func tender_self_test() -> void:
 	g.day = port_day
 	g.start_day()
 	sail_ok = sail_ok and port_day > 0 and is_equal_approx(g.v_fees - fees0, 2.0 * lagoon * mult) and is_equal_approx(purse - g.money, 2.0 * lagoon * mult) \
-		and g.lbl_tannoy.text == "BING BONG: Anchored off Lilo Lagoon. Berth fee $%d, double for the anchorage. The tenders are running." % int(2.0 * lagoon * mult)
+		and g.lbl_tannoy.text.begins_with("BING BONG: Anchored off Lilo Lagoon. Berth fee $%d, double for the anchorage. The tenders are running." % int(2.0 * lagoon * mult))
 	g.port_today = {}
 	g.phase = g.PH_PORT
 	g.closed_until.clear()
@@ -3090,6 +3090,13 @@ func charter_self_test() -> void:
 		and Charters.judge(Charters.find("temperance"), {"rating": 70.0}) == "" and Charters.judge(Charters.find("recluse"), {"rating": 79.0}) == "rating 79%" \
 		and Charters.judge(Charters.find("recluse"), {"rating": 80.0}, 100) == "" and Charters.judge(Charters.find("recluse"), {"rating": 89.0}, 101) == "rating 89%" and Charters.judge(Charters.find("recluse"), {"rating": 90.0}, 101) == "" \
 		and Charters.want_text(duchess, duchess["conds"][1], 100) == "75% or better" and Charters.want_text(duchess, duchess["conds"][1], 101) == "80% or better"
+	# A big ship's letter has a rating worked out from her form written into it, never under the table's; a small one's does not.
+	for c in Charters.CHARTERS:
+		var floor_at: int = Charters.ask_for(c, 200, 0.0)
+		var wants_bar: int = Charters.ask_for(c, 200, 88.0)
+		var letter: Dictionary = Charters.written(c, wants_bar)
+		judge_ok = judge_ok and Charters.ask_for(c, 100, 88.0) == 0 and Charters.written(c, 0) == c and floor_at >= 65 and wants_bar == clampi(88 + int(c["form"]), floor_at, Charters.MOST) and Charters.ask_for(c, 200, 30.0) == floor_at \
+			and letter["conds"].filter(func(cond): return str(cond[0]) == "rating").size() == 1 and Charters.want_text(letter, letter["conds"][-1], 200) == "%d%% or better" % wants_bar and Charters.need_of(letter, letter["conds"][-1], 200) == float(wants_bar)
 	# Docking: a singer a Master-at-Arms has by the elbow, or is on the way to, or who started that second, is not "left singing". One nobody came for is.
 	var was_pax: Array = g.pax
 	var was_rowdy: Array = [g.v_rowdy, g.v_escorted]
