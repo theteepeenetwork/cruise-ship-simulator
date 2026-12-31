@@ -27,6 +27,7 @@ var perf_worst := 0.0
 var perf_frames := 900       # --perf=long: 6000 frames, which is two and a half sea days with the dinner gong in each
 var perf_all: Array = []
 var shot_t := 0.0
+var staged := false
 var shot_sel := ""           # --select=forecast, pax, crew or room:<type>, for screenshots of the details panel
 var closeup := PackedFloat64Array()
 var shot_deck := -1            # --deck=N: which deck a picture is of
@@ -91,7 +92,7 @@ func begin(game) -> void:
 			g.set_deferred("money", float(a.substr(7)))
 		elif a.begins_with("--cruises="):
 			g.test_cruises = maxi(1, int(a.substr(10)))
-	no_tour = args.has("--notour") or args.has("--playtest=voyage") or args.has("--playtest=weather") or args.has("--playtest=lategame") or args.has("--playtest=advice") or args.has("--playtest=season") or args.has("--playtest=ships") or g.autotest or perf_mode or (g.shot_mode and g.shot_kind != "tour")
+	no_tour = args.has("--notour") or args.has("--playtest=voyage") or args.has("--playtest=weather") or args.has("--playtest=lategame") or args.has("--playtest=advice") or args.has("--playtest=season") or args.has("--playtest=ships") or args.has("--playtest=rooms") or g.autotest or perf_mode or (g.shot_mode and g.shot_kind != "tour")
 	if not (g.autotest or perf_mode or args.has("--mute") or DisplayServer.get_name() == "headless") and (not g.shot_mode or args.has("--silent")):
 		g.audio = GameAudio.new()
 		g.add_child(g.audio)
@@ -110,7 +111,7 @@ func begin(game) -> void:
 		var bot = load("res://tests/playtester.gd").new()
 		bot.g = g
 		g.add_child(bot)
-	if args.has("--playtest=voyage") or args.has("--playtest=weather") or args.has("--playtest=lategame") or args.has("--playtest=advice") or args.has("--playtest=season") or args.has("--playtest=ships"):      # a scripted second voyage with a real mouse: tests/playtester_voyage.gd, two rough ones, the late game, or a captain who does as the Purser says
+	if args.has("--playtest=voyage") or args.has("--playtest=weather") or args.has("--playtest=lategame") or args.has("--playtest=advice") or args.has("--playtest=season") or args.has("--playtest=ships") or args.has("--playtest=rooms"):      # a scripted second voyage with a real mouse: tests/playtester_voyage.gd, two rough ones, the late game, or a captain who does as the Purser says
 		# The pilot lives on the root, so it is still there after it clicks New game. Its saves go in a folder of their own.
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://playtest"))
 		SaveGame.stem = "user://playtest/save_"
@@ -198,6 +199,8 @@ func begin(game) -> void:
 			g.ent.auto_book(Ports.plan_days(g.stops).size(), g.money * 0.5, g.reputation, g.signed_acts, g.taste_mix())
 			g.open_shows()
 			return
+		if shot_sel.begins_with("own:"):      # aboard before she sails, so that there is somebody in them
+			own_rooms()
 		g.start_voyage()
 		if g.phase == g.PH_PORT:
 			print("AUTOTEST FAIL: the voyage would not start")
@@ -230,6 +233,10 @@ func frame(delta: float) -> void:
 			g.tool = shot_sel.substr(6)
 			g.details.refresh()
 			g.details.dodge_for(Vector2(1100, 300))
+		elif shot_sel.begins_with("draft:") and not g.draft.on():      # draft:bar:5x4, or draft:bar:5x4:door, or :empty, or :hand
+			draft_shot(shot_sel.split(":"))
+		elif shot_sel.begins_with("own:") and not staged:      # own:bar:5x4,buffet:6x4: rooms of those shapes, furnished as "Furnish it for me" does
+			own_rooms()
 		elif shot_sel.begins_with("forecast"):      # forecast, or forecast:loud for the morning after a noisy cruise
 			g.menu.show_forecast = true
 			if shot_sel.ends_with(":loud"):
@@ -430,3 +437,50 @@ func report(t: String, goals_done: Array) -> void:
 		g.next_cruise()
 		g.test_captain()
 		g.start_voyage()
+
+
+func own_rooms() -> void:
+	staged = true
+	for one in shot_sel.substr(4).split(","):
+		var r = own_room(one.get_slice(":", 0), one.get_slice(":", 1))
+		if r != null and r.cap > 0 and g.phase == g.PH_PORT and g.STAFFED.has(r.type):
+			g.hire("steward")
+
+
+func own_room(type: String, shape: String):
+	# A room of the player's own shape in the first place it fits, furnished.
+	var size := Vector2i(int(shape.get_slice("x", 0)), int(shape.get_slice("x", 1)))
+	var F = load("res://scripts/furniture.gd")
+	for y in g.GH:
+		for x in g.hull_w:
+			for d in [0, 2]:
+				var gap: int = int(size.x / 2.0)
+				if g.can_place(type, Vector2i(x, y + g.view_deck * g.DECK_OFF), d, size, gap) and not g.reserved(Vector2i(x - 1, y)):
+					var kit: Array = F.fill(type, size, d, gap, [], INF, F.most_useful(int(g.DEFS[type]["cap"]), g.STAFFED.has(type)))
+					var r = g.place_room(type, Vector2i(x, y + g.view_deck * g.DECK_OFF), d, true, {"size": size, "gap": gap, "kit": kit})
+					print("OWN: %s %s serves %d, worth $%d" % [type, size, r.cap, int(r.worth)])
+					return r
+	return null
+
+
+func draft_shot(bits: PackedStringArray) -> void:
+	# The catalogue open beside a half-finished room.
+	var size := Vector2i(int(bits[2].get_slice("x", 0)), int(bits[2].get_slice("x", 1)))
+	for x in range(8, g.hull_w):
+		var at := Vector2i(x, 8)
+		if g.can_place(bits[1], at, 0, size, 0):
+			g.tool = bits[1]
+			g.draft.grab(at)
+			g.draft.stretch(at + size - Vector2i.ONE)
+			g.draft.let_go()
+			break
+	if bits.size() > 3 and bits[3] == "door":
+		return
+	g.draft.set_door()
+	if bits.size() > 3 and bits[3] == "empty":
+		return
+	g.draft.fill()
+	if bits.size() > 3 and bits[3] == "hand":
+		g.draft.kit = g.draft.kit.slice(0, 3)
+		g.draft.take(g.draft.Furniture.PLANS[bits[1]][3][0] if bits[1] == "cabins" else g.draft.Furniture.PLANS[bits[1]][3][1])
+		g.draft.aim(Vector2(size) * 0.6)

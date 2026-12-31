@@ -21,6 +21,7 @@ const Luxury = preload("res://scripts/luxury.gd")
 const Roster = preload("res://scripts/roster.gd")
 const SaveGame = preload("res://scripts/savegame.gd")
 const DecksTests = preload("res://scripts/decks_tests.gd")
+const FurnitureTests = preload("res://scripts/furniture_tests.gd")
 const StarsTests = preload("res://scripts/stars_tests.gd")
 const AdviceTests = preload("res://scripts/advice_tests.gd")
 const SeasonTests = preload("res://scripts/season_tests.gd")
@@ -46,6 +47,14 @@ func fake_click(flat: Vector2) -> void:
 	var ev := InputEventMouseButton.new()
 	ev.button_index = MOUSE_BUTTON_LEFT
 	ev.pressed = true
+	ev.position = pos
+	g._unhandled_input(ev)
+	fake_release(pos)
+
+
+func fake_release(pos: Vector2) -> void:
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_LEFT
 	ev.position = pos
 	g._unhandled_input(ev)
 
@@ -313,6 +322,7 @@ func save_self_test() -> void:
 	charter_self_test()
 	luxury_self_test()
 	StarsTests.new().run(g)      # the Shipping Gazette's stars and the follies: scripts/stars_tests.gd
+	FurnitureTests.new().run(g)      # rooms of the player's own design: scripts/furniture_tests.gd
 	DecksTests.new().run(g)      # indoors and out, and as many decks as she will carry: scripts/decks_tests.gd
 	AdviceTests.new().run(g)     # the Purser's Advice: scripts/advice_tests.gd
 	GangwayTests.new().run(g)    # the gangways: scripts/gangway_tests.gd
