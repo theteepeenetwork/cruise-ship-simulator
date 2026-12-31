@@ -18,6 +18,7 @@ const ROOM_STEPS := {
 
 var at := Vector2i()
 var had := 0
+var before: Image      # the Buffet's photograph on its card, as first opened
 
 
 func _ready() -> void:
@@ -157,7 +158,19 @@ func open_up() -> void:
 	check(g.count_rooms("buffet") == had + 1 and is_equal_approx(g.money, money - due) and not g.draft.on(), "the Buffet stands, for $%d" % int(money - g.money))
 	check(not g.draft_panel.visible and g.details.visible, "the catalogue is shut, and the room's own card is up")
 	check(g.view.whole, "and the camera is back where it was")
+	before = await card_picture()
+	check(before != null, "the card has a photograph of the room")
 	await shot("open")
+
+
+func card_picture() -> Image:
+	# What the card shows for the room, or null when it is the standard picture, or blank.
+	await frames(3)
+	var pics: Array = g.details.items.filter(func(it): return it["k"] == "pic")
+	if pics.is_empty() or pics[0].get("photo") == null:
+		return null
+	var im: Image = pics[0]["photo"].get_image()
+	return null if im.is_invisible() else im
 
 
 func rearrange() -> void:
@@ -177,6 +190,9 @@ func rearrange() -> void:
 	await click_ctrl(g.draft_panel.btn_open, "Done")
 	await sleep(1.0)
 	check(r.cap == 4 and is_equal_approx(g.money, money + 375.0), "it serves %d now, and $%d came back" % [r.cap, int(g.money - money)])
+	var after: Image = await card_picture()
+	check(before != null and after != null and before.get_data() != after.get_data(), "and the card's photograph shows it a table short")
+	await shot("card")
 	await close_details()
 
 

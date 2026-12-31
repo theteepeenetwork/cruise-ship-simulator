@@ -7,6 +7,7 @@ extends Control
 
 const ShelfButton = preload("res://scripts/shelf_button.gd")
 const RoomArt = preload("res://scripts/room_art.gd")
+const RoomPhoto = preload("res://scripts/room_photo.gd")
 const PaxTypes = preload("res://scripts/passenger_types.gd")
 const Ports = preload("res://scripts/ports.gd")
 const Roster = preload("res://scripts/roster.gd")
@@ -293,7 +294,7 @@ func fill_room(r) -> void:
 	elif staffed:
 		sub = "Open"
 		sub_col = MINT
-	items.append({"k": "pic", "room": r.type})
+	items.append({"k": "pic", "room": r.type, "photo": null if r.kit.is_empty() else photograph(r)})      # a standard room looks like its build card
 	if not staffed:
 		row("Staff", "No steward needed")
 	elif in_port:
@@ -631,6 +632,10 @@ func lines_h(text: String, width: float, fs: int) -> float:
 var pic_h := PIC_H
 
 
+func photograph(r) -> Texture2D:
+	return RoomPhoto.take(g.view.ship, self, r, Vector2i(Vector2(W - PAD * 2.0, PIC_H) * 2.0))
+
+
 func layout() -> void:
 	# A forecast with every warning on it at once is taller than the deck. The rows are in
 	# order of importance, so the last ones go until it fits above the bottom bar.
@@ -702,7 +707,10 @@ func _draw() -> void:
 				var box := Rect2(PAD, y, W - PAD * 2.0, float(it["h"]))
 				draw_style_box(ShelfButton.box(Color("c9a56e"), Color("c9a56e"), 0, 4), box)
 				var d: Dictionary = g.DEFS[str(it["room"])]
-				RoomArt.icon(self, str(it["room"]), box.grow(-12), d["color"], d["size"])
+				if it.get("photo") != null:
+					draw_texture_rect(it["photo"], box, false)
+				else:
+					RoomArt.icon(self, str(it["room"]), box.grow(-12), d["color"], d["size"])
 			"row":
 				draw_rect(Rect2(PAD, y, W - PAD * 2.0, 1), RULE)
 				var lfs := 14      # a label a shade too long for its column is set a shade smaller, not cut short

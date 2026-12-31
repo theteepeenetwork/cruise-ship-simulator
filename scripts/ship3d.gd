@@ -72,6 +72,7 @@ var film := ShaderMaterial.new()
 var water := ShaderMaterial.new()
 var sun := DirectionalLight3D.new()
 var cam := Camera3D.new()
+var stage: Node = self       # where the batches go: the ship, or the studio a room is photographed in
 var still := {}
 var live := {}
 var plan := {}              # the room being designed
@@ -181,7 +182,7 @@ func batch(pile: Dictionary, key: String) -> Batch:
 			b = Batch.new(tile, film, false)
 		else:
 			b = Batch.new(mesh_for(key), toy, true)
-		add_child(b.node)
+		stage.add_child(b.node)
 		pile[key] = b
 	return pile[key]
 
@@ -348,6 +349,16 @@ func inside(pile: Dictionary, type: String, rect: Rect2i, kit: Array) -> void:
 			wet = wet if posmod(roundi(it[3]), 180) == 0 else Vector2(wet.y, wet.x)
 			ground_at(Rect2(Vector2(o.x + it[1], o.z + it[2]) - wet * 0.5, wet), o.y + 0.09, 4, Color("35b6ec"), pile)
 		lay(pile, it[0], o + Vector3(it[1], 0.022, it[2]), it[3])
+
+
+func pose(studio: Node, r) -> void:
+	# One room and nothing else, for its photograph (scripts/room_photo.gd).
+	var pile := {}
+	stage = studio
+	inside(pile, r.type, r.rect, furniture(r))
+	lay(pile, shell_key(r.type, r.rect, r.door, r.gap), corner(r.rect.position))
+	finish(pile)
+	stage = self
 
 
 func room(r) -> void:

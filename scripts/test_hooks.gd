@@ -445,6 +445,8 @@ func own_rooms() -> void:
 		var r = own_room(one.get_slice(":", 0), one.get_slice(":", 1))
 		if r != null and r.cap > 0 and g.phase == g.PH_PORT and g.STAFFED.has(r.type):
 			g.hire("steward")
+		if r != null and one.ends_with(":card"):      # own:bar:5x4:card, with its details open
+			g.selected = r
 
 
 func own_room(type: String, shape: String):
