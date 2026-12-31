@@ -5,7 +5,7 @@ ship seen at an angle, that grows deck by deck and then by moving to a bigger sh
 stage 1. Push the branch and open a pull request at the end; the owner merges.
 
 **Where it stands (30 December 2026):** stages 1 and 2 done. The owner chose 3D. Stage 3 is next.
-The owner then asked for **modular rooms**: see "Stage 6" for what must be settled with them first.
+The owner then asked for **modular rooms**: see "Stage 6".
 
 ## The picture
 
@@ -131,12 +131,15 @@ The owner, in their words: "Modular rooms like theme hospital with furniture on 
 ploppable rooms." So: drag out a room's shape, choose its door, then place the furniture inside it. This replaces the
 brief's "every room keeps its current size in squares". Stages 3 to 5 go first; furniture is already separate pieces.
 
-To settle with the owner before building it:
-- How many a room serves: by its furniture (each table seats two, each bed sleeps one)? That changes the balance.
-- What is paid for: floor by the square plus each piece, or only the pieces?
-- The smallest size and the must-have pieces for each room, and whether a room short of one stays shut.
-- Old saves: load each room as today's shape with today's furniture (suggested), or refund it?
-- Is there still a one-click "standard room" for players who do not want to furnish (suggested: yes)?
+The owner said "Build them" to these rules, and they are built:
+- **Capacity:** the furniture decides. A staffed room serves at most twice the standard number, and past the standard
+  number visits take up to 25% longer (one steward).
+- **Cost:** by the square plus by the piece. The standard shape with the standard furniture costs, serves and runs at
+  exactly what the one-click room does, so the prices in `furniture.gd` are fixed by `DEFS` in `game.gd`.
+- **Opening:** nothing is built or paid for until "Open it", which is locked until the must-haves are in.
+- **Rearranging:** from the room's card. New floor and pieces at full price, half back for what goes.
+- **Old saves:** a room with no `kit` in the save is the standard one, shape and furniture.
+- **Quick option:** a click without a drag is still the standard room.
 
 ## Saves
 
@@ -152,3 +155,4 @@ The owner's save folder is copied to `~/cruise-shipulator-saves-backup-2026-12-3
 - **30 Dec 2026:** stage 4 built: three ships, the yard's rule, names, a launch, prices.
 - **30 Dec 2026:** stage 5 built; six mouse playtests, 19 suites, self-tests and six careers pass.
 - **30 Dec 2026:** last checks: on the biggest ship at 4x, 99 frames in 100 under 10.4 ms and none over 16 (the old game: 12.1 ms, 21 over 16). Pictures are `docs/shots/decks/final-*.png`. Next: settle stage 6 with the owner.
+- **31 Dec 2026:** stage 6 built: rooms of the player's own shape and furniture. 20 suites, self-tests (five new) and seven mouse playtests pass; the seed check is identical, so no baseline was saved. Careers with standard rooms reach 200 seats at cruise 20, 20, 22, 24, 23 and 25, no step over 7. A captain who packs every room (`--career --design`) gets there at 21, 26, 26, 30, 26 and 23, so packing is not a short cut. Biggest ship at 4x: 99 frames in 100 under 11.3 ms.
