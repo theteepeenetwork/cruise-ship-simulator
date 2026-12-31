@@ -46,11 +46,11 @@ func in_view(c: Vector2i) -> bool:
 	return d == g.view_deck or (d < g.view_deck and outdoors(c))
 
 
-func refusal(type: String, cell: Vector2i, door: int) -> String:
-	# Why a room will not go here, for the label on the build ghost. "" if it will.
-	if g.can_place(type, cell, door):
+func refusal(type: String, cell: Vector2i, door: int, size: Vector2i = Vector2i.ZERO) -> String:
+	# Why a room will not go here, for the label on the build ghost. "" if it will. With no door chosen yet (-1), any will do.
+	if range(4).any(func(d): return g.can_place(type, cell, d, size)) if door < 0 else g.can_place(type, cell, door, size):
 		return ""
-	var rect := Rect2i(cell, g.DEFS[type]["size"])
+	var rect := Rect2i(cell, size if size != Vector2i.ZERO else g.DEFS[type]["size"])
 	var d: int = g.deck_of(cell)
 	for y in range(rect.position.y, rect.end.y):
 		for x in range(rect.position.x, rect.end.x):
@@ -70,7 +70,7 @@ func refusal(type: String, cell: Vector2i, door: int) -> String:
 				return "The stairs are in the way"
 			if g.reserved(c):
 				return "Somebody's door opens here"
-	return "No room for its door: R turns it"
+	return "No room for its door: R turns it" if door >= 0 else "No room for a door"
 
 
 func open_up(carpeted: Array) -> void:

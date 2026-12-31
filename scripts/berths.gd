@@ -30,7 +30,7 @@ static func hungriest(g, type: String, decks: Array) -> int:
 		for r in g.rooms:
 			if g.deck_of(r.rect.position) == d:
 				if g.BERTHS.has(r.type):
-					beds += float(g.DEFS[r.type]["cap"])
+					beds += float(r.cap)
 				elif r.type == type:
 					have += 1.0
 		var need: float = (beds + (12.0 if d == 0 else 0.0)) / (1.0 + have)

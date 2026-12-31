@@ -3,6 +3,9 @@ extends Node2D
 # One deck, placeable rooms, passengers with needs, queues and congestion.
 
 const RoomScript = preload("res://scripts/room.gd")
+const Furniture = preload("res://scripts/furniture.gd")
+const Drafting = preload("res://scripts/drafting.gd")
+const DraftPanel = preload("res://scripts/draft_panel.gd")
 const PaxScript = preload("res://scripts/passenger.gd")
 const CrewScript = preload("res://scripts/crew.gd")
 const Ports = preload("res://scripts/ports.gd")
@@ -367,12 +370,14 @@ var complaints := {}
 
 var speed := 1
 var tool := ""
+var draft = Drafting.new()       # drafting.gd: the room being designed, if one is
 var door := 0
 var hover := Vector2i(-1, -1)
 var show_heat := false
 var selected = null
 var sel_pax = null           # the passenger being followed, if any
 var sel_crew = null          # the crew member being followed, if any
+var draft_panel              # draft_panel.gd: the furniture catalogue
 var details                  # details_panel.gd: the panel over the sea, top right
 var office                   # purser_office.gd: hiring, the crew list and dismissing
 var applicants: Array = Roster.candidates()   # who is waiting on the quay: {name, job, quip, pace, face}
@@ -697,9 +702,10 @@ func refresh_weights() -> void:
 
 
 # ================================================================ rooms
-func entry_for(rect: Rect2i, d: int) -> Array:
-	var mx: int = rect.position.x + int(rect.size.x / 2.0)
-	var my: int = rect.position.y + int(rect.size.y / 2.0)
+func entry_for(rect: Rect2i, d: int, gap: int = -1) -> Array:
+	# The square outside a room's door and the way out of it. The door is in the middle of its side unless `gap` says which square.
+	var mx: int = rect.position.x + (int(rect.size.x / 2.0) if gap < 0 else gap)
+	var my: int = rect.position.y + (int(rect.size.y / 2.0) if gap < 0 else gap)
 	if d == 0:
 		return [Vector2i(mx, rect.end.y), Vector2i(0, 1)]
 	if d == 1:
@@ -713,8 +719,10 @@ func reserved(c: Vector2i) -> bool:
 	return c == GANGWAY or c == GANGWAY + Vector2i(1, 0) or stairs.has(c) or entries.has(c) or (not loading and levels.keeps_clear(c))
 
 
-func can_place(type: String, cell: Vector2i, d: int) -> bool:
-	var size: Vector2i = DEFS[type]["size"]
+func can_place(type: String, cell: Vector2i, d: int, size: Vector2i = Vector2i.ZERO, gap: int = -1) -> bool:
+	# Will a room of this kind go here? The standard one, unless a size and the square for its door are given.
+	if size == Vector2i.ZERO:
+		size = DEFS[type]["size"]
 	var rect := Rect2i(cell, size)
 	if not loading and not Ships.welcome(type, rect, deck_of(cell)):      # an old ship keeps what she has, wherever it is
 		return false
@@ -723,14 +731,64 @@ func can_place(type: String, cell: Vector2i, d: int) -> bool:
 			var c := Vector2i(x, y)
 			if not walkable(c) or reserved(c):
 				return false
-	var e: Vector2i = entry_for(rect, d)[0]
+	var e: Vector2i = entry_for(rect, d, gap)[0]
 	return walkable(e) and not rect.has_point(e) and not stairs.has(e)
 
 
-func place_room(type: String, cell: Vector2i, d: int, free: bool = false):
-	if not can_place(type, cell, d):
+func measure_room(r) -> void:
+	# What a room serves, is worth and costs to run: DEFS for a standard one, and for the others whatever their furniture comes to.
+	var std: Dictionary = DEFS[r.type]
+	var manned: bool = STAFFED.has(r.type)
+	r.cap = int(std["cap"])
+	r.worth = float(std["cost"])
+	r.upkeep = float(std["upkeep"])
+	r.pace = 1.0
+	if not r.kit.is_empty():
+		r.cap = Furniture.serves(r.type, r.kit, int(std["cap"]), manned)
+		r.worth = Furniture.price(r.type, r.rect.size, r.kit)
+		r.upkeep = Furniture.upkeep(float(std["upkeep"]), r.cap, int(std["cap"]))
+		r.pace = Furniture.pace(r.cap, int(std["cap"]), manned)
+
+
+func share_of(r) -> float:
+	# How many standard rooms this one does the work of.
+	return 1.0 if r.kit.is_empty() else float(r.cap) / float(DEFS[r.type]["cap"]) / r.pace
+
+
+func rooms_worth(type: String) -> float:
+	# count_rooms(), but a room twice the size counts for more and a small one for less.
+	var n := 0.0
+	for r in rooms:
+		if r.type == type:
+			n += share_of(r)
+	return n
+
+
+func refurnish(r, kit: Array, d: int, gap: int) -> void:
+	# New furniture or another door for a room that is already there. The price is settled by whoever asked (scripts/drafting.gd).
+	r.kit = kit
+	r.door = d
+	r.gap = gap
+	var e: Array = entry_for(r.rect, d, gap)
+	var moved: bool = r.entry != e[0]
+	r.entry = e[0]
+	r.out_dir = e[1]
+	measure_room(r)
+	rebuild_nav()
+	if moved:      # whoever was queueing at the old door, or on the way to it, goes round to the new one
+		for p in pax + crew:
+			if p.room == r and (p.state == ST_QUEUE or p.state == ST_WALK) and not start_walk(p, r.entry, p.goal if p.state == ST_WALK else "room", r):
+				p.state = ST_IDLE
+		r.queue.clear()
+
+
+func place_room(type: String, cell: Vector2i, d: int, free: bool = false, plan: Dictionary = {}):
+	# The standard room, or with a plan {size, gap, kit} one of the player's own.
+	var size: Vector2i = plan.get("size", DEFS[type]["size"])
+	var gap: int = int(plan.get("gap", -1))
+	if not can_place(type, cell, d, size, gap):
 		return null
-	var cost: float = DEFS[type]["cost"]
+	var cost: float = DEFS[type]["cost"] if plan.is_empty() else Furniture.price(type, size, plan["kit"])
 	if not free:
 		if not lux.may_build(self, type):
 			announce_text(lux.refusal(self, type))
@@ -741,9 +799,12 @@ func place_room(type: String, cell: Vector2i, d: int, free: bool = false):
 		money -= cost
 	var r = RoomScript.new()
 	r.type = type
-	r.rect = Rect2i(cell, DEFS[type]["size"])
+	r.rect = Rect2i(cell, size)
 	r.door = d
-	var e: Array = entry_for(r.rect, d)
+	r.gap = gap
+	r.kit = plan.get("kit", [])
+	measure_room(r)
+	var e: Array = entry_for(r.rect, d, gap)
 	r.entry = e[0]
 	r.out_dir = e[1]
 	rooms.append(r)
@@ -809,7 +870,7 @@ func demolish(r) -> void:
 			grid_room.erase(c)
 	rooms.erase(r)
 	sfx("bulldoze")
-	money += float(DEFS[r.type]["cost"]) * 0.5
+	money += r.worth * 0.5
 	if selected == r:
 		selected = null
 	rebuild_nav()
@@ -930,7 +991,11 @@ func count_rooms(type: String) -> int:
 
 
 func cabin_beds() -> int:
-	return count_rooms("cabins") * int(DEFS["cabins"]["cap"])
+	var n := 0
+	for r in rooms:
+		if r.type == "cabins":
+			n += r.cap
+	return n
 
 
 func suite_beds() -> int:
@@ -1144,7 +1209,7 @@ func spawn_passenger() -> void:
 		p.needs[k] = clampf(float(p.needs[k]) + randf_range(-15, 15), 30.0, 100.0)
 	var berth: String = "suite" if Suites.is_guest(p.type) else "cabins"      # each to their own: nobody is upgraded, and nobody slums it
 	for r in rooms:
-		if r.type == berth and r.residents.size() < int(DEFS[berth]["cap"]):
+		if r.type == berth and r.residents.size() < r.cap:
 			p.cabin = r
 			r.residents.append(p)
 			break
@@ -1228,7 +1293,7 @@ func sim_step(dt: float) -> void:
 			event_checks = 0
 			var up := 0.0
 			for r in rooms:
-				up += float(DEFS[r.type]["upkeep"])
+				up += r.upkeep
 			up += 100.0 + fuel_per_bed() * total_beds() + follies.daily()      # the engines do not run on goodwill, nor the orchestra
 			money -= up
 			v_upkeep += up
@@ -2409,7 +2474,7 @@ func pick_room(p, need: String):
 		var d: float = walk_dist(here, r.entry)
 		if d == INF:
 			continue      # no stairs lead there
-		var load: float = float(r.queue.size() + r.inside.size()) / float(DEFS[r.type]["cap"])
+		var load: float = float(r.queue.size() + r.inside.size()) / float(r.cap)
 		# Nearer and quieter is better; a better venue is worth a longer walk.
 		var s: float = d + load * float(DEFS[r.type]["time"]) * 2.5 - float(DEFS[r.type]["gain"]) * 0.15 + randf() * 3.0
 		if r.type == "theatre" and need == "fun":
@@ -2737,12 +2802,12 @@ func step_queue(p, dt: float) -> void:
 	var spot: Vector2 = r.spots[mini(idx, r.spots.size() - 1)]
 	p.pos = p.pos.move_toward(spot, p.speed * dt)
 	p.wait += dt
-	var cap: int = DEFS[r.type]["cap"]
+	var cap: int = r.cap
 	if idx == 0 and r.inside.size() < cap and room_open(r):
 		r.queue.pop_front()
 		r.inside.append(p)
 		p.state = ST_INSIDE
-		p.timer = float(DEFS[r.type]["time"]) * randf_range(0.85, 1.15)
+		p.timer = float(DEFS[r.type]["time"]) * randf_range(0.85, 1.15) * r.pace
 		if r.type == "checkin":
 			p.timer *= refit.value("board_gap_mult")      # each gangway past the first brings a desk clerk
 		if r.type == "theatre":
@@ -2978,6 +3043,11 @@ func build_hud() -> void:
 	vb.theme = th
 	layer.add_child(vb)
 	vb.setup(self)
+	draft.setup(self)
+	draft_panel = DraftPanel.new()
+	draft_panel.theme = th
+	layer.add_child(draft_panel)
+	draft_panel.setup(self)
 	details = DetailsPanel.new()
 	details.theme = th
 	layer.add_child(details)
@@ -3162,13 +3232,13 @@ func update_hud() -> void:
 	elif selected != null:
 		var d: Dictionary = DEFS[selected.type]
 		if BERTHS.has(selected.type):
-			lbl_info.text = "%s: %d residents, %d in right now. Costs $%d a day." % [d["name"], selected.residents.size(), selected.inside.size(), d["upkeep"]]
+			lbl_info.text = "%s: %d residents, %d in right now. Costs $%d a day." % [d["name"], selected.residents.size(), selected.inside.size(), roundi(selected.upkeep)]
 		else:
 			var staff := ""
 			if STAFFED.has(selected.type):
 				staff = "  STAFFED." if selected.worker != null else "  CLOSED - no steward."
 			lbl_info.text = "%s: %d inside (max %d), %d queueing, served %d, earned $%d, longest queue %d, %d gave up, dirt %d%%. Costs $%d a day.%s" % [
-				d["name"], selected.inside.size(), d["cap"], selected.queue.size(), selected.served, int(selected.income), selected.max_queue, selected.giveups, int(selected.dirt), d["upkeep"], staff]
+				d["name"], selected.inside.size(), selected.cap, selected.queue.size(), selected.served, int(selected.income), selected.max_queue, selected.giveups, int(selected.dirt), roundi(selected.upkeep), staff]
 	elif tool == "bulldoze":
 		lbl_info.text = "Bulldoze: click a room, or drag over walls and corridor, for a 50% refund. Right-click to cancel."
 	elif tool == "wall":
@@ -3195,10 +3265,12 @@ func update_hud() -> void:
 			lbl_info.text = "Click a room or a passenger for the details.  Space pauses.  Queues grow outwards from each door arrow."
 	if sel_crew != null and not crew.has(sel_crew):
 		sel_crew = null
+	draft.tick()
+	draft_panel.refresh()
 	details.refresh()
 	if office.visible:
 		office.refresh()
-	tannoy.centre_x = 640.0 if not details.visible else (798.0 if details.dodge else 482.0)
+	tannoy.centre_x = 482.0 if draft_panel.visible else 640.0 if not details.visible else (798.0 if details.dodge else 482.0)
 
 
 func _input(e: InputEvent) -> void:
@@ -3225,8 +3297,16 @@ func show_deck(n: int) -> void:
 func _unhandled_input(e: InputEvent) -> void:
 	if (planner != null and planner.visible) or (prov_panel != null and prov_panel.visible) or (event_popup != null and event_popup.visible) or (ent_panel != null and ent_panel.visible) or (exc_panel != null and exc_panel.visible) or (prices_panel != null and prices_panel.visible) or (refit_panel != null and refit_panel.visible) or (career_panel != null and career_panel.visible) or (menu_panel != null and menu_bg.visible) or office.visible:
 		return      # the planner has the screen
-	if e is InputEventMouseButton and e.pressed:
-		if e.button_index == MOUSE_BUTTON_RIGHT:
+	if e is InputEventMouseButton and not e.pressed and e.button_index == MOUSE_BUTTON_LEFT and draft.stage == "shape":
+		if draft.dragged():
+			draft.let_go()
+		else:      # a click, not a drag: the standard room
+			draft.cancel()
+			click(draft.anchor)
+	elif e is InputEventMouseButton and e.pressed:
+		if e.button_index == MOUSE_BUTTON_RIGHT and draft.on():
+			draft.drop()
+		elif e.button_index == MOUSE_BUTTON_RIGHT:
 			tool = ""
 			selected = null
 			sel_pax = null
@@ -3239,7 +3319,22 @@ func _unhandled_input(e: InputEvent) -> void:
 				return      # reading the prompt, not building under it
 			click_px = e.position
 			last_paint = mouse_tile(e.position)
-			click(build_cell(last_paint))
+			if draft.on():
+				if view_deck != draft.deck():
+					show_deck(draft.deck())
+				else:
+					draft.press([0.0, 0.3, 0.6].map(func(up): return draft_point(e.position, up)))
+			elif DEFS.has(tool) and is_deck(last_paint):
+				draft.grab(build_cell(last_paint))
+			else:
+				click(build_cell(last_paint))
+	elif e is InputEventMouseMotion and draft.on():
+		if draft.stage == "shape" and (e.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
+			var over: Vector2i = mouse_tile(e.position)
+			if draft.dragged() or over != last_paint:
+				draft.stretch(over)
+		elif draft.stage != "shape":
+			draft.aim(draft_point(e.position))
 	elif e is InputEventMouseMotion and (e.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
 		# Drag to paint walls and carpet, or to bulldoze them.
 		var c: Vector2i = mouse_tile(e.position)
@@ -3257,16 +3352,25 @@ func _unhandled_input(e: InputEvent) -> void:
 					paint(Vector2i(roundi(f.x), roundi(f.y)))
 			last_paint = c
 	elif e is InputEventKey and e.pressed and not e.echo:
-		if e.keycode == KEY_R:
+		if e.keycode == KEY_R and draft.on():
+			draft.turn()
+		elif e.keycode == KEY_R:
 			door = (door + 1) % 4
 		elif e.keycode == KEY_SPACE:
 			set_speed(1 if speed == 0 else 0)
 		elif e.keycode == KEY_H:
 			show_heat = not show_heat
+		elif e.keycode == KEY_ESCAPE and draft.on():
+			draft.drop()
 		elif e.keycode == KEY_ESCAPE:
 			if tool == "":
 				menu.set_open("")
 			tool = ""
+
+
+func draft_point(p: Vector2, up: float = 0.0) -> Vector2:
+	# A place on the screen in squares from the corner of the room being designed.
+	return (view.iso.from_view(p, draft.deck(), up) - ORIGIN) / TILE - Vector2(draft.rect.position)
 
 
 func click(c: Vector2i) -> void:
@@ -4229,6 +4333,8 @@ func save_data() -> Dictionary:
 	var rs: Array = []
 	for r in rooms:
 		rs.append({"type": r.type, "cell": SaveGame.cell_to(r.rect.position), "door": r.door, "wear": r.wear})
+		if not r.kit.is_empty():      # one of the player's own: its size, its door and its furniture
+			rs[-1].merge({"size": SaveGame.cell_to(r.rect.size), "gap": r.gap, "kit": r.kit})
 	return {"money": money, "voyage": voyage, "demand": demand, "reputation": reputation,
 		"ticket_price": ticket_price, "rating": rating, "unlocked": unlocked, "stops": stops, "rooms": rs,
 		"walls": SaveGame.cells_to(walls.keys()), "carpets": SaveGame.cells_to(carpets.keys()),
@@ -4260,6 +4366,17 @@ func save_game(slot: int) -> bool:
 	return ok
 
 
+func saved_plan(type: String, it: Dictionary) -> Dictionary:
+	# The player's own design for a room in a save, or {} for a standard one. "whole" is whether it still has what it cannot open without.
+	if not (it.get("kit") is Array):
+		return {}
+	var size: Vector2i = SaveGame.cell_from(it.get("size", [0, 0])).clamp(Vector2i.ONE, Vector2i.ONE * Furniture.BIGGEST)
+	var d: int = clampi(int(it.get("door", 0)), 0, 3)
+	var gap: int = clampi(int(it.get("gap", 0)), 0, (size.x if d % 2 == 0 else size.y) - 1)
+	var kit: Array = Furniture.clean(type, size, d, gap, it["kit"])
+	return {"size": size, "gap": gap, "kit": kit, "whole": Furniture.fits_type(type, size) == "" and Furniture.missing(type, kit).is_empty()}
+
+
 func load_game(slot: int) -> bool:
 	if phase != PH_PORT and not game_over:
 		announce_text("Finish this cruise before loading another life.")
@@ -4274,6 +4391,7 @@ func load_game(slot: int) -> bool:
 			panel.visible = false
 	var refund := 0.0
 	rooms.clear()
+	draft.cancel()
 	entries.clear()
 	grid_room.clear()
 	walls.clear()
@@ -4346,9 +4464,12 @@ func load_game(slot: int) -> bool:
 		var ty: String = str(it.get("type", ""))
 		if not DEFS.has(ty):
 			continue
-		var placed = place_room(ty, SaveGame.cell_from(it.get("cell", [0, 0])), int(it.get("door", 0)), true)
+		var plan: Dictionary = saved_plan(ty, it)
+		var placed = null
+		if plan.is_empty() or plan["whole"]:
+			placed = place_room(ty, SaveGame.cell_from(it.get("cell", [0, 0])), clampi(int(it.get("door", 0)), 0, 3), true, plan)
 		if placed == null:
-			refund += float(DEFS[ty]["cost"])      # a room that no longer fits is refunded, not lost
+			refund += float(DEFS[ty]["cost"]) if plan.is_empty() else Furniture.price(ty, plan["size"], plan["kit"])      # a room that no longer fits is refunded, not lost
 		elif Engineering.wears(ty):
 			placed.wear = clampf(save_num(it, "wear", 0.0), 0.0, Engineering.BROKEN)      # a save from before wear: good as new
 	for c in SaveGame.cells_from(save_arr(d, "stairs")):

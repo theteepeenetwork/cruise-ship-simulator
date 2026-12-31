@@ -27,7 +27,7 @@ static func service_load(g, n: int, short_staffed: bool = true) -> Dictionary:
 		for r in g.rooms:
 			var d: Dictionary = g.DEFS[r.type]
 			if str(d["need"]) == need and float(d["time"]) > 0.0:
-				supply += float(d["cap"]) * float(d["gain"]) / float(d["time"]) * (manned if short_staffed and g.STAFFED.has(r.type) else 1.0) * (Engineering.lasting(r, menders) if g.wear_on else 1.0) * g.follies.amuse(r.type)
+				supply += float(r.cap) * float(d["gain"]) / (float(d["time"]) * r.pace) * (manned if short_staffed and g.STAFFED.has(r.type) else 1.0) * (Engineering.lasting(r, menders) if g.wear_on else 1.0) * g.follies.amuse(r.type)
 		out[need] = 9.0 if supply <= 0.0 else minf(9.0, n * float(g.DECAY[need]) / supply * (g.weather.loo_load(g) if need == "loo" else 1.0))
 	return out
 
@@ -51,9 +51,9 @@ static func calls_anywhere(g) -> bool:
 static func big_ship_fury(g, n: int) -> Dictionary:
 	# What a crowd adds to the furious besides stretched rooms: {walk, desk}. Both nothing on a small ship.
 	var out := {"walk": BIG_FURY * clampf((n - BIG_FROM) / BIG_SPAN, 0.0, 1.0), "desk": 0.0}
-	var desks: int = g.count_rooms("desk")
+	var desks: float = g.rooms_worth("desk")
 	if desks > 0 and n > DESK_COPES and calls_anywhere(g):
-		out["desk"] = DESK_FURY * clampf((float(n) / desks - DESK_COPES) / DESK_SPAN, 0.0, 1.0)
+		out["desk"] = DESK_FURY * clampf((n / desks - DESK_COPES) / DESK_SPAN, 0.0, 1.0)
 	return out
 
 
@@ -195,9 +195,9 @@ static func spend_days(g, n: int, days: int) -> float:
 
 static func big_rooms(g, n: int) -> float:
 	# What the Casinos and the Duty Free add a day to the usual onboard spend: nothing on a ship with neither.
-	var casinos: int = 0 if g.charters.shuts("casino") else g.count_rooms("casino")      # the Temperance Society has the key
-	var duty: int = 0 if g.charters.shuts("boutique") else g.count_rooms("boutique")
-	if n <= 0 or casinos + duty == 0:
+	var casinos: float = 0.0 if g.charters.shuts("casino") else g.rooms_worth("casino")      # the Temperance Society has the key
+	var duty: float = 0.0 if g.charters.shuts("boutique") else g.rooms_worth("boutique")
+	if n <= 0 or casinos + duty <= 0.0:
 		return 0.0
 	return (minf(casinos * CASINO_TAKE, n * CASINO_A_HEAD) + minf(duty * DUTY_FREE_TAKE, n * DUTY_FREE_A_HEAD)) * float(service_load(g, n)["manned"])
 
@@ -211,7 +211,7 @@ static func sums(g) -> Dictionary:
 	var wages: float = g.wage_bill()
 	var upkeep: float = 100.0 + g.fuel_per_bed() * g.total_beds() + g.follies.daily()      # and the orchestra's wages, if she has one
 	for r in g.rooms:
-		upkeep += float(g.DEFS[r.type]["upkeep"])
+		upkeep += r.upkeep
 	var spend: float = SPEND * spend_lift(g, n) * queue_loss(g, n) * g.charters.spend_share(g)      # typical onboard spend a head a day on this ship, less what a commission has padlocked
 	var aboard: float = spend_days(g, n, days)
 	var onboard: float = n * aboard * spend + big_rooms(g, n) * aboard + n * Gangways.fee(g, n)      # typical onboard spend, and what a Casino and a Duty Free add to it
@@ -313,13 +313,16 @@ static func ship_has(g) -> Dictionary:
 	# What she has of each; `fun` is how many people her Bars, Pools, Casinos and Theatres amuse between them.
 	var have := {"buffet": 0, "toilet": 0, "fun": 0, "desk": 0, "shop": 0}
 	var amused := 0.0
+	var work := {}      # a room of the player's own design counts by what it serves, and never for nothing
 	for r in g.rooms:
 		if r.type == "buffet" or r.type == "toilet" or r.type == "desk":
-			have[r.type] += 1
+			work[r.type] = float(work.get(r.type, 0.0)) + g.share_of(r)
 		elif str(g.DEFS[r.type]["need"]) == "shop":
-			have["shop"] += 1
+			work["shop"] = float(work.get("shop", 0.0)) + g.share_of(r)
 		else:
-			amused += amuses(g, r.type)
+			amused += amuses(g, r.type) * g.share_of(r)
+	for k in work:
+		have[k] = maxi(1, floori(work[k] + 0.001))
 	have["fun"] = int(floor(amused))
 	return have
 

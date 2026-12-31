@@ -74,6 +74,7 @@ var sun := DirectionalLight3D.new()
 var cam := Camera3D.new()
 var still := {}
 var live := {}
+var plan := {}              # the room being designed
 var soft := {}              # the sun loungers: laid out again when somebody has to walk through one
 var trod := {}              # the ones being walked through
 var meshes := {}
@@ -200,10 +201,10 @@ func lay(pile: Dictionary, key: String, at: Vector3, turned: float = 0.0, col: C
 	batch(pile, key).add(Transform3D(Basis(Vector3.UP, deg_to_rad(turned)) * Basis.from_scale(size), at), col, how)
 
 
-func ground_at(r: Rect2, y: float, kind: int, col: Color) -> void:
+func ground_at(r: Rect2, y: float, kind: int, col: Color, pile: Dictionary = still) -> void:
 	# A stretch of floor in squares, on whatever deck y is on.
 	var c: Vector2 = r.get_center()
-	lay(still, "floor", Vector3(c.x, y, c.y), 0.0, col, Color(kind, 0, 0, 0), Vector3(r.size.x, 1, r.size.y))
+	lay(pile, "floor", Vector3(c.x, y, c.y), 0.0, col, Color(kind, 0, 0, 0), Vector3(r.size.x, 1, r.size.y))
 
 
 func film_at(pile: Dictionary, at: Vector3, size: Vector2, kind: int, col: Color) -> void:
@@ -254,7 +255,7 @@ func rebuild() -> void:
 		if g.seen(c) and not g.is_lift(c):
 			lay(still, "prop:%s" % ("steps" if g.levels.linked(c, c + Vector2i(0, g.DECK_OFF)) else "hatch"), middle(c))
 	for r in g.rooms:
-		if g.seen(r.rect.position):
+		if g.seen(r.rect.position) and r != g.draft.room:      # the one being rearranged is drawn as it will be
 			room(r)
 	finish(still)
 	loungers()
@@ -317,7 +318,7 @@ func carpet(c: Vector2i) -> void:
 			ground_at(Rect2(m - s * 0.5, s), o.y + 0.018, 3, Color(GOLD))
 
 
-func shell_key(type: String, rect: Rect2i, door: int) -> String:
+func shell_key(type: String, rect: Rect2i, door: int, gap: int = -1) -> String:
 	# Which squares of the far walls have only sea behind them, and so may stand their full height.
 	var top := 0
 	var right := 0
@@ -327,23 +328,37 @@ func shell_key(type: String, rect: Rect2i, door: int) -> String:
 	for y in rect.size.y:
 		if not g.is_deck(rect.position + Vector2i(rect.size.x, y)):
 			right |= 1 << y
-	return "shell:%s:%d:%d:%d:%d:%d" % [type, rect.size.x, rect.size.y, door, top, right]
+	if gap < 0:
+		gap = int((rect.size.x if door % 2 == 0 else rect.size.y) / 2.0)
+	return "shell:%s:%d:%d:%d:%d:%d:%d" % [type, rect.size.x, rect.size.y, door, top, right, gap]
+
+
+static func furniture(r) -> Array:
+	return Pieces.ROOMS[r.type] if r.kit.is_empty() else Pieces.with_sign(r.type, r.kit, r.rect.size, r.door, r.gap)
+
+
+func inside(pile: Dictionary, type: String, rect: Rect2i, kit: Array) -> void:
+	# A room's floor and everything standing on it.
+	var o: Vector3 = corner(rect.position)
+	var look: Array = Pieces.LOOK[type]
+	ground_at(Rect2(o.x, o.z, rect.size.x, rect.size.y), o.y + 0.022, look[2], Color(look[3]), pile)
+	for it in kit:
+		if it[0] == "pool" or it[0] == "plunge":
+			var wet: Vector2 = Vector2(3.16, 2.44) if it[0] == "pool" else Vector2(1.36, 1.36)
+			wet = wet if posmod(roundi(it[3]), 180) == 0 else Vector2(wet.y, wet.x)
+			ground_at(Rect2(Vector2(o.x + it[1], o.z + it[2]) - wet * 0.5, wet), o.y + 0.09, 4, Color("35b6ec"), pile)
+		lay(pile, it[0], o + Vector3(it[1], 0.022, it[2]), it[3])
 
 
 func room(r) -> void:
 	var o: Vector3 = corner(r.rect.position)
-	var look: Array = Pieces.LOOK[r.type]
 	var s := Vector2(r.rect.size)
-	ground_at(Rect2(o.x, o.z, s.x, s.y), o.y + 0.022, look[2], Color(look[3]))
-	if r.type == "pool":
-		ground_at(Rect2(o.x + 0.42, o.z + 0.4, 3.16, 2.44), o.y + 0.09, 4, Color("35b6ec"))
-	lay(still, shell_key(r.type, r.rect, r.door), o)
-	for it in Pieces.ROOMS[r.type]:
-		lay(still, it[0], o + Vector3(it[1], 0.022, it[2]), it[3])
+	inside(still, r.type, r.rect, furniture(r))
+	lay(still, shell_key(r.type, r.rect, r.door, r.gap), o)
 	if r.type in ["cabins", "bar", "buffet", "suite", "spa", "table", "casino", "theatre"] and not low:      # lamplight
 		film_at(still, o + Vector3(s.x * 0.5, 0.05, s.y * 0.45), s * 1.05, 2, Color(1.0, 0.75, 0.35, 0.34))
 	# the mat outside the door: queues grow away from it
-	var e: Array = g.entry_for(r.rect, r.door)
+	var e: Array = g.entry_for(r.rect, r.door, r.gap)
 	var m: Vector3 = middle(e[0]) - Vector3(e[1].x, 0, e[1].y) * 0.3
 	lay(still, "prop:mat", m + Vector3(0, 0.024, 0), rad_to_deg(atan2(float(e[1].x), float(e[1].y))))
 
@@ -367,7 +382,7 @@ func shell(key: String) -> Mesh:
 	var h := int(p[3])
 	var door := int(p[4])
 	var look: Array = Pieces.LOOK[type]
-	var gap: int = int(w / 2.0) if door % 2 == 0 else int(h / 2.0)
+	var gap := int(p[7])
 	var open_air: bool = type == "pool"
 	for side in 4:      # 0 bottom, 1 left, 2 top, 3 right, as the doors are numbered
 		var length: int = w if side % 2 == 0 else h
@@ -847,7 +862,7 @@ func crew(at: float) -> void:
 			var h: float = r.rect.size.y
 			var spot := Vector3.ZERO
 			if c.goal == "work":
-				var p: Array = Pieces.post(r.type)
+				var p: Array = Pieces.post(furniture(r))
 				if p.is_empty():
 					p = [w - 0.35, 0.66, 0.0]
 				spot = o + Vector3(p[0], 0, p[1])
@@ -893,7 +908,7 @@ func crew(at: float) -> void:
 func seat(r, i: int, kind: String, how: Color, n: int, at: float) -> Vector3:
 	# Somebody at the furniture. Anyone beyond the last seat squeezes in along the near wall.
 	var o: Vector3 = corner(r.rect.position) + Vector3(0, 0.022, 0)
-	var seats: Array = seats_of(r.type)
+	var seats: Array = seats_of(r)
 	if i >= seats.size():
 		var spot := o + Vector3(0.4 + (i - seats.size()) % maxi(1, int(r.rect.size.x * 2.4 - 1)) * 0.4, 0, r.rect.size.y - 0.34)
 		who(kind, "walk", spot, 180.0, how)
@@ -916,10 +931,13 @@ func seat(r, i: int, kind: String, how: Color, n: int, at: float) -> Vector3:
 var seat_book := {}
 
 
-func seats_of(type: String) -> Array:
-	if not seat_book.has(type):
-		seat_book[type] = Pieces.seats(type)
-	return seat_book[type]
+func seats_of(r) -> Array:
+	var key: Variant = r.type if r.kit.is_empty() else r.kit
+	if not seat_book.has(key):
+		if seat_book.size() > 200:
+			seat_book.clear()
+		seat_book[key] = Pieces.seats(furniture(r))
+	return seat_book[key]
 
 
 func ring(at: Vector3, t: float) -> void:
@@ -1045,19 +1063,57 @@ func show_ghost(type: String, cell: Vector2i, door: int, good: bool) -> void:
 	if type == "":
 		ghost.visible = false
 		return
-	ghost.visible = true
 	var rect := Rect2i(cell, g.DEFS[type]["size"])
-	ghost.position = corner(cell) + Vector3(0, 0.03, 0)
+	haunt(shell_key(type, rect, door), corner(cell) + Vector3(0, 0.03, 0), good, Pieces.ROOMS[type])
+
+
+func haunt(key: String, at: Vector3, good: bool, kit: Array) -> void:
+	# See-through walls with some furniture in them, or one piece on its own.
+	ghost.visible = true
+	ghost.position = at
 	ghost_paint.set_shader_parameter("tint", Color("6fe0c4") if good else Color("ee6a52"))
-	var key: String = shell_key(type, rect, door)
 	if key == ghost_key:
 		return
 	ghost_key = key
 	for n in ghost.get_children():
 		n.queue_free()
-	ghost_part(mesh_for(key), Vector3.ZERO, 0.0)
-	for it in Pieces.ROOMS[type]:
+	if key.begins_with("shell:"):
+		ghost_part(mesh_for(key), Vector3.ZERO, 0.0)
+	for it in kit:
 		ghost_part(Pieces.mesh(it[0]), Vector3(it[1], 0, it[2]), it[3])
+
+
+var plan_rev := -1
+
+
+func show_draft(d) -> void:
+	# The room being designed: a ghost while it is only a shape, then real walls and furniture with the piece in the hand a ghost.
+	var here: bool = d.on() and g.view_deck == d.deck()
+	if not here or d.stage == "shape" and not d.dragged():
+		if plan_rev != -1:
+			plan_rev = -1
+			clear(plan)
+			finish(plan)
+		return
+	var o: Vector3 = corner(d.rect.position) + Vector3(0, 0.03, 0)
+	var walls: String = shell_key(d.type, d.rect, d.door, d.gap if d.stage != "shape" else -1)
+	if d.stage == "shape":
+		haunt(walls, o, d.shape_refusal() == "", [])
+		return
+	if d.stage == "door":
+		haunt(walls, o, d.door_fits(d.door, d.gap), [])
+	elif d.hand != "" and not d.spot.is_empty():
+		haunt("%s:%s" % [d.spot[0], d.spot[3]], o + Vector3(d.spot[1], 0, d.spot[2]), d.why == "", [[d.spot[0], 0.0, 0.0, d.spot[3]]])
+	else:
+		ghost.visible = false
+	if plan_rev == d.rev:
+		return
+	plan_rev = d.rev
+	clear(plan)
+	inside(plan, d.type, d.rect, Pieces.with_sign(d.type, d.kit, d.rect.size, d.door, d.gap) if d.stage == "kit" else d.kit)
+	if d.stage == "kit":
+		lay(plan, walls, corner(d.rect.position))
+	finish(plan)
 
 
 func ghost_part(m: Mesh, at: Vector3, turned: float) -> void:
